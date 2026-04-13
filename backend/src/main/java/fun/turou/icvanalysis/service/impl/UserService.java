@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static fun.turou.icvanalysis.entity.table.UserTableDef.USER;
@@ -90,7 +91,7 @@ public class UserService implements IUserService {
             user.setPassword(hashedPassword);
         }
 
-        user.setUpdatedAt(Timestamp.from(Instant.now()));
+        user.setUpdatedAt(LocalDateTime.now());
         userMapper.update(user);
         return user;
     }
