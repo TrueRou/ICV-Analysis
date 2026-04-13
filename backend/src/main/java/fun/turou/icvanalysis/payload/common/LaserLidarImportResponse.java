@@ -6,7 +6,7 @@ import lombok.Data;
  * 激光雷达导入结果。
  */
 @Data
-public class LidarImportResponse {
+public class LaserLidarImportResponse {
     private String captureFile;
     private Integer importedPackets;
     private Integer importedPoints;
