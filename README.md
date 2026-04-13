@@ -8,8 +8,6 @@ ICV Analysis 是一个前后端分离项目，当前仓库包含：
 - `frontend/`：基于 Nuxt 4 + Vue 3 的前端应用
 - `documents/`：项目相关文档
 
-当前已实现的核心后端能力主要集中在用户注册、登录换取 Token、刷新 Token、获取当前用户信息、更新当前用户信息等认证与用户资料能力。
-
 ## 技术栈
 
 ### 后端
@@ -17,7 +15,7 @@ ICV Analysis 是一个前后端分离项目，当前仓库包含：
 - Spring Boot 3.5
 - Java 21
 - Gradle
-- MyBatis-Flex
+- [MyBatis-Flex](https://mybatis-flex.com/zh/intro/getting-started.html)
 - MySQL
 - MapStruct
 - Lombok
@@ -27,10 +25,10 @@ ICV Analysis 是一个前后端分离项目，当前仓库包含：
 
 ### 前端
 
-- Nuxt 4
+- [Nuxt 4](https://nuxt.com.cn/docs/4.x/getting-started/installation)
 - Vue 3
 - TypeScript
-- Element Plus Nuxt
+- [Element Plus Nuxt](https://element-plus.org/zh-CN/component/overview)
 - Tailwind CSS v4
 - DaisyUI
 - pnpm
@@ -45,8 +43,6 @@ ICV Analysis 是一个前后端分离项目，当前仓库包含：
 └── README.md
 ```
 
-> 当前仓库没有统一的 monorepo 构建入口，前后端需要分别安装依赖、分别运行。
-
 ## 快速开始
 
 ### 1. 克隆仓库
@@ -56,7 +52,7 @@ git clone <your-repo-url>
 cd Group4-ICV-Analysis
 ```
 
-### 2. 启动后端
+### 2. 准备后端
 
 ```bash
 cd backend
@@ -75,7 +71,7 @@ JWT_ACCESS_EXPIRATION_MINUTES=15
 JWT_REFRESH_EXPIRATION_DAYS=30
 ```
 
-### 3. 启动前端
+### 3. 准备前端
 
 ```bash
 cd frontend
@@ -255,3 +251,69 @@ HTTP Request
 - 方法名、变量名使用 camelCase
 - DTO 命名使用 `XXXRequest` / `XXXResponse`
 - Service 实现类沿用 `impl/` + `XxxService` 风格
+
+## Git 提交与分支规范
+
+### 分支规范
+
+每个同学使用自己的个人分支进行开发，应该至少拥有一个自己的主分支，还可以开设自己的功能分枝。
+
+分支命名应简洁明了，能够直接反映本次开发的主要内容或目的，如果部分功能开发完毕，需要与其他人联调，请从自己的 `xxx/master` 向项目主分支 `main` 发起合并请求，并简要描述本次合并的主要内容。
+
+推荐命名方式：
+
+```text
+`<name>/<description>`
+```
+
+示例：
+
+- `cbh/master`
+- `cbh/feature-auth`
+- `cbh/feature-lazer-radar`
+
+开发过程中的几种规范的操作：
+
+- 在 `cbh/master` 上一直开发，保持与 `main` 的同步，完成部分功能后直接向 `master` 发起合并请求（Pull Requests）。
+- 在 `cbh/feature-auth` 上开发认证相关功能，完成后向 `cbh/master` 直接合并，不用发PR。在当前阶段完成后再由 `cbh/master` 向 `master` 发起合并请求。
+
+### 提交规范
+
+提交信息应简洁明确，能够直接说明本次改动的主要目的，推荐使用以下格式：
+
+```text
+类型: 变更说明
+```
+
+常用类型：
+
+- `feat`：新增功能
+- `fix`：修复问题
+- `refactor`：重构代码
+- `docs`：文档更新
+- `test`：测试相关
+- `chore`：构建、依赖或杂项维护
+
+示例：
+
+```text
+feat: 新增用户注册接口
+fix: 修复刷新令牌校验问题
+docs: 完善开发指南
+refactor: 调整用户服务层结构
+```
+
+### 提交要求
+
+- 一次提交只聚焦一类改动，避免把功能开发、重构、格式化混在同一次提交中。
+- 提交前先确认代码可以正常构建，至少完成与本次改动相关的基本验证。
+- 不要提交无关文件、临时文件、本地环境文件或未清理的调试代码。
+- 如果同时修改前后端，提交说明中应明确影响范围。
+
+### 合并前检查
+
+在发起合并或提交评审前，建议至少确认以下内容：
+
+- 后端改动已完成编译或测试验证。
+- 前端改动已完成构建验证。
+- 配置变更已同步更新示例配置或文档。
