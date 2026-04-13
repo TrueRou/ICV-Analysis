@@ -2,5 +2,13 @@
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
-  modules: ['@element-plus/nuxt']
+  ssr: false,
+  modules: ['@element-plus/nuxt'],
+  runtimeConfig: {
+    public: {
+      amapKey: '',
+      amapSecurityJsCode: '',
+      amapServiceHost: '/api/amap-service'
+    }
+  }
 })
