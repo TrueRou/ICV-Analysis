@@ -7,9 +7,9 @@ import com.zaxxer.hikari.HikariDataSource;
 public class ICVAnalysisCodeGenerator {
     public static void main(String[] args) {
         HikariDataSource dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl("jdbc:mysql://localhost:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
-        dataSource.setUsername("root");
-        dataSource.setPassword("nekomeow");
+        dataSource.setJdbcUrl("jdbc:mysql://43.139.192.17:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
+        dataSource.setUsername("readonly");
+        dataSource.setPassword("g5gss7RNNw0wh1r5gZ5H");
 
         GlobalConfig globalConfig = createGlobalConfigUseStyle1();
         Generator generator = new Generator(dataSource, globalConfig);

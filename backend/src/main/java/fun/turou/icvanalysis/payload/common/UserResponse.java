@@ -22,8 +22,4 @@ public class UserResponse {
      * 邮箱
      */
     private String email;
-    /**
-     * 用户权限
-     */
-    private List<String> permissions;
 }

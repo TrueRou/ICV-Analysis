@@ -20,7 +20,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -42,7 +41,7 @@ public class UserService implements IUserService {
         User user = User.create()
                 .setId(UUID.fromString(jwt.getPayload("sub").toString()))
                 .setUsername(jwt.getPayload("username").toString())
-                .setEmail(jwt.getPayload("email").toString())
+                .setEmail(jwt.getPayload("email").toString());
         return user;
     }
 
@@ -66,7 +65,7 @@ public class UserService implements IUserService {
         User user = User.create()
                 .setUsername(req.getUsername())
                 .setPassword(hashedPassword)
-                .setEmail(req.getEmail())
+                .setEmail(req.getEmail());
         userMapper.insertSelective(user);
         return user;
     }
