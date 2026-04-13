@@ -3,10 +3,9 @@ package fun.turou.icvanalysis.service.impl;
 import fun.turou.icvanalysis.entity.LidarPoint;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.mapper.LidarPointMapper;
-import fun.turou.icvanalysis.payload.common.LidarImportResponse;
-import fun.turou.icvanalysis.service.ILidarImportService;
+import fun.turou.icvanalysis.payload.common.LaserLidarImportResponse;
+import fun.turou.icvanalysis.service.ILaserLidarService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -28,7 +27,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class LidarImportService implements ILidarImportService {
+public class LaserLidarService implements ILaserLidarService {
     private static final int PCAP_GLOBAL_HEADER_SIZE = 24;
     private static final int PCAP_PACKET_HEADER_SIZE = 16;
     private static final int ETHERNET_IP_UDP_HEADER_SIZE = 42;
@@ -48,17 +47,15 @@ public class LidarImportService implements ILidarImportService {
             -8, 8, -7, 9, -6, 10, -5, 11,
             -4, 12, -3, 13, -2, 14, -1, 15
     };
+    private static final Integer DEFAULT_MAX_PACKETS = 50;
 
     private final LidarPointMapper lidarPointMapper;
 
-    @Value("${icvanalysis.lidar.default-max-packets:50}")
-    private Integer defaultMaxPackets;
-
     @Override
     @Transactional
-    public LidarImportResponse importFromPcap(MultipartFile pcapFile, Integer maxPackets) {
+    public LaserLidarImportResponse importFromPcap(MultipartFile pcapFile, Integer maxPackets) {
         validateUpload(pcapFile);
-        int actualMaxPackets = maxPackets == null ? defaultMaxPackets : maxPackets;
+        int actualMaxPackets = maxPackets == null ? DEFAULT_MAX_PACKETS : maxPackets;
         if (actualMaxPackets <= 0) {
             throw ICVAnalysisException.BAD_REQUEST.with("maxPackets 必须大于 0");
         }
@@ -76,7 +73,7 @@ public class LidarImportService implements ILidarImportService {
             DifopMetadata metadata = readFirstDifopMetadata(tempFile);
             ImportStats stats = importMsopPackets(tempFile, metadata, actualMaxPackets, captureFile);
 
-            LidarImportResponse response = new LidarImportResponse();
+            LaserLidarImportResponse response = new LaserLidarImportResponse();
             response.setCaptureFile(captureFile);
             response.setImportedPackets(stats.importedPackets());
             response.setImportedPoints(stats.importedPoints());
