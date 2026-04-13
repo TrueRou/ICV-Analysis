@@ -1,0 +1,28 @@
+server:
+  port: ${PORT:8100}
+spring:
+  application:
+    name: icvanalysis
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/icvanalysis}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+icvanalysis:
+  jwt:
+    secret: ${JWT_SECRET:change_this_secret_key}
+    access-expiration-minutes: ${JWT_ACCESS_EXPIRATION_MINUTES:15}
+    refresh-expiration-days: ${JWT_REFRESH_EXPIRATION_DAYS:7}
+  session:
+    cookie-name: lep_session
+    ttl: 30d
+    refresh-threshold: 7d
+    http-only: true
+    secure: false
+    same-site: Lax
+    path: /
+  storage:
+    image-folder: ${IMAGE_FOLDER:}
