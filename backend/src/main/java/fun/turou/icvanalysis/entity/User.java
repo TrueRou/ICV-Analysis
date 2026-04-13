@@ -3,7 +3,6 @@ package fun.turou.icvanalysis.entity;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
-import java.io.Serializable;
 import java.time.LocalDateTime;
 import com.mybatisflex.core.activerecord.Model;
 

@@ -16,3 +16,6 @@ icvanalysis:
     secret: ${JWT_SECRET:change_this_secret_key}
     access-expiration-minutes: ${JWT_ACCESS_EXPIRATION_MINUTES:15}
     refresh-expiration-days: ${JWT_REFRESH_EXPIRATION_DAYS:7}
+  lidar:
+    default-pcap-path: ${LIDAR_PCAP_PATH:../lidar_162920.pcap}
+    default-max-packets: ${LIDAR_MAX_PACKETS:50}
