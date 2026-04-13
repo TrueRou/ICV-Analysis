@@ -3,19 +3,21 @@ package fun.turou.icvanalysis.entity;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
-import java.sql.Timestamp;
+import java.io.Serializable;
+import java.time.LocalDateTime;
 import com.mybatisflex.core.activerecord.Model;
 
 import java.io.Serial;
+
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
 
 /**
- * 实体类。
+ *  实体类。
  *
  * @author turou
- * @since 2025-10-26
+ * @since 2026-04-13
  */
 @Accessors(chain = true)
 @Data(staticConstructor = "create")
@@ -29,23 +31,14 @@ public class User extends Model<User> {
     @Id(keyType = KeyType.Auto)
     private Integer id;
 
-    /**
-     * 用户名
-     */
     private String username;
 
-    /**
-     * 用户密码
-     */
     private String password;
 
-    /**
-     * 用户邮箱
-     */
     private String email;
 
-    private Timestamp createdAt;
+    private LocalDateTime createdAt;
 
-    private Timestamp updatedAt;
+    private LocalDateTime updatedAt;
 
 }
