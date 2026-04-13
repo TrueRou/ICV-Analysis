@@ -31,7 +31,7 @@ public class UuidTypeHandler extends BaseTypeHandler<UUID> {
     public void setNonNullParameter(PreparedStatement ps, int i, UUID parameter, JdbcType jdbcType)
             throws SQLException {
         if (null != parameter) {
-            ps.setObject(i, parameter);
+            ps.setString(i, parameter.toString());
         }
     }
 

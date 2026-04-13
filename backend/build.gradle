@@ -39,7 +39,7 @@ dependencies {
     implementation 'com.mybatis-flex:mybatis-flex-spring-boot3-starter:1.11.1'
     implementation 'com.mybatis-flex:mybatis-flex-codegen:1.11.1'
     implementation 'com.zaxxer:HikariCP'
-    implementation 'org.postgresql:postgresql:42.7.7'
+    implementation 'com.mysql:mysql-connector-j'
     implementation 'cn.hutool:hutool-jwt:5.8.40'
     implementation 'cn.hutool:hutool-http:5.8.41'
     implementation 'de.mkammerer:argon2-jvm:2.12'

@@ -1,32 +1,257 @@
-## 项目名称
-> 请介绍一下你的项目吧  
+# Group4 ICV Analysis
 
+## 项目简介
 
+ICV Analysis 是一个前后端分离项目，当前仓库包含：
 
-## 运行条件
-> 列出运行该项目所必须的条件和相关依赖  
-* 条件一
-* 条件二
-* 条件三
+- `backend/`：基于 Spring Boot 3 + MyBatis-Flex 的 Java 后端服务
+- `frontend/`：基于 Nuxt 4 + Vue 3 的前端应用
+- `documents/`：项目相关文档
 
+当前已实现的核心后端能力主要集中在用户注册、登录换取 Token、刷新 Token、获取当前用户信息、更新当前用户信息等认证与用户资料能力。
 
+## 技术栈
 
-## 运行说明
-> 说明如何运行和使用你的项目，建议给出具体的步骤说明
-* 操作一
-* 操作二
-* 操作三  
+### 后端
 
+- Spring Boot 3.5
+- Java 21
+- Gradle
+- MyBatis-Flex
+- MySQL
+- MapStruct
+- Lombok
+- Hutool JWT
+- Argon2
+- spring-dotenv
 
+### 前端
 
-## 测试说明
-> 如果有测试相关内容需要说明，请填写在这里  
+- Nuxt 4
+- Vue 3
+- TypeScript
+- Element Plus Nuxt
+- Tailwind CSS v4
+- DaisyUI
+- pnpm
 
+## 仓库结构
 
+```text
+.
+├── backend/     # Spring Boot 后端
+├── frontend/    # Nuxt 前端
+├── documents/   # 项目文档
+└── README.md
+```
 
-## 技术架构
-> 使用的技术框架或系统架构图等相关说明，请填写在这里  
+> 当前仓库没有统一的 monorepo 构建入口，前后端需要分别安装依赖、分别运行。
 
+## 快速开始
 
-## 协作者
-> 高效的协作会激发无尽的创造力，将他们的名字记录在这里吧
+### 1. 克隆仓库
+
+```bash
+git clone <your-repo-url>
+cd Group4-ICV-Analysis
+```
+
+### 2. 启动后端
+
+```bash
+cd backend
+cp .env.example .env
+```
+
+请修改 .env 中的关键环境变量，主要是数据库连接相关的：
+
+```env
+PORT=8100
+DATABASE_URL=jdbc:mysql://localhost:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+DATABASE_USERNAME=root
+DATABASE_PASSWORD=password
+JWT_SECRET=your_jwt_secret_key
+JWT_ACCESS_EXPIRATION_MINUTES=15
+JWT_REFRESH_EXPIRATION_DAYS=30
+```
+
+### 3. 启动前端
+
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
+
+默认前端开发地址：
+
+- `http://localhost:3000`
+
+## 开发指南
+
+### 后端开发常用命令
+
+```bash
+cd backend
+./gradlew build        # 编译 + 测试 + 打包
+./gradlew bootRun      # 本地启动服务
+./gradlew test         # 运行全部测试
+./gradlew bootJar      # 生成可执行 jar
+```
+
+运行单个测试：
+
+```bash
+cd backend
+./gradlew test --tests 'com.example.YourTest'
+./gradlew test --tests 'com.example.YourTest.testMethod'
+```
+
+### 前端开发常用命令
+
+```bash
+cd frontend
+pnpm install   # 安装依赖
+pnpm dev       # 启动开发服务
+pnpm build     # 构建生产版本
+pnpm preview   # 本地预览生产构建
+pnpm generate  # 生成静态资源
+```
+
+## 代码架构说明
+
+## 后端架构
+
+后端当前采用较清晰的分层结构：
+
+- `controller/`：处理 HTTP 请求与响应
+- `service/`：承载业务逻辑
+- `mapper/`：数据库访问层
+- `entity/`：数据库实体对象
+- `payload/`：请求/响应 DTO
+- `internal/exception/`：统一业务异常与全局异常处理
+- `internal/strategy/`：底层策略扩展，例如 UUID 主键生成、类型转换
+- `internal/util/`：当前放置 MapStruct 映射工具
+
+核心链路通常为：
+
+```text
+HTTP Request
+  -> Controller
+  -> Service
+  -> Mapper
+  -> Database
+  -> DTO / CommonResponse
+```
+
+### 认证与用户模块
+
+当前后端已落地的业务重点是用户认证：
+
+- `POST /auth/register`：注册用户
+- `POST /auth/token`：基于密码或 refresh token 获取令牌
+- `GET /users/me`：获取当前用户信息
+- `PATCH /users/me`：更新当前用户信息
+
+实现特点：
+
+- 密码使用 Argon2 哈希
+- JWT 由 Hutool JWT 生成与校验
+- access token / refresh token 通过 `aud` 字段区分
+- 返回结构多数统一使用 `CommonResponse<T>`
+- 业务异常统一交由 `ICVAnalysisExceptionHandler` 转为 HTTP 响应
+
+### 数据访问约定
+
+当前项目使用 MyBatis-Flex：
+
+- `ICVAnalysisApplication` 中注册了自定义 UUID 主键生成器 `pkUuid`
+- `User` 实体通过 `UuidTypeHandler` 处理 UUID 字段持久化
+- `mapper` 层接口继承 `BaseMapper<T>`
+- 实体继承 `Model<T>`，因此项目同时保留了 MyBatis-Flex Active Record 风格能力
+
+如果扩展新的业务模块，优先沿用现有模式：
+
+1. 新增 `entity`
+2. 新增对应 `mapper`
+3. 在 `service` 中封装业务逻辑
+4. 在 `controller` 中暴露接口
+5. 在 `payload` 中定义请求/响应对象
+
+## 代码开发规范
+
+以下规范基于当前仓库已有实现整理，后续开发请尽量保持一致。
+
+### 一、后端规范
+
+#### 1. 分层职责清晰
+
+- `Controller` 只负责参数接收、调用服务、组织响应，不直接写复杂业务逻辑。
+- `Service` 负责核心业务规则、权限判断、令牌处理、数据更新流程。
+- `Mapper` 只负责数据库访问，不承载业务判断。
+
+#### 2. 请求与响应对象分离
+
+- 请求参数放在 `payload/` 下，例如 `UserCreateRequest`、`UserUpdateRequest`。
+- 返回给前端的对象优先使用独立响应 DTO，不直接暴露数据库实体。
+- 实体到响应对象的转换优先延续当前 MapStruct 方式。
+
+#### 3. 统一响应结构
+
+除确有必要的特殊接口外，接口返回应优先使用 `CommonResponse<T>`，保持：
+
+- `code`
+- `message`
+- `data`
+
+#### 4. 统一异常处理
+
+- 业务异常优先抛出 `ICVAnalysisException`。
+- 不要在每个 Controller 中重复 try/catch 组装错误响应。
+- 公共错误出口统一放在全局异常处理器中维护。
+
+#### 5. 参数校验前置
+
+- DTO 层优先使用 Jakarta Validation 注解进行校验。
+- 常见校验如：`@NotBlank`、`@Email`、`@Pattern`。
+- 能通过声明式校验解决的问题，不要下沉到 Controller 中手写重复判断。
+
+### 二、前端规范
+
+#### 1. 优先沿用 Nuxt 默认能力
+
+- 页面、布局、组件组织优先遵循 Nuxt 约定式结构。
+- 新增模块前，先判断是否真的需要引入新的目录层级或额外抽象。
+
+#### 2. UI 组件风格保持统一
+
+当前已接入 Element Plus、Tailwind CSS、DaisyUI。新增页面或组件时：
+
+- 优先保持一套清晰统一的视觉体系
+- 避免在同一交互区域混用多套冲突的组件风格
+- 样式入口优先收敛在 Nuxt 既有全局样式体系中
+
+#### 3. 接口调用与类型定义分离
+
+当后续开始接入真实 API 时，建议保持：
+
+- 接口请求逻辑集中管理
+- 页面组件只处理展示与交互
+- 类型定义与接口调用逻辑不要散落在多个页面文件中
+
+#### 4. 不基于猜测实现前端基础设施
+
+当前仓库尚未形成 Pinia、请求层、鉴权中间件等完整前端基础设施。新增相关能力时：
+
+- 先确认已有实现是否存在
+- 再决定是否新增目录、插件、状态管理层
+- 避免为了一个页面过早抽象出过多公共工具
+
+### 三、通用规范
+
+#### 1. 尽量沿用现有命名方式
+
+- Java 类名使用 PascalCase
+- 方法名、变量名使用 camelCase
+- DTO 命名使用 `XXXRequest` / `XXXResponse`
+- Service 实现类沿用 `impl/` + `XxxService` 风格

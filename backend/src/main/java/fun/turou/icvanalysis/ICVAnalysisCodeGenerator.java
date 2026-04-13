@@ -7,8 +7,8 @@ import com.zaxxer.hikari.HikariDataSource;
 public class ICVAnalysisCodeGenerator {
     public static void main(String[] args) {
         HikariDataSource dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl("jdbc:postgresql://localhost:5432/icvanalysis");
-        dataSource.setUsername("postgres");
+        dataSource.setJdbcUrl("jdbc:mysql://localhost:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
+        dataSource.setUsername("root");
         dataSource.setPassword("nekomeow");
 
         GlobalConfig globalConfig = createGlobalConfigUseStyle1();
