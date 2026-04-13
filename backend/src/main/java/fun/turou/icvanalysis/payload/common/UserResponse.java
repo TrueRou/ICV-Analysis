@@ -2,18 +2,15 @@ package fun.turou.icvanalysis.payload.common;
 
 import lombok.Data;
 
-import java.util.List;
-import java.util.UUID;
-
 /**
  * 用户响应
  */
 @Data
 public class UserResponse {
     /**
-     * 用户 UUID
+     * 用户 ID
      */
-    private UUID id;
+    private Integer id;
     /**
      * 用户名
      */

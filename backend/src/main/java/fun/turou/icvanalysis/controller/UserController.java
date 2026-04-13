@@ -18,8 +18,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.UUID;
-
 /**
  * 用户控制器
  */
@@ -59,7 +57,6 @@ public class UserController {
      * @param grantType    授权类型，支持 "password" 和 "refresh_token"
      * @param username     用户名（仅在 grant_type 为 "password" 时需要
      * @param password     密码（仅在 grant_type 为 "password" 时需要）
-     * @param strategy     认证策略（仅在 grant_type 为 "password" 时需要，默认为 LOCAL）
      * @param refreshToken 刷新令牌（仅在 grant_type 为 "refresh_token" 时需要）
      * @return 令牌创建响应
      */
@@ -80,7 +77,7 @@ public class UserController {
             if (refreshToken == null)
                 throw ICVAnalysisException.VALIDATION_ERROR.with("需要提供 refresh_token");
             JWT jwt = userService.verifyRefreshToken(refreshToken);
-            currentUser = userMapper.selectOneById(UUID.fromString(jwt.getPayload("sub").toString()));
+            currentUser = userMapper.selectOneById(Integer.parseInt(jwt.getPayload("sub").toString()));
         } else {
             throw ICVAnalysisException.VALIDATION_ERROR.with("不支持的 grant_type 类型");
         }

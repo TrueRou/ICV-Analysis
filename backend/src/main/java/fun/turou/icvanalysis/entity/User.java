@@ -1,15 +1,12 @@
 package fun.turou.icvanalysis.entity;
 
-import com.mybatisflex.annotation.Column;
 import com.mybatisflex.annotation.Id;
+import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
 import java.sql.Timestamp;
 import com.mybatisflex.core.activerecord.Model;
 
 import java.io.Serial;
-import java.util.UUID;
-
-import fun.turou.icvanalysis.internal.strategy.converter.UuidTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -29,9 +26,8 @@ public class User extends Model<User> {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    @Id
-    @Column(typeHandler = UuidTypeHandler.class)
-    private UUID id;
+    @Id(keyType = KeyType.Auto)
+    private Integer id;
 
     /**
      * 用户名

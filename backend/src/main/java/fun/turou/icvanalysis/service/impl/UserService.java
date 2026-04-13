@@ -22,7 +22,6 @@ import org.springframework.stereotype.Service;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 import static fun.turou.icvanalysis.entity.table.UserTableDef.USER;
 
@@ -39,7 +38,7 @@ public class UserService implements IUserService {
         String headerAuthorization = req.getHeader("Authorization");
         JWT jwt = verifyAccessToken(StrUtil.removePrefix(headerAuthorization, "Bearer "));
         User user = User.create()
-                .setId(UUID.fromString(jwt.getPayload("sub").toString()))
+                .setId(Integer.parseInt(jwt.getPayload("sub").toString()))
                 .setUsername(jwt.getPayload("username").toString())
                 .setEmail(jwt.getPayload("email").toString());
         return user;

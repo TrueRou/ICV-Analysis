@@ -20,6 +20,7 @@ public class ICVAnalysisCodeGenerator {
         GlobalConfig globalConfig = new GlobalConfig();
 
         globalConfig.setBasePackage("fun.turou.icvanalysis");
+        // globalConfig.setEntityOverwriteEnable(true);
 
         globalConfig.setTablePrefix("tbl_");
         globalConfig.setEntityGenerateEnable(true);
