@@ -93,6 +93,8 @@ public class ExportTaskWorker {
                 }
                 offset += batchSize;
             }
+
+            writer.flush();
         }
     }
 

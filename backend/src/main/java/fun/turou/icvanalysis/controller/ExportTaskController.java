@@ -10,7 +10,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -51,13 +52,13 @@ public class ExportTaskController {
     }
 
     @GetMapping("/tasks/{taskId}/download")
-    public ResponseEntity<ByteArrayResource> downloadTaskFile(
+    public ResponseEntity<Resource> downloadTaskFile(
             @PathVariable Integer taskId,
             HttpServletRequest httpReq,
             HttpServletResponse httpResp) throws IOException {
         User currentUser = userService.auth(httpReq, httpResp, false);
         Path path = exportTaskService.getDownloadPath(taskId, currentUser);
-        ByteArrayResource resource = new ByteArrayResource(Files.readAllBytes(path));
+        Resource resource = new FileSystemResource(path);
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + path.getFileName() + "\"")
