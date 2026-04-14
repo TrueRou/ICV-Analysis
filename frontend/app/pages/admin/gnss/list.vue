@@ -1,13 +1,34 @@
 <template>
+    <ElCard shadow="never" class="mb16">
+      <template #header><div class="card-title">GNSS 上传</div></template>
+
+      <ElUpload :auto-upload="false" :limit="1" @change="handleFileChange">
+        <template #trigger>
+          <ElButton>选择 GNSS 文件</ElButton>
+        </template>
+      </ElUpload>
+
+      <div class="mt16">
+        <ElButton type="primary" :loading="uploadLoading" @click="submitUpload">上传</ElButton>
+      </div>
+    </ElCard>
+
   <ElCard shadow="never">
-    <template #header><div class="card-title">GNSS 数据列表</div></template>
+    <template #header><div class="card-title">GNSS 时间范围查询</div></template>
 
-    <ElSpace>
-      <ElButton type="primary" :loading="loading" @click="loadList">刷新</ElButton>
-      <ElButton type="danger" plain @click="clearAll">清空数据</ElButton>
-    </ElSpace>
+    <ElForm inline>
+      <ElFormItem label="开始时间">
+        <ElDatePicker v-model="query.startTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" />
+      </ElFormItem>
+      <ElFormItem label="结束时间">
+        <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="结束时间" />
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton type="primary" :loading="loading" @click="loadRange">查询</ElButton>
+      </ElFormItem>
+    </ElForm>
 
-    <ElTable class="mt16" :data="records" style="width: 100%">
+    <ElTable :data="records" style="width: 100%">
       <ElTableColumn prop="id" label="ID" min-width="180" />
       <ElTableColumn prop="time" label="时间" min-width="180" />
       <ElTableColumn prop="lat" label="纬度" width="120" />
@@ -17,68 +38,93 @@
 
     <div class="pagination-wrap">
       <ElPagination
-        v-model:current-page="pager.page"
-        v-model:page-size="pager.pageSize"
-        :total="pager.total"
+        v-model:current-page="query.page"
+        v-model:page-size="query.pageSize"
+        :total="query.total"
         :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next"
-        @change="loadList"
+        @change="loadRange"
       />
     </div>
   </ElCard>
 </template>
 
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { reactive, ref } from 'vue'
 import { useICVApi } from '~/composables/useICVApi'
+
+definePageMeta({
+  layout: 'admin'
+})
 
 const api = useICVApi()
 const loading = ref(false)
 const records = ref<any[]>([])
 const allRecords = ref<any[]>([])
-const pager = reactive({ page: 1, pageSize: 20, total: 0 })
+const query = reactive({
+  startTime: '',
+  endTime: '',
+  page: 1,
+  pageSize: 20,
+  total: 0
+})
 
-const loadList = async () => {
+// Upload section
+const uploadLoading = ref(false)
+const file = ref<File | null>(null)
+
+const handleFileChange = (uploadFile: any) => {
+  file.value = uploadFile?.raw || null
+}
+
+const submitUpload = async () => {
+  if (!file.value) {
+    ElMessage.warning('请先选择 GNSS 文件')
+    return
+  }
+
+  uploadLoading.value = true
+  try {
+    await api.uploadGnssFile(file.value)
+    ElMessage.success('上传成功')
+    await loadRange()
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || 'GNSS 上传失败，可能后端接口未开放')
+  }
+  finally {
+    uploadLoading.value = false
+  }
+}
+
+const loadRange = async () => {
+  if (!query.startTime || !query.endTime) {
+    ElMessage.warning('请填写开始和结束时间')
+    return
+  }
+
   loading.value = true
   try {
-    allRecords.value = await api.listAllGnssData()
-    pager.total = allRecords.value.length
-    const start = (pager.page - 1) * pager.pageSize
-    records.value = allRecords.value.slice(start, start + pager.pageSize)
+    allRecords.value = await api.listGnssDataByTimeRange(query.startTime, query.endTime)
+    query.total = allRecords.value.length
+    const start = (query.page - 1) * query.pageSize
+    records.value = allRecords.value.slice(start, start + query.pageSize)
   }
   catch (error: any) {
     records.value = []
-    pager.total = 0
-    ElMessage.error(error?.message || 'GNSS 列表加载失败')
+    query.total = 0
+    ElMessage.error(error?.message || 'GNSS 范围查询失败')
   }
   finally {
     loading.value = false
   }
 }
-
-const clearAll = async () => {
-  try {
-    await ElMessageBox.confirm('确认清空 GNSS 数据吗？', '警告', { type: 'warning' })
-    await api.deleteAllGnssData()
-    ElMessage.success('已清空 GNSS 数据')
-    await loadList()
-  }
-  catch {
-    // ignore cancel
-  }
-}
-
-onMounted(loadList)
 </script>
 
 <style scoped>
 .card-title {
   font-weight: 700;
-}
-
-.mt16 {
-  margin-top: 16px;
 }
 
 .pagination-wrap {
