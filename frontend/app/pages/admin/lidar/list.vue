@@ -26,15 +26,15 @@
       </ElForm>
 
       <ElTable v-loading="loading" :data="sessions" border stripe style="width: 100%">
-        <ElTableColumn prop="scanId" label="ScanID" width="100" />
+        <ElTableColumn prop="id" label="ScanID" width="100" />
         <ElTableColumn prop="captureFile" label="捕获文件" min-width="200" show-overflow-tooltip />
-        <ElTableColumn prop="totalPackets" label="包数" width="100" />
-        <ElTableColumn prop="totalFrames" label="帧数" width="100" />
-        <ElTableColumn prop="totalPoints" label="点数" width="120" />
-        <ElTableColumn prop="importTime" label="导入时间" min-width="180" />
+        <ElTableColumn prop="importedPackets" label="包数" width="100" />
+        <ElTableColumn prop="importedFrames" label="帧数" width="100" />
+        <ElTableColumn prop="importedPoints" label="点数" width="120" />
+        <ElTableColumn prop="createdAt" label="导入时间" min-width="180" />
         <ElTableColumn label="功能菜单" width="130" fixed="right">
           <template #default="scope">
-            <ElDropdown @command="(command: string) => handleCommand(command, scope.row.scanId)">
+            <ElDropdown @command="(command: string) => handleCommand(command, scope.row.id)">
               <ElButton link type="primary">操作</ElButton>
               <template #dropdown>
                 <ElDropdownMenu>
@@ -60,14 +60,16 @@
 
     <ElDialog v-model="detailVisible" title="扫描详情" width="600px">
       <ElDescriptions :column="2" border>
-        <ElDescriptionsItem label="Scan ID">{{ detail?.scanId || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Scan ID">{{ detail?.id || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="Capture File">{{ detail?.captureFile || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Total Packets">{{ detail?.totalPackets || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Total Frames">{{ detail?.totalFrames || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Total Points">{{ detail?.totalPoints || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Import Time">{{ detail?.importTime || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Start Time">{{ detail?.startTime || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="End Time">{{ detail?.endTime || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Imported Packets">{{ detail?.importedPackets || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Imported Frames">{{ detail?.importedFrames || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Imported Points">{{ detail?.importedPoints || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Motor RPM">{{ detail?.motorRpm || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Echo Mode">{{ detail?.echoMode || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Created At">{{ detail?.createdAt || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Started At">{{ detail?.startedAt || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Ended At">{{ detail?.endedAt || '-' }}</ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
   </ElCard>

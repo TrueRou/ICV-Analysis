@@ -30,9 +30,11 @@
         <ElDescriptions :column="1" border>
           <ElDescriptionsItem label="Scan ID">{{ result?.scanId || '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="Capture File">{{ result?.captureFile || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Total Packets">{{ result?.totalPackets || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Total Frames">{{ result?.totalFrames || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Total Points">{{ result?.totalPoints || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="Imported Packets">{{ result?.importedPackets || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="Imported Frames">{{ result?.importedFrames || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="Imported Points">{{ result?.importedPoints || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="Motor RPM">{{ result?.motorRpm || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="Echo Mode">{{ result?.echoMode || '-' }}</ElDescriptionsItem>
         </ElDescriptions>
       </ElCard>
     </ElCol>
