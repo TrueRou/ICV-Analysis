@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Table("tbl_mmWave_object")
+@Table("tbl_mm_wave_object")
 public class RadarObject extends Model<RadarObject> {
 
     @Id(keyType = KeyType.Generator, value = KeyGenerators.uuid)
@@ -33,6 +33,8 @@ public class RadarObject extends Model<RadarObject> {
     private Integer objectId;
 
     private Integer nofObjects;
+
+    private Integer interfaceVersion;
 
     // General info (0x60B)
     private Double distLong;

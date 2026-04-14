@@ -119,7 +119,7 @@ public class RadarObjectTableDef extends TableDef {
     public final QueryColumn[] DEFAULT_COLUMNS = new QueryColumn[]{ID, SESSION_ID, TIMESTAMP, MEAS_COUNTER, OBJECT_ID, NOF_OBJECTS, DIST_LONG, DIST_LAT, VREL_LONG, VREL_LAT, RCS, DYN_PROP, DIST_LONG_RMS, DIST_LAT_RMS, VREL_LONG_RMS, VREL_LAT_RMS, AREL_LONG_RMS, AREL_LAT_RMS, ORIENTATION_RMS, PROB_OF_EXIST, MEAS_STATE, AREL_LONG, AREL_LAT, ORIENTATION_ANGLE, OBJECT_LENGTH, OBJECT_WIDTH, OBJECT_CLASS, COLLISION_WARNING, CREATED_AT};
 
     public RadarObjectTableDef() {
-        super("", "tbl_mmWave_object");
+        super("", "tbl_mm_wave_object");
     }
 
     private RadarObjectTableDef(String schema, String name, String alisa) {
@@ -128,7 +128,7 @@ public class RadarObjectTableDef extends TableDef {
 
     public RadarObjectTableDef as(String alias) {
         String key = getNameWithSchema() + "." + alias;
-        return getCache(key, k -> new RadarObjectTableDef("", "tbl_mmWave_object", alias));
+        return getCache(key, k -> new RadarObjectTableDef("", "tbl_mm_wave_object", alias));
     }
 
 }

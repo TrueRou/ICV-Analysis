@@ -102,17 +102,23 @@ public class DataImportServiceImpl implements DataImportService {
 
             switch (baseId) {
                 case MSG_OBJ_STATUS -> {
-                    measCounter[0] = extractUInt16(frame.data, 0);
-                    nofObjects[0] = extractUInt8(frame.data, 2);
+                    // Object_0_Status (0x60A):
+                    // - Object_NofObjects: bit 0-7, byte 0
+                    // - Object_MeasCounter: bit 16-31, bytes 2-3 (big-endian)
+                    // - Object_InterfaceVersion: bit 28-31, byte 3
+                    nofObjects[0] = extractUInt8(frame.data, 0);
+                    measCounter[0] = ((frame.data[2] & 0xFF) << 8) | (frame.data[3] & 0xFF);
                     hasStatus[0] = true;
+                    log.debug("Status: measCounter={}, nofObjects={}", measCounter[0], nofObjects[0]);
                 }
                 case MSG_OBJ_GENERAL -> {
                     int objectId = extractUInt8(frame.data, 0);
                     String key = sessionId + "_" + measCounter[0] + "_" + objectId;
                     
+                    Integer interfaceVersion = hasStatus[0] ? ((frame.data[3] & 0xF0) >> 4) : null;
                     RadarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k -> 
                         new RadarObjectBuilder(sessionId, timestamp, hasStatus[0] ? measCounter[0] : null, 
-                            hasStatus[0] ? nofObjects[0] : null, objectId));
+                            hasStatus[0] ? nofObjects[0] : null, interfaceVersion, objectId));
                     
                     builder.distLong = extractDistLong(frame.data);
                     builder.distLat = extractDistLat(frame.data);
@@ -182,60 +188,82 @@ public class DataImportServiceImpl implements DataImportService {
     }
 
     private int getBaseId(int canId, int sensorId) {
-        // ARS408 sensor ID offset is 0x100 (256) per sensor
+        // ARS408 sensor ID offset is 0x10 (16) per sensor
+        // Formula: actual_can_id = base_can_id + sensor_id * 0x10
         // For sensorId=0, base IDs are 0x60A-0x60E
-        // For sensorId=1, IDs would be 0x70A-0x70E, etc.
-        return canId - (sensorId * 0x100);
+        // For sensorId=1, IDs would be 0x61A-0x61E, etc.
+        return canId - (sensorId * 0x10);
     }
 
-    // Data extraction helpers
+    // Data extraction helpers - Motorola (Big-Endian) format
+    // Physical = raw * resolution + offset
+    
+    // Object_1_General (0x60B)
+    // Object_DistLong: bit 19-31, 13 bits, res=0.2, offset=-500
     private Double extractDistLong(byte[] data) {
-        int raw = ((data[1] & 0xFF) << 5) | ((data[2] & 0xF8) >> 3);
+        // bit 19-31: byte1[4:0] + byte2[7:3]
+        int raw = ((data[1] & 0x1F) << 8 | (data[2] & 0xFF)) >> 3;
         return raw * 0.2 - 500.0;
     }
 
+    // Object_DistLat: bit 24-34, 11 bits, res=0.2, offset=-204.6
     private Double extractDistLat(byte[] data) {
-        int raw = ((data[2] & 0x07) << 8) | (data[3] & 0xFF);
+        // bit 24-34: byte2[7:0] + byte3[7:5]
+        int raw = ((data[2] & 0x07) << 8 | (data[3] & 0xFF)) >> 5;
         return raw * 0.2 - 204.6;
     }
 
+    // Object_VrelLong: bit 46-55, 10 bits, res=0.25, offset=-128
     private Double extractVrelLong(byte[] data) {
-        int raw = ((data[4] & 0xFF) << 2) | ((data[5] & 0xC0) >> 6);
+        // bit 46-55: byte5[7:6] + byte6[7:0]
+        int raw = ((data[5] & 0x03) << 8 | (data[6] & 0xFF)) >> 6;
         return raw * 0.25 - 128.0;
     }
 
+    // Object_VrelLat: bit 53-61, 9 bits, res=0.25, offset=-64
     private Double extractVrelLat(byte[] data) {
-        int raw = ((data[5] & 0x3F) << 3) | ((data[6] & 0xE0) >> 5);
+        // bit 53-61: byte6[5:0] + byte7[7:5]
+        int raw = ((data[6] & 0x3F) << 8 | (data[7] & 0xFF)) >> 5;
         return raw * 0.25 - 64.0;
     }
 
+    // Object_RCS: bit 56-63, 8 bits, res=0.5, offset=-64
     private Double extractRcs(byte[] data) {
         int raw = data[7] & 0xFF;
         return raw * 0.5 - 64.0;
     }
 
+    // Object_3_Extended (0x60D)
+    // Object_ArelLong: bit 21-31, 11 bits, res=0.01, offset=-10
     private Double extractArelLong(byte[] data) {
-        int raw = ((data[1] & 0xFF) << 2) | ((data[2] & 0xC0) >> 6);
+        // bit 21-31: byte2[7:6] + byte3[7:0]
+        int raw = ((data[2] & 0x03) << 8 | (data[3] & 0xFF)) >> 6;
         return raw * 0.01 - 10.0;
     }
 
+    // Object_ArelLat: bit 28-36, 9 bits, res=0.01, offset=-2.5
     private Double extractArelLat(byte[] data) {
-        int raw = ((data[2] & 0x3F) << 3) | ((data[3] & 0xE0) >> 5);
+        // bit 28-36: byte3[5:0] + byte4[7:4]
+        int raw = ((data[3] & 0x3F) << 8 | (data[4] & 0xFF)) >> 4;
         return raw * 0.01 - 2.5;
     }
 
+    // Object_OrientationAngle: bit 46-55, 10 bits, res=0.4, offset=-180
     private Double extractOrientationAngle(byte[] data) {
-        int raw = ((data[3] & 0x1F) << 6) | ((data[4] & 0xFC) >> 2);
+        // bit 46-55: byte5[7:6] + byte6[7:0]
+        int raw = ((data[5] & 0x03) << 8 | (data[6] & 0xFF)) >> 6;
         return raw * 0.4 - 180.0;
     }
 
+    // Object_Length: bit 48-55, 8 bits, res=0.2, offset=0
     private Double extractObjectLength(byte[] data) {
-        int raw = ((data[4] & 0x03) << 3) | ((data[5] & 0xE0) >> 5);
+        int raw = data[6] & 0xFF;
         return raw * 0.2;
     }
 
+    // Object_Width: bit 56-63, 8 bits, res=0.2, offset=0
     private Double extractObjectWidth(byte[] data) {
-        int raw = data[5] & 0x1F;
+        int raw = data[7] & 0xFF;
         return raw * 0.2;
     }
 
@@ -244,7 +272,7 @@ public class DataImportServiceImpl implements DataImportService {
     }
 
     private int extractUInt16(byte[] data, int offset) {
-        return ((data[offset + 1] & 0xFF) << 8) | (data[offset] & 0xFF);
+        return ((data[offset] & 0xFF) << 8) | (data[offset + 1] & 0xFF);
     }
 
     /**
@@ -383,6 +411,7 @@ public class DataImportServiceImpl implements DataImportService {
         final LocalDateTime timestamp;
         final Integer measCounter;
         final Integer nofObjects;
+        final Integer interfaceVersion;
         final Integer objectId;
         
         Double distLong, distLat, vrelLong, vrelLat, rcs;
@@ -393,11 +422,12 @@ public class DataImportServiceImpl implements DataImportService {
         Integer objectClass, collisionWarning;
 
         RadarObjectBuilder(String sessionId, LocalDateTime timestamp, Integer measCounter, 
-                          Integer nofObjects, Integer objectId) {
+                          Integer nofObjects, Integer interfaceVersion, Integer objectId) {
             this.sessionId = sessionId;
             this.timestamp = timestamp;
             this.measCounter = measCounter;
             this.nofObjects = nofObjects;
+            this.interfaceVersion = interfaceVersion;
             this.objectId = objectId;
         }
 
@@ -412,6 +442,7 @@ public class DataImportServiceImpl implements DataImportService {
                     .measCounter(measCounter)
                     .objectId(objectId)
                     .nofObjects(nofObjects)
+                    .interfaceVersion(interfaceVersion)
                     .distLong(distLong)
                     .distLat(distLat)
                     .vrelLong(vrelLong)
