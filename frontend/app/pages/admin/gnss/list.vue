@@ -1,39 +1,57 @@
 <template>
-    <ElCard shadow="never" class="mb16">
-      <template #header><div class="card-title">GNSS 上传</div></template>
-
-      <ElUpload :auto-upload="false" :limit="1" @change="handleFileChange">
-        <template #trigger>
-          <ElButton>选择 GNSS 文件</ElButton>
-        </template>
-      </ElUpload>
-
-      <div class="mt16">
-        <ElButton type="primary" :loading="uploadLoading" @click="submitUpload">上传</ElButton>
-      </div>
-    </ElCard>
-
   <ElCard shadow="never">
-    <template #header><div class="card-title">GNSS 时间范围查询</div></template>
+    <template #header>
+      <div class="card-header">
+        <div class="card-title">GNSS 数据列表</div>
+        <ElSpace>
+          <ElButton @click="router.push('/admin/gnss/import')">前往数据导入</ElButton>
+          <ElPopconfirm title="确认清空全部 GNSS 数据？" @confirm="clearAll">
+            <template #reference>
+              <ElButton type="danger" plain :loading="clearing">清空全部</ElButton>
+            </template>
+          </ElPopconfirm>
+        </ElSpace>
+      </div>
+    </template>
 
-    <ElForm inline>
+    <ElForm inline class="filter-form">
       <ElFormItem label="开始时间">
-        <ElDatePicker v-model="query.startTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" />
+        <ElDatePicker
+          v-model="query.startTime"
+          type="datetime"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          placeholder="开始时间"
+          clearable
+        />
       </ElFormItem>
       <ElFormItem label="结束时间">
-        <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="结束时间" />
+        <ElDatePicker
+          v-model="query.endTime"
+          type="datetime"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          placeholder="结束时间"
+          clearable
+        />
       </ElFormItem>
       <ElFormItem>
-        <ElButton type="primary" :loading="loading" @click="loadRange">查询</ElButton>
+        <ElSpace>
+          <ElButton type="primary" :loading="loading" @click="onSearch">查询</ElButton>
+          <ElButton @click="resetFilters">重置</ElButton>
+        </ElSpace>
       </ElFormItem>
     </ElForm>
 
-    <ElTable :data="records" style="width: 100%">
-      <ElTableColumn prop="id" label="ID" min-width="180" />
-      <ElTableColumn prop="time" label="时间" min-width="180" />
-      <ElTableColumn prop="lat" label="纬度" width="120" />
-      <ElTableColumn prop="lng" label="经度" width="120" />
-      <ElTableColumn prop="alt" label="高度" width="120" />
+    <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
+      <ElTableColumn prop="id" label="ID" min-width="100" />
+      <ElTableColumn prop="createTime" label="时间" min-width="180" />
+      <ElTableColumn prop="latitude" label="纬度" min-width="140" />
+      <ElTableColumn prop="longitude" label="经度" min-width="140" />
+      <ElTableColumn prop="altitude" label="高度" min-width="120" />
+      <ElTableColumn label="功能菜单" width="120" fixed="right">
+        <template #default="scope">
+          <ElButton link type="primary" @click="showDetail(scope.row.id)">查看</ElButton>
+        </template>
+      </ElTableColumn>
     </ElTable>
 
     <div class="pagination-wrap">
@@ -43,25 +61,45 @@
         :total="query.total"
         :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next"
-        @change="loadRange"
+        @change="refreshPage"
       />
     </div>
+
+    <ElDialog v-model="detailVisible" title="GNSS 详情" width="760px">
+      <ElDescriptions :column="2" border>
+        <ElDescriptionsItem label="ID">{{ detail?.id || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="创建时间">{{ detail?.createTime || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="GPS Week">{{ detail?.gpsWeek ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="GPS Time">{{ detail?.gpsTime ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="纬度">{{ detail?.latitude ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="经度">{{ detail?.longitude ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="高度">{{ detail?.altitude ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="状态">{{ detail?.status || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="航向角">{{ detail?.heading ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="俯仰角">{{ detail?.pitch ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="横滚角">{{ detail?.roll ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="基线长度">{{ detail?.baselineLength ?? '-' }}</ElDescriptionsItem>
+      </ElDescriptions>
+    </ElDialog>
   </ElCard>
 </template>
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { reactive, ref } from 'vue'
-import { useICVApi } from '~/composables/useICVApi'
+import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useICVApi, type GnssData } from '~/composables/useICVApi'
 
 definePageMeta({
   layout: 'admin'
 })
 
 const api = useICVApi()
+const router = useRouter()
 const loading = ref(false)
-const records = ref<any[]>([])
-const allRecords = ref<any[]>([])
+const clearing = ref(false)
+const records = ref<GnssData[]>([])
+const allRecords = ref<GnssData[]>([])
 const query = reactive({
   startTime: '',
   endTime: '',
@@ -70,61 +108,93 @@ const query = reactive({
   total: 0
 })
 
-// Upload section
-const uploadLoading = ref(false)
-const file = ref<File | null>(null)
+const detailVisible = ref(false)
+const detail = ref<GnssData | null>(null)
 
-const handleFileChange = (uploadFile: any) => {
-  file.value = uploadFile?.raw || null
+const refreshPage = () => {
+  const start = (query.page - 1) * query.pageSize
+  records.value = allRecords.value.slice(start, start + query.pageSize)
 }
 
-const submitUpload = async () => {
-  if (!file.value) {
-    ElMessage.warning('请先选择 GNSS 文件')
-    return
-  }
-
-  uploadLoading.value = true
-  try {
-    await api.uploadGnssFile(file.value)
-    ElMessage.success('上传成功')
-    await loadRange()
-  }
-  catch (error: any) {
-    ElMessage.error(error?.message || 'GNSS 上传失败，可能后端接口未开放')
-  }
-  finally {
-    uploadLoading.value = false
-  }
-}
-
-const loadRange = async () => {
-  if (!query.startTime || !query.endTime) {
-    ElMessage.warning('请填写开始和结束时间')
+const loadData = async () => {
+  if ((query.startTime && !query.endTime) || (!query.startTime && query.endTime)) {
+    ElMessage.warning('请同时填写开始和结束时间')
     return
   }
 
   loading.value = true
   try {
-    allRecords.value = await api.listGnssDataByTimeRange(query.startTime, query.endTime)
+    allRecords.value = query.startTime && query.endTime
+      ? await api.listGnssDataByTimeRange(query.startTime, query.endTime)
+      : await api.listAllGnssData()
     query.total = allRecords.value.length
-    const start = (query.page - 1) * query.pageSize
-    records.value = allRecords.value.slice(start, start + query.pageSize)
+    refreshPage()
   }
   catch (error: any) {
     records.value = []
     query.total = 0
-    ElMessage.error(error?.message || 'GNSS 范围查询失败')
+    ElMessage.error(error?.message || 'GNSS 数据加载失败')
   }
   finally {
     loading.value = false
   }
 }
+
+const onSearch = async () => {
+  query.page = 1
+  await loadData()
+}
+
+const resetFilters = async () => {
+  query.startTime = ''
+  query.endTime = ''
+  query.page = 1
+  await loadData()
+}
+
+const showDetail = async (id: number) => {
+  try {
+    detail.value = await api.getGnssDataById(id)
+    detailVisible.value = true
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || 'GNSS 详情加载失败')
+  }
+}
+
+const clearAll = async () => {
+  clearing.value = true
+  try {
+    const result = await api.deleteAllGnssData()
+    ElMessage.success(`已清空 ${result.deletedCount || 0} 条 GNSS 数据`)
+    query.page = 1
+    await loadData()
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '清空 GNSS 数据失败')
+  }
+  finally {
+    clearing.value = false
+  }
+}
+
+onMounted(loadData)
 </script>
 
 <style scoped>
 .card-title {
   font-weight: 700;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filter-form {
+  margin-bottom: 8px;
 }
 
 .pagination-wrap {

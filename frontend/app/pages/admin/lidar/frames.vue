@@ -1,8 +1,13 @@
 <template>
   <ElCard shadow="never">
-    <template #header><div class="card-title">激光雷达帧数据</div></template>
+    <template #header>
+      <div class="card-header">
+        <div class="card-title">激光雷达帧数据</div>
+        <ElButton @click="router.push('/admin/lidar/list')">返回数据列表</ElButton>
+      </div>
+    </template>
 
-    <ElForm inline>
+    <ElForm inline class="filter-form">
       <ElFormItem label="ScanID">
         <ElInputNumber v-model="query.scanId" :min="1" :controls="false" />
       </ElFormItem>
@@ -13,15 +18,23 @@
         <ElInputNumber v-model="query.frameIndexEnd" :min="0" :controls="false" />
       </ElFormItem>
       <ElFormItem>
-        <ElButton type="primary" @click="loadData">查询</ElButton>
+        <ElSpace>
+          <ElButton type="primary" @click="onSearch">查询</ElButton>
+          <ElButton @click="resetFilters">重置</ElButton>
+        </ElSpace>
       </ElFormItem>
     </ElForm>
 
-    <ElTable v-loading="loading" :data="records" style="width: 100%">
+    <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
       <ElTableColumn prop="timestamp" label="时间" min-width="180" />
       <ElTableColumn prop="frameId" label="FrameID" width="120" />
       <ElTableColumn prop="frameIndex" label="帧索引" width="120" />
       <ElTableColumn prop="totalPoints" label="点数" width="120" />
+      <ElTableColumn label="功能菜单" width="120" fixed="right">
+        <template #default="scope">
+          <ElButton link type="primary" @click="router.push(`/admin/lidar/points?scanId=${scope.row.scanId}&frameId=${scope.row.frameId}`)">查看点数据</ElButton>
+        </template>
+      </ElTableColumn>
     </ElTable>
 
     <div class="pagination-wrap">
@@ -40,7 +53,7 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useICVApi } from '~/composables/useICVApi'
 
 definePageMeta({
@@ -49,6 +62,7 @@ definePageMeta({
 
 const api = useICVApi()
 const route = useRoute()
+const router = useRouter()
 
 const loading = ref(false)
 const records = ref<any[]>([])
@@ -92,11 +106,34 @@ const loadData = async () => {
     loading.value = false
   }
 }
+
+const onSearch = async () => {
+  query.page = 1
+  await loadData()
+}
+
+const resetFilters = async () => {
+  query.frameIndexStart = undefined
+  query.frameIndexEnd = undefined
+  query.page = 1
+  await loadData()
+}
 </script>
 
 <style scoped>
 .card-title {
   font-weight: 700;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filter-form {
+  margin-bottom: 8px;
 }
 
 .pagination-wrap {
