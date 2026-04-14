@@ -19,6 +19,7 @@
           <template #title>
             <span>激光雷达</span>
           </template>
+          <el-menu-item index="/admin/lidar/import">数据导入</el-menu-item>
           <el-menu-item index="/admin/lidar/list">数据列表</el-menu-item>
           <el-menu-item index="/admin/lidar/frames">雷达帧分析</el-menu-item>
           <el-menu-item index="/admin/lidar/points">雷达点分析</el-menu-item>
@@ -28,6 +29,7 @@
           <template #title>
             <span>GNSS</span>
           </template>
+          <el-menu-item index="/admin/gnss/import">数据导入</el-menu-item>
           <el-menu-item index="/admin/gnss/list">数据列表</el-menu-item>
         </el-sub-menu>
       </el-menu>

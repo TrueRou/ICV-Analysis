@@ -1,8 +1,13 @@
 <template>
   <ElCard shadow="never">
-    <template #header><div class="card-title">激光雷达点数据</div></template>
+    <template #header>
+      <div class="card-header">
+        <div class="card-title">激光雷达点数据</div>
+        <ElButton @click="router.push('/admin/lidar/list')">返回数据列表</ElButton>
+      </div>
+    </template>
 
-    <ElForm inline>
+    <ElForm inline class="filter-form">
       <ElFormItem label="ScanID">
         <ElInputNumber v-model="query.scanId" :min="1" :controls="false" />
       </ElFormItem>
@@ -19,11 +24,14 @@
         <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="结束时间" />
       </ElFormItem>
       <ElFormItem>
-        <ElButton type="primary" @click="loadData">查询</ElButton>
+        <ElSpace>
+          <ElButton type="primary" @click="onSearch">查询</ElButton>
+          <ElButton @click="resetFilters">重置</ElButton>
+        </ElSpace>
       </ElFormItem>
     </ElForm>
 
-    <ElTable v-loading="loading" :data="records" style="width: 100%">
+    <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
       <ElTableColumn prop="timestamp" label="时间" min-width="180" />
       <ElTableColumn prop="pointId" label="PointID" width="110" />
       <ElTableColumn prop="frameId" label="FrameID" width="110" />
@@ -32,6 +40,11 @@
       <ElTableColumn prop="x" label="X" width="100" />
       <ElTableColumn prop="y" label="Y" width="100" />
       <ElTableColumn prop="z" label="Z" width="100" />
+      <ElTableColumn label="功能菜单" width="120" fixed="right">
+        <template #default="scope">
+          <ElButton link type="primary" @click="router.push(`/admin/lidar/frames?scanId=${scope.row.scanId}`)">查看帧数据</ElButton>
+        </template>
+      </ElTableColumn>
     </ElTable>
 
     <div class="pagination-wrap">
@@ -50,7 +63,7 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useICVApi } from '~/composables/useICVApi'
 
 definePageMeta({
@@ -59,6 +72,7 @@ definePageMeta({
 
 const api = useICVApi()
 const route = useRoute()
+const router = useRouter()
 
 const loading = ref(false)
 const records = ref<any[]>([])
@@ -77,6 +91,11 @@ const query = reactive<any>({
 watch(() => route.query.scanId, (id) => {
   if (id)
     query.scanId = Number(id)
+}, { immediate: true })
+
+watch(() => route.query.frameId, (id) => {
+  if (id)
+    query.frameId = Number(id)
 }, { immediate: true })
 
 const loadData = async () => {
@@ -106,11 +125,36 @@ const loadData = async () => {
     loading.value = false
   }
 }
+
+const onSearch = async () => {
+  query.page = 1
+  await loadData()
+}
+
+const resetFilters = async () => {
+  query.frameId = undefined
+  query.channelIndex = undefined
+  query.startTime = ''
+  query.endTime = ''
+  query.page = 1
+  await loadData()
+}
 </script>
 
 <style scoped>
 .card-title {
   font-weight: 700;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filter-form {
+  margin-bottom: 8px;
 }
 
 .pagination-wrap {

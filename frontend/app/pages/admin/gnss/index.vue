@@ -2,8 +2,8 @@
   <ElCard shadow="never">
     <template #header><div class="card-title">GNSS 接口概览</div></template>
     <ElAlert
-      title="当前后端源码中未发现 GNSS Controller，以下页面已按约定接口预留。"
-      type="warning"
+      title="GNSS 接口已可用，以下为当前数据导入与查询相关接口。"
+      type="success"
       :closable="false"
       show-icon
     />
@@ -22,7 +22,7 @@ definePageMeta({
 })
 
 const interfaces = [
-  { method: 'POST', path: '/api/gnss/upload', desc: '上传 GNSS 文件' },
+  { method: 'POST', path: '/api/gnss/upload', desc: '数据导入（上传 GNSS 文件）' },
   { method: 'GET', path: '/api/gnss/data', desc: '分页查询 GNSS 数据' },
   { method: 'GET', path: '/api/gnss/data/{id}', desc: 'GNSS 单条详情' },
   { method: 'GET', path: '/api/gnss/data/range', desc: '时间范围查询' },
