@@ -9,8 +9,8 @@ spring:
     password: ${DATABASE_PASSWORD:}
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:1GB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:1GB}
 icvanalysis:
   jwt:
     secret: ${JWT_SECRET:change_this_secret_key}

@@ -1,4 +1,4 @@
-package fun.turou.icvanalysis.payload.common;
+package fun.turou.icvanalysis.payload;
 
 import lombok.Data;
 
@@ -7,12 +7,16 @@ import lombok.Data;
  */
 @Data
 public class LaserLidarImportResponse {
+    private Integer scanId;
     private String captureFile;
     private Integer importedPackets;
     private Integer importedPoints;
+    private Integer importedFrames;
     private Integer observedDifopPackets;
     private Integer motorRpm;
     private Double horizontalCorrectionA1Deg;
     private Double horizontalCorrectionA2Deg;
+    private Double horizontalCorrectionA3Deg;
+    private Double horizontalCorrectionA4Deg;
     private String echoMode;
 }

@@ -17,14 +17,18 @@ import java.time.LocalDateTime;
 @Accessors(chain = true)
 @Data(staticConstructor = "create")
 @EqualsAndHashCode(callSuper = true)
-@Table("tbl_lidar_point")
-public class LidarPoint extends Model<LidarPoint> {
+@Table("tbl_laser_lidar_point")
+public class LaserLidarPoint extends Model<LaserLidarPoint> {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
     @Id(keyType = KeyType.Auto)
     private Integer id;
+
+    private Integer scanId;
+
+    private Integer frameId;
 
     private String captureFile;
 
@@ -48,6 +52,10 @@ public class LidarPoint extends Model<LidarPoint> {
 
     private LocalDateTime pcapTimestamp;
 
+    private LocalDateTime firingTimeUtc;
+
+    private Double channelFiringOffsetUs;
+
     private Integer rawDistance;
 
     private Double distanceMeters;
@@ -55,6 +63,8 @@ public class LidarPoint extends Model<LidarPoint> {
     private Integer intensity;
 
     private Double relativeAzimuthDeg;
+
+    private Double horizontalCorrectionDeg;
 
     private Double correctedAzimuthDeg;
 
