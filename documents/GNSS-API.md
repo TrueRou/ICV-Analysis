@@ -1,6 +1,6 @@
 # GNSS 数据管理接口文档
 
-> 版本: v1.0  
+> 版本: v1.1  
 > 作者: hby  
 > 日期: 2026-04-14
 
@@ -18,7 +18,7 @@
 
 ### 1. 上传并解析 GNSS 文件
 
-上传 GNSS 数据文件，解析后存入数据库。
+上传 GNSS 数据文件，解析后存入数据库。支持文件类型验证、重复数据检测和详细的解析统计。
 
 - **URL**: `/upload`
 - **Method**: `POST`
@@ -28,7 +28,7 @@
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
-| file | File | 是 | GNSS 数据文件（.txt 格式） |
+| file | File | 是 | GNSS 数据文件（支持 .txt, .nmea, .gpchc, .csv） |
 
 #### 响应示例
 
@@ -39,12 +39,56 @@
   "message": "请求成功",
   "data": {
     "filename": "parsed_gnss_data.txt",
-    "savedCount": 2176
+    "totalLines": 2176,
+    "successCount": 2176,
+    "failedCount": 0,
+    "duplicateCount": 0,
+    "savedCount": 2176,
+    "successRate": 100.0,
+    "errors": []
   }
 }
 ```
 
-**失败 (400/500)**:
+**部分失败 (200)**:
+```json
+{
+  "code": 200,
+  "message": "请求成功",
+  "data": {
+    "filename": "parsed_gnss_data.txt",
+    "totalLines": 100,
+    "successCount": 98,
+    "failedCount": 2,
+    "duplicateCount": 0,
+    "savedCount": 98,
+    "successRate": 98.0,
+    "errors": [
+      {
+        "lineNumber": 10,
+        "lineContent": "invalid data line",
+        "errorMessage": "数据格式无效"
+      },
+      {
+        "lineNumber": 25,
+        "lineContent": "",
+        "errorMessage": "数据格式无效或为空行"
+      }
+    ]
+  }
+}
+```
+
+**文件类型错误 (400)**:
+```json
+{
+  "code": 400,
+  "message": "不支持的文件类型: pdf，仅支持: txt, nmea, gpchc, csv",
+  "data": null
+}
+```
+
+**文件为空 (400)**:
 ```json
 {
   "code": 400,

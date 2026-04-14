@@ -2,6 +2,7 @@ package fun.turou.icvanalysis.controller;
 
 import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
+import fun.turou.icvanalysis.payload.GnssParseResult;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.service.IGnssDataService;
 import lombok.RequiredArgsConstructor;
@@ -32,22 +33,27 @@ public class GnssDataController {
      * 上传并解析GNSS数据文件
      *
      * @param file GNSS数据文件
-     * @return 解析结果
+     * @return 解析结果（包含统计信息）
      */
     @PostMapping("/upload")
-    public CommonResponse<Map<String, Object>> uploadGnssFile(@RequestParam("file") MultipartFile file) {
+    public CommonResponse<GnssParseResult> uploadGnssFile(@RequestParam("file") MultipartFile file) {
         if (file.isEmpty()) {
             return CommonResponse.error(ICVAnalysisException.BAD_REQUEST.with("文件不能为空"));
         }
 
         try {
-            int count = gnssDataService.parseAndSave(file);
-            
-            Map<String, Object> result = new HashMap<>();
-            result.put("filename", file.getOriginalFilename());
-            result.put("savedCount", count);
-            
+            GnssParseResult result = gnssDataService.parseAndSave(file);
+            log.info("文件解析完成: {}, 总行数={}, 成功={}, 失败={}, 重复={}, 保存={}",
+                result.getFilename(),
+                result.getTotalLines(),
+                result.getSuccessCount(),
+                result.getFailedCount(),
+                result.getDuplicateCount(),
+                result.getSavedCount());
             return CommonResponse.success(result);
+        } catch (ICVAnalysisException e) {
+            log.error("解析GNSS文件失败", e);
+            return CommonResponse.error(e);
         } catch (IOException e) {
             log.error("解析GNSS文件失败", e);
             return CommonResponse.error(ICVAnalysisException.INTERNAL_SERVER_ERROR.with("文件解析失败: " + e.getMessage()));

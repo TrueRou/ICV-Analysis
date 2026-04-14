@@ -1,6 +1,7 @@
 package fun.turou.icvanalysis.service;
 
 import fun.turou.icvanalysis.entity.GnssData;
+import fun.turou.icvanalysis.payload.GnssParseResult;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -19,17 +20,17 @@ public interface IGnssDataService {
      * 解析并保存GNSS数据文件
      *
      * @param file 上传的文件
-     * @return 保存的数据条数
+     * @return 解析结果详情
      */
-    int parseAndSave(MultipartFile file) throws IOException;
+    GnssParseResult parseAndSave(MultipartFile file) throws IOException;
 
     /**
      * 解析并保存GNSS数据文件（从文件路径）
      *
      * @param filePath 文件路径
-     * @return 保存的数据条数
+     * @return 解析结果详情
      */
-    int parseAndSave(Path filePath) throws IOException;
+    GnssParseResult parseAndSave(Path filePath) throws IOException;
 
     /**
      * 批量保存GNSS数据

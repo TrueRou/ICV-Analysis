@@ -1,6 +1,7 @@
 package fun.turou.icvanalysis.util;
 
 import fun.turou.icvanalysis.entity.GnssData;
+import fun.turou.icvanalysis.payload.GnssParseResult;
 import fun.turou.icvanalysis.service.GnssParserService;
 import fun.turou.icvanalysis.service.IGnssDataService;
 import lombok.RequiredArgsConstructor;
@@ -59,9 +60,25 @@ public class GnssFileImporter implements CommandLineRunner {
             Path path = Paths.get(filePath);
 
             // 解析并保存到数据库
-            int savedCount = gnssDataService.parseAndSave(path);
+            GnssParseResult result = gnssDataService.parseAndSave(path);
 
-            log.info("成功导入 {} 条GNSS数据到数据库", savedCount);
+            // 输出解析统计信息
+            log.info("========================================");
+            log.info("文件导入完成: {}", result.getFilename());
+            log.info("总行数: {}", result.getTotalLines());
+            log.info("成功解析: {} ({}%)", result.getSuccessCount(), String.format("%.2f", result.getSuccessRate()));
+            log.info("解析失败: {}", result.getFailedCount());
+            log.info("重复数据: {} (已跳过)", result.getDuplicateCount());
+            log.info("成功保存: {}", result.getSavedCount());
+            log.info("========================================");
+
+            // 如果有错误，输出前5个错误
+            if (!result.getErrors().isEmpty()) {
+                log.warn("解析错误详情 (前5条):");
+                result.getErrors().stream().limit(5).forEach(error -> {
+                    log.warn("  第{}行: {}", error.getLineNumber(), error.getErrorMessage());
+                });
+            }
 
             // 打印前5条数据作为示例
             List<GnssData> dataList = gnssParserService.parseFile(path);

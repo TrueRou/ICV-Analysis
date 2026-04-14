@@ -1,6 +1,11 @@
 package fun.turou.icvanalysis.service;
 
 import fun.turou.icvanalysis.entity.GnssData;
+import fun.turou.icvanalysis.payload.GnssParseResult;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -30,13 +35,28 @@ public class GnssParserService {
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSS");
 
     /**
-     * 解析GNSS数据文件
+     * 解析统计信息
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ParseStatistics {
+        private List<GnssData> dataList = new ArrayList<>();
+        private int totalLines = 0;
+        private int successCount = 0;
+        private int failedCount = 0;
+        private List<GnssParseResult.ParseError> errors = new ArrayList<>();
+    }
+
+    /**
+     * 解析GNSS数据文件（带统计信息）
      *
      * @param file 上传的文件
-     * @return 解析后的GNSS数据列表
+     * @return 解析统计信息
      */
-    public List<GnssData> parseFile(MultipartFile file) throws IOException {
-        List<GnssData> dataList = new ArrayList<>();
+    public ParseStatistics parseFileWithStatistics(MultipartFile file) throws IOException {
+        ParseStatistics statistics = new ParseStatistics();
         
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(file.getInputStream()))) {
@@ -45,29 +65,44 @@ public class GnssParserService {
             
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
+                statistics.setTotalLines(lineNumber);
+                
                 try {
                     GnssData data = parseLine(line);
                     if (data != null) {
-                        dataList.add(data);
+                        statistics.getDataList().add(data);
+                        statistics.setSuccessCount(statistics.getSuccessCount() + 1);
+                    } else {
+                        statistics.setFailedCount(statistics.getFailedCount() + 1);
+                        statistics.getErrors().add(new GnssParseResult.ParseError(
+                            lineNumber, line, "数据格式无效或为空行"
+                        ));
                     }
                 } catch (Exception e) {
+                    statistics.setFailedCount(statistics.getFailedCount() + 1);
+                    statistics.getErrors().add(new GnssParseResult.ParseError(
+                        lineNumber, line, e.getMessage()
+                    ));
                     log.warn("解析第{}行数据失败: {}", lineNumber, e.getMessage());
                 }
             }
         }
         
-        log.info("成功解析 {} 条GNSS数据", dataList.size());
-        return dataList;
+        log.info("文件解析完成: 总行数={}, 成功={}, 失败={}", 
+            statistics.getTotalLines(), 
+            statistics.getSuccessCount(), 
+            statistics.getFailedCount());
+        return statistics;
     }
 
     /**
-     * 解析GNSS数据文件（从文件路径）
+     * 解析GNSS数据文件（从文件路径，带统计信息）
      *
      * @param filePath 文件路径
-     * @return 解析后的GNSS数据列表
+     * @return 解析统计信息
      */
-    public List<GnssData> parseFile(Path filePath) throws IOException {
-        List<GnssData> dataList = new ArrayList<>();
+    public ParseStatistics parseFileWithStatistics(Path filePath) throws IOException {
+        ParseStatistics statistics = new ParseStatistics();
         
         try (BufferedReader reader = Files.newBufferedReader(filePath)) {
             String line;
@@ -75,19 +110,54 @@ public class GnssParserService {
             
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
+                statistics.setTotalLines(lineNumber);
+                
                 try {
                     GnssData data = parseLine(line);
                     if (data != null) {
-                        dataList.add(data);
+                        statistics.getDataList().add(data);
+                        statistics.setSuccessCount(statistics.getSuccessCount() + 1);
+                    } else {
+                        statistics.setFailedCount(statistics.getFailedCount() + 1);
+                        statistics.getErrors().add(new GnssParseResult.ParseError(
+                            lineNumber, line, "数据格式无效或为空行"
+                        ));
                     }
                 } catch (Exception e) {
+                    statistics.setFailedCount(statistics.getFailedCount() + 1);
+                    statistics.getErrors().add(new GnssParseResult.ParseError(
+                        lineNumber, line, e.getMessage()
+                    ));
                     log.warn("解析第{}行数据失败: {}", lineNumber, e.getMessage());
                 }
             }
         }
         
-        log.info("成功解析 {} 条GNSS数据", dataList.size());
-        return dataList;
+        log.info("文件解析完成: 总行数={}, 成功={}, 失败={}", 
+            statistics.getTotalLines(), 
+            statistics.getSuccessCount(), 
+            statistics.getFailedCount());
+        return statistics;
+    }
+
+    /**
+     * 解析GNSS数据文件（兼容旧版本）
+     *
+     * @param file 上传的文件
+     * @return 解析后的GNSS数据列表
+     */
+    public List<GnssData> parseFile(MultipartFile file) throws IOException {
+        return parseFileWithStatistics(file).getDataList();
+    }
+
+    /**
+     * 解析GNSS数据文件（从文件路径，兼容旧版本）
+     *
+     * @param filePath 文件路径
+     * @return 解析后的GNSS数据列表
+     */
+    public List<GnssData> parseFile(Path filePath) throws IOException {
+        return parseFileWithStatistics(filePath).getDataList();
     }
 
     /**

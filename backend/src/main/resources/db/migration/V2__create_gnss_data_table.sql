@@ -38,3 +38,6 @@ CREATE TABLE IF NOT EXISTS `tbl_gnss_data` (
     INDEX `idx_location` (`latitude`, `longitude`),
     INDEX `idx_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GNSS数据表 - $GPCHC协议';
+
+-- 添加唯一索引，防止重复数据（基于时间戳、GPS周和GPS时间）
+ALTER TABLE `tbl_gnss_data` ADD UNIQUE INDEX `uk_timestamp_gps` (`timestamp`, `gps_week`, `gps_time`);
