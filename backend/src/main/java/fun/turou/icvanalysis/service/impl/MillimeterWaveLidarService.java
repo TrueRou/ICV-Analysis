@@ -1,9 +1,10 @@
 package fun.turou.icvanalysis.service.impl;
 
-import fun.turou.icvanalysis.entity.RadarObject;
+import com.mybatisflex.core.query.QueryWrapper;
+import fun.turou.icvanalysis.entity.MillimeterWaveLidarObject;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
-import fun.turou.icvanalysis.mapper.RadarObjectMapper;
-import fun.turou.icvanalysis.service.DataImportService;
+import fun.turou.icvanalysis.mapper.MillimeterWaveLidarObjectMapper;
+import fun.turou.icvanalysis.service.IMillimeterWaveLidarService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -19,15 +20,14 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
 
-/**
- * Data import service - parses CAN frames and stores radar object data.
- */
+import static fun.turou.icvanalysis.entity.table.MillimeterWaveLidarObjectTableDef.LIDAR_OBJECT;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DataImportServiceImpl implements DataImportService {
+public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
-    private final RadarObjectMapper radarObjectMapper;
+    private final MillimeterWaveLidarObjectMapper lidarObjectMapper;
 
     // ARS408 CAN Message IDs (base IDs without sensor offset)
     private static final int MSG_OBJ_STATUS = 0x60A;
@@ -37,8 +37,19 @@ public class DataImportServiceImpl implements DataImportService {
     private static final int MSG_OBJ_WARNING = 0x60E;
 
     @Override
+    public List<MillimeterWaveLidarObject> exportObjectsToJson(String sessionId) {
+        return queryObjects(sessionId);
+    }
+
+    private List<MillimeterWaveLidarObject> queryObjects(String sessionId) {
+        return lidarObjectMapper.selectListByQuery(QueryWrapper.create()
+                .where(LIDAR_OBJECT.SESSION_ID.eq(sessionId))
+                .orderBy(LIDAR_OBJECT.TIMESTAMP.asc()));
+    }
+    
+    @Override
     @Transactional
-    public Map<String, Object> importRadarFile(MultipartFile file, String sessionName,
+    public Map<String, Object> importLidarFile(MultipartFile file, String sessionName,
                                                String sensorType, int sensorId) {
         String filename = file.getOriginalFilename();
         if (filename == null) {
@@ -80,11 +91,9 @@ public class DataImportServiceImpl implements DataImportService {
         return stats;
     }
 
-    /**
-     * Process CAN frames and store radar object data to database.
-     */
+
     private int processFrames(List<CanFrame> frames, String sessionId, int sensorId) {
-        Map<String, RadarObjectBuilder> objectBuilders = new HashMap<>();
+        Map<String, LidarObjectBuilder> objectBuilders = new HashMap<>();
         int[] measCounter = new int[1];
         int[] nofObjects = new int[1];
         boolean[] hasStatus = new boolean[1];
@@ -116,8 +125,8 @@ public class DataImportServiceImpl implements DataImportService {
                     String key = sessionId + "_" + measCounter[0] + "_" + objectId;
                     
                     Integer interfaceVersion = hasStatus[0] ? ((frame.data[3] & 0xF0) >> 4) : null;
-                    RadarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k -> 
-                        new RadarObjectBuilder(sessionId, timestamp, hasStatus[0] ? measCounter[0] : null, 
+                    LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k ->
+                        new LidarObjectBuilder(sessionId, timestamp, hasStatus[0] ? measCounter[0] : null,
                             hasStatus[0] ? nofObjects[0] : null, interfaceVersion, objectId));
                     
                     builder.distLong = extractDistLong(frame.data);
@@ -131,7 +140,7 @@ public class DataImportServiceImpl implements DataImportService {
                     int objectId = extractUInt8(frame.data, 0);
                     String key = sessionId + "_" + measCounter[0] + "_" + objectId;
                     
-                    RadarObjectBuilder builder = objectBuilders.get(key);
+                    LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
                         builder.distLongRms = extractUInt8(frame.data, 1) & 0x1F;
                         builder.distLatRms = (extractUInt8(frame.data, 1) >> 5) & 0x07;
@@ -148,7 +157,7 @@ public class DataImportServiceImpl implements DataImportService {
                     int objectId = extractUInt8(frame.data, 0);
                     String key = sessionId + "_" + measCounter[0] + "_" + objectId;
                     
-                    RadarObjectBuilder builder = objectBuilders.get(key);
+                    LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
                         builder.arelLong = extractArelLong(frame.data);
                         builder.arelLat = extractArelLat(frame.data);
@@ -162,7 +171,7 @@ public class DataImportServiceImpl implements DataImportService {
                     int objectId = extractUInt8(frame.data, 0);
                     String key = sessionId + "_" + measCounter[0] + "_" + objectId;
                     
-                    RadarObjectBuilder builder = objectBuilders.get(key);
+                    LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
                         builder.collisionWarning = extractUInt8(frame.data, 2) & 0x03;
                     }
@@ -172,10 +181,10 @@ public class DataImportServiceImpl implements DataImportService {
 
         // Store all complete objects
         log.info("Found {} object builders, checking for complete data", objectBuilders.size());
-        for (RadarObjectBuilder builder : objectBuilders.values()) {
+        for (LidarObjectBuilder builder : objectBuilders.values()) {
             if (builder.hasGeneralData()) {
-                RadarObject obj = builder.build();
-                radarObjectMapper.insert(obj);
+                MillimeterWaveLidarObject obj = builder.build();
+                lidarObjectMapper.insert(obj);
                 storedCount++;
                 log.debug("Stored object: id={}, objectId={}", obj.getId(), obj.getObjectId());
             } else {
@@ -405,8 +414,8 @@ public class DataImportServiceImpl implements DataImportService {
     // CAN Frame record
     private record CanFrame(int canId, byte[] data, long timestampMs) {}
 
-    // Builder for RadarObject
-    private static class RadarObjectBuilder {
+    // Builder for LidarObject
+    private static class LidarObjectBuilder {
         final String sessionId;
         final LocalDateTime timestamp;
         final Integer measCounter;
@@ -421,7 +430,7 @@ public class DataImportServiceImpl implements DataImportService {
         Double arelLong, arelLat, orientationAngle, objectLength, objectWidth;
         Integer objectClass, collisionWarning;
 
-        RadarObjectBuilder(String sessionId, LocalDateTime timestamp, Integer measCounter, 
+        LidarObjectBuilder(String sessionId, LocalDateTime timestamp, Integer measCounter,
                           Integer nofObjects, Integer interfaceVersion, Integer objectId) {
             this.sessionId = sessionId;
             this.timestamp = timestamp;
@@ -435,8 +444,8 @@ public class DataImportServiceImpl implements DataImportService {
             return distLong != null;
         }
 
-        RadarObject build() {
-            return RadarObject.builder()
+        MillimeterWaveLidarObject build() {
+            return MillimeterWaveLidarObject.builder()
                     .sessionId(sessionId)
                     .timestamp(timestamp)
                     .measCounter(measCounter)

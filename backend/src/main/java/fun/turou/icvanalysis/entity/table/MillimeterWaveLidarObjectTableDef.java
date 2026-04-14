@@ -11,7 +11,7 @@ import java.io.Serial;
  * @author turou
  * @since 2026-04-13
  */
-public class RadarObjectTableDef extends TableDef {
+public class MillimeterWaveLidarObjectTableDef extends TableDef {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -19,7 +19,7 @@ public class RadarObjectTableDef extends TableDef {
     /**
      *
      */
-    public static final RadarObjectTableDef RADAR_OBJECT = new RadarObjectTableDef();
+    public static final MillimeterWaveLidarObjectTableDef LIDAR_OBJECT = new MillimeterWaveLidarObjectTableDef();
 
 
     public final QueryColumn ID = new QueryColumn(this, "id");
@@ -118,17 +118,17 @@ public class RadarObjectTableDef extends TableDef {
      */
     public final QueryColumn[] DEFAULT_COLUMNS = new QueryColumn[]{ID, SESSION_ID, TIMESTAMP, MEAS_COUNTER, OBJECT_ID, NOF_OBJECTS, DIST_LONG, DIST_LAT, VREL_LONG, VREL_LAT, RCS, DYN_PROP, DIST_LONG_RMS, DIST_LAT_RMS, VREL_LONG_RMS, VREL_LAT_RMS, AREL_LONG_RMS, AREL_LAT_RMS, ORIENTATION_RMS, PROB_OF_EXIST, MEAS_STATE, AREL_LONG, AREL_LAT, ORIENTATION_ANGLE, OBJECT_LENGTH, OBJECT_WIDTH, OBJECT_CLASS, COLLISION_WARNING, CREATED_AT};
 
-    public RadarObjectTableDef() {
+    public MillimeterWaveLidarObjectTableDef() {
         super("", "tbl_mm_wave_object");
     }
 
-    private RadarObjectTableDef(String schema, String name, String alisa) {
+    private MillimeterWaveLidarObjectTableDef(String schema, String name, String alisa) {
         super(schema, name, alisa);
     }
 
-    public RadarObjectTableDef as(String alias) {
+    public MillimeterWaveLidarObjectTableDef as(String alias) {
         String key = getNameWithSchema() + "." + alias;
-        return getCache(key, k -> new RadarObjectTableDef("", "tbl_mm_wave_object", alias));
+        return getCache(key, k -> new MillimeterWaveLidarObjectTableDef("", "tbl_mm_wave_object", alias));
     }
 
 }

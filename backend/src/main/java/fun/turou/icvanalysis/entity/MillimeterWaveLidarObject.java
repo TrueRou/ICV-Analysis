@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table("tbl_mm_wave_object")
-public class RadarObject extends Model<RadarObject> {
+public class MillimeterWaveLidarObject extends Model<MillimeterWaveLidarObject> {
 
     @Id(keyType = KeyType.Generator, value = KeyGenerators.uuid)
     private String id;
