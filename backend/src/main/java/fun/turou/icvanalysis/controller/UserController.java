@@ -100,9 +100,4 @@ public class UserController {
         UserResponse response = MapStructUtils.INSTANCE.toUserResponse(user);
         return CommonResponse.success(response);
     }
-
-    @PostMapping("/auth/logout")
-    public CommonResponse<String> logout() {
-        return CommonResponse.success("已退出登录，请客户端自行清理令牌");
-    }
 }

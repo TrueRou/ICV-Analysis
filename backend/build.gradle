@@ -24,27 +24,6 @@ repositories {
     mavenCentral()
 }
 
-def localEnv = [:]
-def envFile = file('.env')
-if (envFile.exists()) {
-    envFile.eachLine { rawLine ->
-        def line = rawLine.trim()
-        if (line && !line.startsWith('#') && line.contains('=')) {
-            def separatorIndex = line.indexOf('=')
-            def key = line.substring(0, separatorIndex).trim()
-            def value = line.substring(separatorIndex + 1).trim()
-            if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-                value = value.substring(1, value.length() - 1)
-            }
-            localEnv[key] = value
-        }
-    }
-}
-
-def dbUrl = findProperty('dbUrl') ?: localEnv['DATABASE_URL']
-def dbUser = findProperty('dbUser') ?: localEnv['DATABASE_USERNAME'] ?: 'root'
-def dbPassword = findProperty('dbPassword') ?: localEnv['DATABASE_PASSWORD'] ?: ''
-
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-web'
@@ -69,32 +48,4 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
-}
-
-tasks.register('bootstrapRbacSchema', JavaExec) {
-    group = 'application'
-    description = 'Initialize RBAC and export task schema using backend/.env database settings.'
-    dependsOn classes
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'fun.turou.icvanalysis.SchemaBootstrap'
-    workingDir = projectDir
-    environment localEnv
-    systemProperties localEnv
-    if (dbUrl) {
-        args dbUrl, dbUser, dbPassword
-    }
-}
-
-tasks.register('codegen', JavaExec) {
-    group = 'application'
-    description = 'Run MyBatis-Flex code generator using backend/.env database settings.'
-    dependsOn classes
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'fun.turou.icvanalysis.ICVAnalysisCodeGenerator'
-    workingDir = projectDir
-    environment localEnv
-    systemProperties localEnv
-    if (dbUrl) {
-        args dbUrl, dbUser, dbPassword
-    }
 }
