@@ -32,14 +32,14 @@
     </ElForm>
 
     <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
-      <ElTableColumn prop="timestamp" label="时间" min-width="180" />
-      <ElTableColumn prop="pointId" label="PointID" width="110" />
+      <ElTableColumn prop="firingTimeUtc" label="时间" min-width="180" />
+      <ElTableColumn prop="id" label="PointID" width="110" />
       <ElTableColumn prop="frameId" label="FrameID" width="110" />
-      <ElTableColumn prop="distance" label="距离" width="110" />
-      <ElTableColumn prop="reflectivity" label="反射率" width="110" />
-      <ElTableColumn prop="x" label="X" width="100" />
-      <ElTableColumn prop="y" label="Y" width="100" />
-      <ElTableColumn prop="z" label="Z" width="100" />
+      <ElTableColumn prop="distanceMeters" label="距离(m)" width="110" />
+      <ElTableColumn prop="intensity" label="反射率" width="110" />
+      <ElTableColumn prop="xxMeters" label="X(m)" width="100" />
+      <ElTableColumn prop="yyMeters" label="Y(m)" width="100" />
+      <ElTableColumn prop="zzMeters" label="Z(m)" width="100" />
       <ElTableColumn label="功能菜单" width="120" fixed="right">
         <template #default="scope">
           <ElButton link type="primary" @click="router.push(`/admin/lidar/frames?scanId=${scope.row.scanId}`)">查看帧数据</ElButton>
