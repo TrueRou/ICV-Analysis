@@ -1,0 +1,113 @@
+package fun.turou.icvanalysis.controller;
+
+import fun.turou.icvanalysis.entity.GnssData;
+import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
+import fun.turou.icvanalysis.payload.common.CommonResponse;
+import fun.turou.icvanalysis.service.IGnssDataService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * GNSS数据控制器
+ *
+ * @author hby
+ * @since 2026-04-14
+ */
+@Slf4j
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/gnss")
+public class GnssDataController {
+
+    private final IGnssDataService gnssDataService;
+
+    /**
+     * 上传并解析GNSS数据文件
+     *
+     * @param file GNSS数据文件
+     * @return 解析结果
+     */
+    @PostMapping("/upload")
+    public CommonResponse<Map<String, Object>> uploadGnssFile(@RequestParam("file") MultipartFile file) {
+        if (file.isEmpty()) {
+            return CommonResponse.error(ICVAnalysisException.BAD_REQUEST.with("文件不能为空"));
+        }
+
+        try {
+            int count = gnssDataService.parseAndSave(file);
+            
+            Map<String, Object> result = new HashMap<>();
+            result.put("filename", file.getOriginalFilename());
+            result.put("savedCount", count);
+            
+            return CommonResponse.success(result);
+        } catch (IOException e) {
+            log.error("解析GNSS文件失败", e);
+            return CommonResponse.error(ICVAnalysisException.INTERNAL_SERVER_ERROR.with("文件解析失败: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * 获取所有GNSS数据
+     *
+     * @return GNSS数据列表
+     */
+    @GetMapping("/data")
+    public CommonResponse<List<GnssData>> listAll() {
+        List<GnssData> dataList = gnssDataService.listAll();
+        return CommonResponse.success(dataList);
+    }
+
+    /**
+     * 根据ID获取GNSS数据
+     *
+     * @param id 数据ID
+     * @return GNSS数据
+     */
+    @GetMapping("/data/{id}")
+    public CommonResponse<GnssData> getById(@PathVariable Integer id) {
+        GnssData data = gnssDataService.getById(id);
+        if (data == null) {
+            return CommonResponse.error(ICVAnalysisException.NOT_FOUND.with("数据不存在"));
+        }
+        return CommonResponse.success(data);
+    }
+
+    /**
+     * 根据时间范围查询GNSS数据
+     *
+     * @param startTime 开始时间 (格式: yyyy-MM-dd HH:mm:ss)
+     * @param endTime 结束时间 (格式: yyyy-MM-dd HH:mm:ss)
+     * @return GNSS数据列表
+     */
+    @GetMapping("/data/range")
+    public CommonResponse<List<GnssData>> listByTimeRange(
+            @RequestParam String startTime,
+            @RequestParam String endTime) {
+        List<GnssData> dataList = gnssDataService.listByTimeRange(startTime, endTime);
+        return CommonResponse.success(dataList);
+    }
+
+    /**
+     * 删除所有GNSS数据
+     *
+     * @return 删除结果
+     */
+    @DeleteMapping("/data")
+    public CommonResponse<Map<String, Object>> deleteAll() {
+        int count = gnssDataService.deleteAll();
+        
+        Map<String, Object> result = new HashMap<>();
+        result.put("deletedCount", count);
+        
+        return CommonResponse.success(result);
+    }
+
+}

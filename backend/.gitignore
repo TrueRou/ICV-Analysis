@@ -38,3 +38,22 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### GNSS Data Files ###
+# 原始GNSS数据文件（可能很大）
+*.txt
+*.nmea
+*.gpchc
+*.rinex
+*.obs
+*.nav
+
+### Log Files ###
+*.log
+logs/
+
+### Temporary Files ###
+*.tmp
+*.temp
+*.swp
+*~
