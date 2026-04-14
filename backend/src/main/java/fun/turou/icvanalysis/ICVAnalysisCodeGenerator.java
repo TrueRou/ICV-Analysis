@@ -3,13 +3,20 @@ package fun.turou.icvanalysis;
 import com.mybatisflex.codegen.Generator;
 import com.mybatisflex.codegen.config.GlobalConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import fun.turou.icvanalysis.internal.util.LocalEnvUtils;
 
 public class ICVAnalysisCodeGenerator {
     public static void main(String[] args) {
+        String jdbcUrl = args.length > 0 ? args[0]
+                : LocalEnvUtils.get("DATABASE_URL",
+                        "jdbc:mysql://localhost:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
+        String username = args.length > 1 ? args[1] : LocalEnvUtils.get("DATABASE_USERNAME", "root");
+        String password = args.length > 2 ? args[2] : LocalEnvUtils.get("DATABASE_PASSWORD", "");
+
         HikariDataSource dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl("jdbc:mysql://43.139.192.17:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
-        dataSource.setUsername("readonly");
-        dataSource.setPassword("g5gss7RNNw0wh1r5gZ5H");
+        dataSource.setJdbcUrl(jdbcUrl);
+        dataSource.setUsername(username);
+        dataSource.setPassword(password);
 
         GlobalConfig globalConfig = createGlobalConfigUseStyle1();
         Generator generator = new Generator(dataSource, globalConfig);
