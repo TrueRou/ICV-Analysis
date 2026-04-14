@@ -1,0 +1,333 @@
+/**
+ * 统一 ICV API 接口封装
+ * 集中管理 LiDAR 和 GNSS 所有请求
+ */
+
+interface CommonResponse<T> {
+  code: number
+  message: string
+  data: T
+}
+
+interface PageResponse<T> {
+  page: number
+  size: number
+  total: number
+  items: T[]
+}
+
+// LiDAR 类型定义
+interface LaserLidarImportResponse {
+  scanId: number
+  captureFile: string
+  totalPackets: number
+  totalFrames: number
+  totalPoints: number
+  importTime: string
+}
+
+interface LaserLidarScanResponse {
+  scanId: number
+  captureFile: string
+  totalPackets: number
+  totalFrames: number
+  totalPoints: number
+  startTime: string
+  endTime: string
+  importTime: string
+}
+
+interface LaserLidarFrameResponse {
+  frameId: number
+  scanId: number
+  frameIndex: number
+  timestamp: string
+  totalPoints: number
+}
+
+interface LaserLidarPointResponse {
+  pointId: number
+  frameId: number
+  scanId: number
+  channelIndex: number
+  distance: number
+  reflectivity: number
+  azimuth: number
+  elevation: number
+  timestamp: string
+  x: number
+  y: number
+  z: number
+}
+
+// GNSS 类型定义
+interface GnssData {
+  id: number
+  gpsWeek: number
+  gpsTime: number
+  heading: number
+  pitch: number
+  roll: number
+  latitude: number
+  longitude: number
+  altitude: number
+  velocityEast: number
+  velocityNorth: number
+  velocityUp: number
+  baselineLength: number
+  nsvNum: number
+  status: string
+  createTime: string
+}
+
+interface GnssParseResult {
+  filename: string
+  totalLines: number
+  successCount: number
+  failedCount: number
+  duplicateCount: number
+  savedCount: number
+}
+
+export const useICVApi = () => {
+  const config = useRuntimeConfig()
+  const baseURL = config.public.apiBase || 'http://localhost:8100'
+
+  // 通用请求封装
+  const request = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
+    const response = await fetch(`${baseURL}${url}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    const result: CommonResponse<T> = await response.json()
+
+    if (result.code !== 200) {
+      throw new Error(result.message || '请求失败')
+    }
+
+    return result.data
+  }
+
+  // ==================== LiDAR API ====================
+
+  /**
+   * 导入 PCAP 文件
+   */
+  const importLidarPcap = async (file: File, maxPackets?: number): Promise<LaserLidarImportResponse> => {
+    const formData = new FormData()
+    formData.append('pcapFile', file)
+    if (maxPackets) {
+      formData.append('maxPackets', String(maxPackets))
+    }
+
+    const response = await fetch(`${baseURL}/lidar/laser/import`, {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    const result: CommonResponse<LaserLidarImportResponse> = await response.json()
+
+    if (result.code !== 200) {
+      throw new Error(result.message || '导入失败')
+    }
+
+    return result.data
+  }
+
+  /**
+   * 查询扫描记录详情
+   */
+  const getLidarScan = async (scanId: number): Promise<LaserLidarScanResponse> => {
+    return request<LaserLidarScanResponse>(`/lidar/laser/scans/${scanId}`)
+  }
+
+  /**
+   * 查询扫描记录列表（分页）
+   */
+  const listLidarScans = async (params: {
+    captureFile?: string
+    startTime?: string
+    endTime?: string
+    page?: number
+    pageSize?: number
+  }): Promise<PageResponse<LaserLidarScanResponse>> => {
+    const query = new URLSearchParams()
+    if (params.captureFile) query.append('captureFile', params.captureFile)
+    if (params.startTime) query.append('startTime', params.startTime)
+    if (params.endTime) query.append('endTime', params.endTime)
+    query.append('page', String(params.page || 1))
+    query.append('size', String(params.pageSize || 20))
+
+    return request<PageResponse<LaserLidarScanResponse>>(`/lidar/laser/scans?${query}`)
+  }
+
+  /**
+   * 查询帧列表（分页）
+   */
+  const listLidarFrames = async (params: {
+    scanId: number
+    frameIndexStart?: number
+    frameIndexEnd?: number
+    page?: number
+    pageSize?: number
+  }): Promise<PageResponse<LaserLidarFrameResponse>> => {
+    const query = new URLSearchParams()
+    query.append('scanId', String(params.scanId))
+    if (params.frameIndexStart !== undefined) query.append('frameIndexStart', String(params.frameIndexStart))
+    if (params.frameIndexEnd !== undefined) query.append('frameIndexEnd', String(params.frameIndexEnd))
+    query.append('page', String(params.page || 1))
+    query.append('size', String(params.pageSize || 20))
+
+    return request<PageResponse<LaserLidarFrameResponse>>(`/lidar/laser/frames?${query}`)
+  }
+
+  /**
+   * 查询点列表（分页）
+   */
+  const listLidarPoints = async (params: {
+    scanId?: number
+    frameId?: number
+    channelIndex?: number
+    startTime?: string
+    endTime?: string
+    page?: number
+    pageSize?: number
+  }): Promise<PageResponse<LaserLidarPointResponse>> => {
+    const query = new URLSearchParams()
+    if (params.scanId) query.append('scanId', String(params.scanId))
+    if (params.frameId) query.append('frameId', String(params.frameId))
+    if (params.channelIndex !== undefined) query.append('channelIndex', String(params.channelIndex))
+    if (params.startTime) query.append('startTime', params.startTime)
+    if (params.endTime) query.append('endTime', params.endTime)
+    query.append('page', String(params.page || 1))
+    query.append('size', String(params.pageSize || 100))
+
+    return request<PageResponse<LaserLidarPointResponse>>(`/lidar/laser/points?${query}`)
+  }
+
+  // ==================== GNSS API ====================
+
+  /**
+   * 上传并解析 GNSS 数据文件
+   */
+  const uploadGnssFile = async (file: File): Promise<GnssParseResult> => {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const response = await fetch(`${baseURL}/gnss/upload`, {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    const result: CommonResponse<GnssParseResult> = await response.json()
+
+    if (result.code !== 200) {
+      throw new Error(result.message || '上传失败')
+    }
+
+    return result.data
+  }
+
+  /**
+   * 获取所有 GNSS 数据（注意：后端暂无分页）
+   */
+  const listAllGnssData = async (): Promise<GnssData[]> => {
+    return request<GnssData[]>('/gnss/data')
+  }
+
+  /**
+   * 根据 ID 获取 GNSS 数据
+   */
+  const getGnssDataById = async (id: number): Promise<GnssData> => {
+    return request<GnssData>(`/gnss/data/${id}`)
+  }
+
+  /**
+   * 根据时间范围查询 GNSS 数据
+   */
+  const listGnssDataByTimeRange = async (startTime: string, endTime: string): Promise<GnssData[]> => {
+    const query = new URLSearchParams()
+    query.append('startTime', startTime)
+    query.append('endTime', endTime)
+    return request<GnssData[]>(`/gnss/data/range?${query}`)
+  }
+
+  /**
+   * 删除所有 GNSS 数据
+   */
+  const deleteAllGnssData = async (): Promise<{ deletedCount: number }> => {
+    return request<{ deletedCount: number }>('/gnss/data', {
+      method: 'DELETE',
+    })
+  }
+
+  /**
+   * 获取 GNSS 列表（前端分页模拟）
+   */
+  const getGnssList = async (params: { page: number; pageSize: number }) => {
+    const allData = await listAllGnssData()
+    const start = (params.page - 1) * params.pageSize
+    const end = start + params.pageSize
+
+    return {
+      records: allData.slice(start, end).map(item => ({
+        id: item.id,
+        time: item.createTime,
+        lat: item.latitude,
+        lng: item.longitude,
+        alt: item.altitude,
+      })),
+      total: allData.length,
+    }
+  }
+
+  /**
+   * 清空 GNSS 数据（别名）
+   */
+  const clearGnssData = deleteAllGnssData
+
+  return {
+    // LiDAR
+    importLidarPcap,
+    getLidarScan,
+    listLidarScans,
+    listLidarFrames,
+    listLidarPoints,
+
+    // GNSS
+    uploadGnssFile,
+    listAllGnssData,
+    getGnssDataById,
+    listGnssDataByTimeRange,
+    deleteAllGnssData,
+    getGnssList,
+    clearGnssData,
+  }
+}
+
+// 导出类型供组件使用
+export type {
+  LaserLidarImportResponse,
+  LaserLidarScanResponse,
+  LaserLidarFrameResponse,
+  LaserLidarPointResponse,
+  GnssData,
+  GnssParseResult,
+  PageResponse,
+}

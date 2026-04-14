@@ -6,9 +6,19 @@ export default defineNuxtConfig({
   modules: ['@element-plus/nuxt'],
   runtimeConfig: {
     public: {
+      apiBase: '/api',
       amapKey: '',
       amapSecurityJsCode: '',
       amapServiceHost: '/api/amap-service'
+    }
+  },
+  nitro: {
+    devProxy: {
+      '/api': {
+        target: 'http://localhost:8100',
+        changeOrigin: true,
+        prependPath: false
+      }
     }
   }
 })
