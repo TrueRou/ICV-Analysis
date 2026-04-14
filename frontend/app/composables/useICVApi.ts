@@ -1,6 +1,7 @@
 /**
  * 统一 ICV API 接口封装
  * 集中管理 LiDAR 和 GNSS 所有请求
+ * 直接使用后端返回的数据结构，不做额外映射
  */
 
 interface CommonResponse<T> {
@@ -16,141 +17,109 @@ interface PageResponse<T> {
   items: T[]
 }
 
-interface RawPageResponse<T> {
-  page: number
-  size: number
-  total: number | string
-  items: T[]
-}
-
-// LiDAR 类型定义
+// LiDAR 类型定义 - 直接对应后端 Response
 interface LaserLidarImportResponse {
   scanId: number
   captureFile: string
-  totalPackets: number
-  totalFrames: number
-  totalPoints: number
-  importTime: string
+  importedPackets: number
+  importedPoints: number
+  importedFrames: number
+  observedDifopPackets: number
+  motorRpm: number
+  horizontalCorrectionA1Deg: number
+  horizontalCorrectionA2Deg: number
+  horizontalCorrectionA3Deg: number
+  horizontalCorrectionA4Deg: number
+  echoMode: string
 }
 
 interface LaserLidarScanResponse {
-  scanId: number
+  id: number
   captureFile: string
-  totalPackets: number
-  totalFrames: number
-  totalPoints: number
-  startTime: string
-  endTime: string
-  importTime: string
+  motorRpm: number
+  echoMode: string
+  horizontalCorrectionA1Deg: number
+  horizontalCorrectionA2Deg: number
+  horizontalCorrectionA3Deg: number
+  horizontalCorrectionA4Deg: number
+  importedPackets: number
+  importedPoints: number
+  importedFrames: number
+  observedDifopPackets: number
+  startedAt: string
+  endedAt: string
+  createdAt: string
 }
 
 interface LaserLidarFrameResponse {
-  frameId: number
+  id: number
   scanId: number
   frameIndex: number
-  timestamp: string
-  totalPoints: number
+  packetIndex: number
+  pointCount: number
+  packetUtcTime: string
+  pcapTimestamp: string
+  azimuthStartDeg: number
+  azimuthEndDeg: number
+  createdAt: string
 }
 
 interface LaserLidarPointResponse {
-  pointId: number
-  frameId: number
+  id: number
   scanId: number
+  frameId: number
+  packetIndex: number
+  blockIndex: number
   channelIndex: number
-  distance: string
-  reflectivity: number
-  azimuth: number
-  elevation: number
-  timestamp: string
-  x: string
-  y: string
-  z: string
+  returnIndex: number
+  echoMode: string
+  deviceTimestampUs: number
+  packetUtcTime: string
+  firingTimeUtc: string
+  rawDistance: number
+  distanceMeters: number
+  intensity: number
+  relativeAzimuthDeg: number
+  horizontalCorrectionDeg: number
+  correctedAzimuthDeg: number
+  verticalAngleDeg: number
+  xxMeters: number
+  yyMeters: number
+  zzMeters: number
 }
 
-// GNSS 类型定义
+// GNSS 类型定义 - 直接对应后端 Entity
 interface GnssData {
   id: number
+  timestamp: string
+  header: string
   gpsWeek: number
   gpsTime: number
   heading: number
   pitch: number
   roll: number
+  gyroX: number
+  gyroY: number
+  gyroZ: number
+  accX: number
+  accY: number
+  accZ: number
   latitude: number
   longitude: number
   altitude: number
-  velocityEast: number
-  velocityNorth: number
-  velocityUp: number
-  baselineLength: number
-  nsvNum: number
-  status: string
-  createTime: string
-}
-
-interface RawLaserLidarImportResponse {
-  scanId: number
-  captureFile: string
-  importedPackets?: number
-  importedFrames?: number
-  importedPoints?: number
-}
-
-interface RawLaserLidarScanResponse {
-  id: number
-  captureFile: string
-  importedPackets?: number
-  importedFrames?: number
-  importedPoints?: number
-  startedAt?: string
-  endedAt?: string
-  createdAt?: string
-}
-
-interface RawLaserLidarFrameResponse {
-  id: number
-  scanId: number
-  frameIndex: number
-  pointCount?: number
-  packetUtcTime?: string
-  pcapTimestamp?: string
-}
-
-interface RawLaserLidarPointResponse {
-  id: number
-  frameId: number
-  scanId: number
-  channelIndex: number
-  distanceMeters?: number
-  intensity?: number
-  correctedAzimuthDeg?: number
-  verticalAngleDeg?: number
-  firingTimeUtc?: string
-  packetUtcTime?: string
-  xmeters?: number
-  ymeters?: number
-  zmeters?: number
-  deviceTimestampUs?: string
-}
-
-interface RawGnssData {
-  id: number
-  gpsWeek?: number
-  gpsTime?: number
-  heading?: number
-  pitch?: number
-  roll?: number
-  latitude?: number
-  longitude?: number
-  altitude?: number
-  ve?: number
-  vn?: number
-  vu?: number
-  v?: number
-  nsv1?: number
-  nsv2?: number
-  status?: number | string
-  createdAt?: string
-  timestamp?: string
+  ve: number
+  vn: number
+  vu: number
+  v: number
+  nsv1: number
+  nsv2: number
+  status: number
+  age: number
+  warning: number
+  cs: string
+  crlf: string
+  rawData: string
+  createdAt: string
 }
 
 interface GnssParseResult {
@@ -160,89 +129,16 @@ interface GnssParseResult {
   failedCount: number
   duplicateCount: number
   savedCount: number
+  errors?: Array<{
+    lineNumber: number
+    lineContent: string
+    errorMessage: string
+  }>
 }
 
 export const useICVApi = () => {
   const config = useRuntimeConfig()
   const baseURL = config.public.apiBase || 'http://localhost:8100'
-
-  const toIsoDateTime = (value?: string) => {
-    if (!value)
-      return undefined
-    return value.includes('T') ? value : value.replace(' ', 'T')
-  }
-
-  const mapLidarImport = (raw: RawLaserLidarImportResponse): LaserLidarImportResponse => {
-    return {
-      scanId: raw.scanId,
-      captureFile: raw.captureFile,
-      totalPackets: raw.importedPackets || 0,
-      totalFrames: raw.importedFrames || 0,
-      totalPoints: raw.importedPoints || 0,
-      importTime: '',
-    }
-  }
-
-  const mapLidarScan = (raw: RawLaserLidarScanResponse): LaserLidarScanResponse => {
-    return {
-      scanId: raw.id,
-      captureFile: raw.captureFile,
-      totalPackets: raw.importedPackets || 0,
-      totalFrames: raw.importedFrames || 0,
-      totalPoints: raw.importedPoints || 0,
-      startTime: raw.startedAt || '',
-      endTime: raw.endedAt || '',
-      importTime: raw.createdAt || '',
-    }
-  }
-
-  const mapLidarFrame = (raw: RawLaserLidarFrameResponse): LaserLidarFrameResponse => {
-    return {
-      frameId: raw.id,
-      scanId: raw.scanId,
-      frameIndex: raw.frameIndex,
-      timestamp: raw.packetUtcTime || raw.pcapTimestamp || '',
-      totalPoints: raw.pointCount || 0,
-    }
-  }
-
-  const mapLidarPoint = (raw: RawLaserLidarPointResponse): LaserLidarPointResponse => {
-    return {
-      pointId: raw.id,
-      frameId: raw.frameId,
-      scanId: raw.scanId,
-      channelIndex: raw.channelIndex,
-      distance: raw.distanceMeters?.toFixed(2) || '0',
-      reflectivity: raw.intensity || 0,
-      azimuth: raw.correctedAzimuthDeg || 0,
-      elevation: raw.verticalAngleDeg || 0,
-      timestamp: raw.firingTimeUtc || raw.packetUtcTime || raw.deviceTimestampUs || '',
-      x: raw.xmeters?.toFixed(2) || '0',
-      y: raw.ymeters?.toFixed(2) || '0',
-      z: raw.zmeters?.toFixed(2) || '0',
-    }
-  }
-
-  const mapGnss = (raw: RawGnssData): GnssData => {
-    return {
-      id: raw.id,
-      gpsWeek: raw.gpsWeek || 0,
-      gpsTime: raw.gpsTime || 0,
-      heading: raw.heading || 0,
-      pitch: raw.pitch || 0,
-      roll: raw.roll || 0,
-      latitude: raw.latitude || 0,
-      longitude: raw.longitude || 0,
-      altitude: raw.altitude || 0,
-      velocityEast: raw.ve || 0,
-      velocityNorth: raw.vn || 0,
-      velocityUp: raw.vu || 0,
-      baselineLength: raw.v || 0,
-      nsvNum: raw.nsv1 || raw.nsv2 || 0,
-      status: String(raw.status ?? ''),
-      createTime: raw.createdAt || raw.timestamp || '',
-    }
-  }
 
   // 通用请求封装
   const request = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
@@ -288,21 +184,20 @@ export const useICVApi = () => {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     }
 
-    const result: CommonResponse<RawLaserLidarImportResponse> = await response.json()
+    const result: CommonResponse<LaserLidarImportResponse> = await response.json()
 
     if (result.code !== 200) {
       throw new Error(result.message || '导入失败')
     }
 
-    return mapLidarImport(result.data)
+    return result.data
   }
 
   /**
    * 查询扫描记录详情
    */
   const getLidarScan = async (scanId: number): Promise<LaserLidarScanResponse> => {
-    const raw = await request<RawLaserLidarScanResponse>(`/lidar/laser/scans/${scanId}`)
-    return mapLidarScan(raw)
+    return request<LaserLidarScanResponse>(`/lidar/laser/scans/${scanId}`)
   }
 
   /**
@@ -317,20 +212,12 @@ export const useICVApi = () => {
   }): Promise<PageResponse<LaserLidarScanResponse>> => {
     const query = new URLSearchParams()
     if (params.captureFile) query.append('captureFile', params.captureFile)
-    const start = toIsoDateTime(params.startTime)
-    const end = toIsoDateTime(params.endTime)
-    if (start) query.append('startTime', start)
-    if (end) query.append('endTime', end)
+    if (params.startTime) query.append('startTime', params.startTime)
+    if (params.endTime) query.append('endTime', params.endTime)
     query.append('page', String(params.page || 1))
     query.append('size', String(params.pageSize || 20))
 
-    const raw = await request<RawPageResponse<RawLaserLidarScanResponse>>(`/lidar/laser/scans?${query}`)
-    return {
-      page: raw.page,
-      size: raw.size,
-      total: Number(raw.total || 0),
-      items: (raw.items || []).map(mapLidarScan),
-    }
+    return request<PageResponse<LaserLidarScanResponse>>(`/lidar/laser/scans?${query}`)
   }
 
   /**
@@ -350,13 +237,7 @@ export const useICVApi = () => {
     query.append('page', String(params.page || 1))
     query.append('size', String(params.pageSize || 20))
 
-    const raw = await request<RawPageResponse<RawLaserLidarFrameResponse>>(`/lidar/laser/frames?${query}`)
-    return {
-      page: raw.page,
-      size: raw.size,
-      total: Number(raw.total || 0),
-      items: (raw.items || []).map(mapLidarFrame),
-    }
+    return request<PageResponse<LaserLidarFrameResponse>>(`/lidar/laser/frames?${query}`)
   }
 
   /**
@@ -375,21 +256,12 @@ export const useICVApi = () => {
     if (params.scanId) query.append('scanId', String(params.scanId))
     if (params.frameId) query.append('frameId', String(params.frameId))
     if (params.channelIndex !== undefined) query.append('channelIndex', String(params.channelIndex))
-    const start = toIsoDateTime(params.startTime)
-    const end = toIsoDateTime(params.endTime)
-    if (start) query.append('startTime', start)
-    if (end) query.append('endTime', end)
+    if (params.startTime) query.append('startTime', params.startTime)
+    if (params.endTime) query.append('endTime', params.endTime)
     query.append('page', String(params.page || 1))
     query.append('size', String(params.pageSize || 100))
 
-    const raw = await request<RawPageResponse<RawLaserLidarPointResponse>>(`/lidar/laser/points?${query}`)
-    console.log(raw)
-    return {
-      page: raw.page,
-      size: raw.size,
-      total: Number(raw.total || 0),
-      items: (raw.items || []).map(mapLidarPoint),
-    }
+    return request<PageResponse<LaserLidarPointResponse>>(`/lidar/laser/points?${query}`)
   }
 
   // ==================== GNSS API ====================
@@ -423,16 +295,14 @@ export const useICVApi = () => {
    * 获取所有 GNSS 数据（注意：后端暂无分页）
    */
   const listAllGnssData = async (): Promise<GnssData[]> => {
-    const raw = await request<RawGnssData[]>('/gnss/data')
-    return (raw || []).map(mapGnss)
+    return request<GnssData[]>('/gnss/data')
   }
 
   /**
    * 根据 ID 获取 GNSS 数据
    */
   const getGnssDataById = async (id: number): Promise<GnssData> => {
-    const raw = await request<RawGnssData>(`/gnss/data/${id}`)
-    return mapGnss(raw)
+    return request<GnssData>(`/gnss/data/${id}`)
   }
 
   /**
@@ -442,8 +312,7 @@ export const useICVApi = () => {
     const query = new URLSearchParams()
     query.append('startTime', startTime)
     query.append('endTime', endTime)
-    const raw = await request<RawGnssData[]>(`/gnss/data/range?${query}`)
-    return (raw || []).map(mapGnss)
+    return request<GnssData[]>(`/gnss/data/range?${query}`)
   }
 
   /**
@@ -457,6 +326,7 @@ export const useICVApi = () => {
 
   /**
    * 获取 GNSS 列表（前端分页模拟）
+   * @deprecated 建议直接使用 listAllGnssData 并在前端处理分页
    */
   const getGnssList = async (params: { page: number; pageSize: number }) => {
     const allData = await listAllGnssData()
@@ -464,13 +334,7 @@ export const useICVApi = () => {
     const end = start + params.pageSize
 
     return {
-      records: allData.slice(start, end).map(item => ({
-        id: item.id,
-        time: item.createTime,
-        lat: item.latitude,
-        lng: item.longitude,
-        alt: item.altitude,
-      })),
+      records: allData.slice(start, end),
       total: allData.length,
     }
   }
