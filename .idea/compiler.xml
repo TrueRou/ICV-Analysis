@@ -8,9 +8,6 @@
           <entry name="$USER_HOME$/.gradle/caches/modules-2/files-2.1/org.projectlombok/lombok/1.18.38/57f8f5e02e92a30fd21b80cbd426a4172b5f8e29/lombok-1.18.38.jar" />
           <entry name="$USER_HOME$/.gradle/caches/modules-2/files-2.1/org.projectlombok/lombok-mapstruct-binding/0.2.0/2f1cf9ced7b720ba4996c942b816669e63f0fa4f/lombok-mapstruct-binding-0.2.0.jar" />
           <entry name="$USER_HOME$/.gradle/caches/modules-2/files-2.1/org.mapstruct/mapstruct-processor/1.6.3/52e345c907fbf173b376586c7f8b131d53fa5867/mapstruct-processor-1.6.3.jar" />
-          <entry name="$USER_HOME$/.gradle/caches/modules-2/files-2.1/com.mybatis-flex/mybatis-flex-processor/1.10.7/8da44bba44a8d15b1012dbb5098d73c1d8b601fe/mybatis-flex-processor-1.10.7.jar" />
-          <entry name="$USER_HOME$/.gradle/caches/modules-2/files-2.1/com.mybatis-flex/mybatis-flex-annotation/1.10.7/c6506569880c95ff43914c4e5a4e85bb4cf47286/mybatis-flex-annotation-1.10.7.jar" />
-          <entry name="$USER_HOME$/.gradle/caches/modules-2/files-2.1/org.mybatis/mybatis/3.5.19/79b20d963e38e66f41431ea49bc22f7cce718142/mybatis-3.5.19.jar" />
         </processorPath>
         <module name="icvanalysis.main" />
       </profile>

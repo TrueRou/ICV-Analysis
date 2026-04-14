@@ -1,14 +1,15 @@
 package fun.turou.icvanalysis.service;
 
-import jakarta.servlet.http.HttpServletResponse;
+import fun.turou.icvanalysis.entity.RadarObject;
+
+import java.util.List;
 
 public interface DataExportService {
 
-    void exportObjectsToExcel(String sessionId, HttpServletResponse response);
-
-    void exportObjectsToCsv(String sessionId, HttpServletResponse response);
-
-    void exportClustersToExcel(String sessionId, HttpServletResponse response);
-
-    void exportClustersToCsv(String sessionId, HttpServletResponse response);
+    /**
+     * Export radar objects as JSON format.
+     * @param sessionId the session ID
+     * @return list of radar objects
+     */
+    List<RadarObject> exportObjectsToJson(String sessionId);
 }

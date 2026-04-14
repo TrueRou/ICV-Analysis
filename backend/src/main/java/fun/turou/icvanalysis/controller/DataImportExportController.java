@@ -1,5 +1,6 @@
 package fun.turou.icvanalysis.controller;
 
+import fun.turou.icvanalysis.entity.RadarObject;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.service.DataExportService;
 import fun.turou.icvanalysis.service.DataImportService;
@@ -7,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -27,31 +29,8 @@ public class DataImportExportController {
                 dataImportService.importRadarFile(file, sessionName, sensorType, sensorId));
     }
 
-    @GetMapping("/export/objects/excel")
-    public void exportObjectsExcel(
-            @RequestParam String sessionId,
-            jakarta.servlet.http.HttpServletResponse response) {
-        dataExportService.exportObjectsToExcel(sessionId, response);
-    }
-
-    @GetMapping("/export/objects/csv")
-    public void exportObjectsCsv(
-            @RequestParam String sessionId,
-            jakarta.servlet.http.HttpServletResponse response) {
-        dataExportService.exportObjectsToCsv(sessionId, response);
-    }
-
-    @GetMapping("/export/clusters/excel")
-    public void exportClustersExcel(
-            @RequestParam String sessionId,
-            jakarta.servlet.http.HttpServletResponse response) {
-        dataExportService.exportClustersToExcel(sessionId, response);
-    }
-
-    @GetMapping("/export/clusters/csv")
-    public void exportClustersCsv(
-            @RequestParam String sessionId,
-            jakarta.servlet.http.HttpServletResponse response) {
-        dataExportService.exportClustersToCsv(sessionId, response);
+    @GetMapping("/export/objects/json")
+    public CommonResponse<List<RadarObject>> exportObjectsJson(@RequestParam String sessionId) {
+        return CommonResponse.success(dataExportService.exportObjectsToJson(sessionId));
     }
 }

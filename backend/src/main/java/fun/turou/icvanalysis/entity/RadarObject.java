@@ -4,6 +4,7 @@ import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
 import com.mybatisflex.core.activerecord.Model;
+import com.mybatisflex.core.keygen.KeyGenerators;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -17,10 +18,10 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Table("radar_object")
+@Table("tbl_mmWave_object")
 public class RadarObject extends Model<RadarObject> {
 
-    @Id(keyType = KeyType.Generator, value = "pkUuid")
+    @Id(keyType = KeyType.Generator, value = KeyGenerators.uuid)
     private String id;
 
     private String sessionId;

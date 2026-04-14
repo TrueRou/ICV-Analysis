@@ -1,33 +1,43 @@
 package fun.turou.icvanalysis.service.impl;
 
-import fun.turou.icvanalysis.entity.DataSession;
+import fun.turou.icvanalysis.entity.RadarObject;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
-import fun.turou.icvanalysis.mapper.DataSessionMapper;
-import fun.turou.icvanalysis.radar.CanBitUtil;
-import fun.turou.icvanalysis.radar.model.CanFrame;
+import fun.turou.icvanalysis.mapper.RadarObjectMapper;
 import fun.turou.icvanalysis.service.DataImportService;
-import fun.turou.icvanalysis.service.RadarDataProcessingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.*;
 
+/**
+ * Data import service - parses CAN frames and stores radar object data.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class DataImportServiceImpl implements DataImportService {
 
-    private final DataSessionMapper dataSessionMapper;
-    private final RadarDataProcessingService processingService;
+    private final RadarObjectMapper radarObjectMapper;
+
+    // ARS408 CAN Message IDs (base IDs without sensor offset)
+    private static final int MSG_OBJ_STATUS = 0x60A;
+    private static final int MSG_OBJ_GENERAL = 0x60B;
+    private static final int MSG_OBJ_QUALITY = 0x60C;
+    private static final int MSG_OBJ_EXTENDED = 0x60D;
+    private static final int MSG_OBJ_WARNING = 0x60E;
 
     @Override
+    @Transactional
     public Map<String, Object> importRadarFile(MultipartFile file, String sessionName,
                                                String sensorType, int sensorId) {
         String filename = file.getOriginalFilename();
@@ -37,17 +47,8 @@ public class DataImportServiceImpl implements DataImportService {
 
         String extension = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase();
 
-        // Create session
-        DataSession session = DataSession.builder()
-                .name(sessionName)
-                .sensorType(sensorType)
-                .sensorId(sensorId)
-                .startTime(LocalDateTime.now())
-                .sourceType("IMPORT")
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .build();
-        dataSessionMapper.insert(session);
+        // Generate session ID
+        String sessionId = UUID.randomUUID().toString();
 
         List<CanFrame> frames;
         try {
@@ -61,22 +62,189 @@ public class DataImportServiceImpl implements DataImportService {
             throw new ICVAnalysisException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file: " + e.getMessage());
         }
 
-        // Process frames
-        processingService.processFrameBatch(frames, session.getId(), sensorId);
+        // Process frames and store to database
+        int objectCount = processFrames(frames, sessionId, sensorId);
 
-        // Update session end time
-        session.setEndTime(LocalDateTime.now());
-        dataSessionMapper.update(session);
+        log.info("File processed: {} frames, {} objects stored", frames.size(), objectCount);
 
         Map<String, Object> stats = new LinkedHashMap<>();
-        stats.put("sessionId", session.getId());
+        stats.put("sessionId", sessionId);
         stats.put("sessionName", sessionName);
         stats.put("totalFrames", frames.size());
+        stats.put("objectsStored", objectCount);
         stats.put("sensorType", sensorType);
         stats.put("sensorId", sensorId);
         stats.put("fileName", filename);
+        stats.put("status", "processed");
 
         return stats;
+    }
+
+    /**
+     * Process CAN frames and store radar object data to database.
+     */
+    private int processFrames(List<CanFrame> frames, String sessionId, int sensorId) {
+        Map<String, RadarObjectBuilder> objectBuilders = new HashMap<>();
+        int[] measCounter = new int[1];
+        int[] nofObjects = new int[1];
+        boolean[] hasStatus = new boolean[1];
+        int storedCount = 0;
+
+        log.info("Processing {} frames for session {}, sensorId={}", frames.size(), sessionId, sensorId);
+
+        for (CanFrame frame : frames) {
+            int baseId = getBaseId(frame.canId, sensorId);
+            LocalDateTime timestamp = Instant.ofEpochMilli(frame.timestampMs)
+                    .atZone(ZoneId.systemDefault()).toLocalDateTime();
+
+            log.debug("Frame: canId=0x{}, baseId=0x{}, dataLen={}", 
+                Integer.toHexString(frame.canId), Integer.toHexString(baseId), frame.data.length);
+
+            switch (baseId) {
+                case MSG_OBJ_STATUS -> {
+                    measCounter[0] = extractUInt16(frame.data, 0);
+                    nofObjects[0] = extractUInt8(frame.data, 2);
+                    hasStatus[0] = true;
+                }
+                case MSG_OBJ_GENERAL -> {
+                    int objectId = extractUInt8(frame.data, 0);
+                    String key = sessionId + "_" + measCounter[0] + "_" + objectId;
+                    
+                    RadarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k -> 
+                        new RadarObjectBuilder(sessionId, timestamp, hasStatus[0] ? measCounter[0] : null, 
+                            hasStatus[0] ? nofObjects[0] : null, objectId));
+                    
+                    builder.distLong = extractDistLong(frame.data);
+                    builder.distLat = extractDistLat(frame.data);
+                    builder.vrelLong = extractVrelLong(frame.data);
+                    builder.vrelLat = extractVrelLat(frame.data);
+                    builder.dynProp = extractUInt8(frame.data, 6);
+                    builder.rcs = extractRcs(frame.data);
+                }
+                case MSG_OBJ_QUALITY -> {
+                    int objectId = extractUInt8(frame.data, 0);
+                    String key = sessionId + "_" + measCounter[0] + "_" + objectId;
+                    
+                    RadarObjectBuilder builder = objectBuilders.get(key);
+                    if (builder != null) {
+                        builder.distLongRms = extractUInt8(frame.data, 1) & 0x1F;
+                        builder.distLatRms = (extractUInt8(frame.data, 1) >> 5) & 0x07;
+                        builder.vrelLongRms = extractUInt8(frame.data, 2) & 0x1F;
+                        builder.vrelLatRms = (extractUInt8(frame.data, 2) >> 5) & 0x07;
+                        builder.arelLongRms = extractUInt8(frame.data, 4) & 0x1F;
+                        builder.arelLatRms = (extractUInt8(frame.data, 4) >> 5) & 0x07;
+                        builder.orientationRms = extractUInt8(frame.data, 5) & 0x1F;
+                        builder.probOfExist = (extractUInt8(frame.data, 6) >> 2) & 0x07;
+                        builder.measState = extractUInt8(frame.data, 6) & 0x03;
+                    }
+                }
+                case MSG_OBJ_EXTENDED -> {
+                    int objectId = extractUInt8(frame.data, 0);
+                    String key = sessionId + "_" + measCounter[0] + "_" + objectId;
+                    
+                    RadarObjectBuilder builder = objectBuilders.get(key);
+                    if (builder != null) {
+                        builder.arelLong = extractArelLong(frame.data);
+                        builder.arelLat = extractArelLat(frame.data);
+                        builder.orientationAngle = extractOrientationAngle(frame.data);
+                        builder.objectLength = extractObjectLength(frame.data);
+                        builder.objectWidth = extractObjectWidth(frame.data);
+                        builder.objectClass = extractUInt8(frame.data, 7) & 0x07;
+                    }
+                }
+                case MSG_OBJ_WARNING -> {
+                    int objectId = extractUInt8(frame.data, 0);
+                    String key = sessionId + "_" + measCounter[0] + "_" + objectId;
+                    
+                    RadarObjectBuilder builder = objectBuilders.get(key);
+                    if (builder != null) {
+                        builder.collisionWarning = extractUInt8(frame.data, 2) & 0x03;
+                    }
+                }
+            }
+        }
+
+        // Store all complete objects
+        log.info("Found {} object builders, checking for complete data", objectBuilders.size());
+        for (RadarObjectBuilder builder : objectBuilders.values()) {
+            if (builder.hasGeneralData()) {
+                RadarObject obj = builder.build();
+                radarObjectMapper.insert(obj);
+                storedCount++;
+                log.debug("Stored object: id={}, objectId={}", obj.getId(), obj.getObjectId());
+            } else {
+                log.warn("Object builder missing general data: objectId={}", builder.objectId);
+            }
+        }
+
+        log.info("Stored {} objects to database", storedCount);
+        return storedCount;
+    }
+
+    private int getBaseId(int canId, int sensorId) {
+        // ARS408 sensor ID offset is 0x100 (256) per sensor
+        // For sensorId=0, base IDs are 0x60A-0x60E
+        // For sensorId=1, IDs would be 0x70A-0x70E, etc.
+        return canId - (sensorId * 0x100);
+    }
+
+    // Data extraction helpers
+    private Double extractDistLong(byte[] data) {
+        int raw = ((data[1] & 0xFF) << 5) | ((data[2] & 0xF8) >> 3);
+        return raw * 0.2 - 500.0;
+    }
+
+    private Double extractDistLat(byte[] data) {
+        int raw = ((data[2] & 0x07) << 8) | (data[3] & 0xFF);
+        return raw * 0.2 - 204.6;
+    }
+
+    private Double extractVrelLong(byte[] data) {
+        int raw = ((data[4] & 0xFF) << 2) | ((data[5] & 0xC0) >> 6);
+        return raw * 0.25 - 128.0;
+    }
+
+    private Double extractVrelLat(byte[] data) {
+        int raw = ((data[5] & 0x3F) << 3) | ((data[6] & 0xE0) >> 5);
+        return raw * 0.25 - 64.0;
+    }
+
+    private Double extractRcs(byte[] data) {
+        int raw = data[7] & 0xFF;
+        return raw * 0.5 - 64.0;
+    }
+
+    private Double extractArelLong(byte[] data) {
+        int raw = ((data[1] & 0xFF) << 2) | ((data[2] & 0xC0) >> 6);
+        return raw * 0.01 - 10.0;
+    }
+
+    private Double extractArelLat(byte[] data) {
+        int raw = ((data[2] & 0x3F) << 3) | ((data[3] & 0xE0) >> 5);
+        return raw * 0.01 - 2.5;
+    }
+
+    private Double extractOrientationAngle(byte[] data) {
+        int raw = ((data[3] & 0x1F) << 6) | ((data[4] & 0xFC) >> 2);
+        return raw * 0.4 - 180.0;
+    }
+
+    private Double extractObjectLength(byte[] data) {
+        int raw = ((data[4] & 0x03) << 3) | ((data[5] & 0xE0) >> 5);
+        return raw * 0.2;
+    }
+
+    private Double extractObjectWidth(byte[] data) {
+        int raw = data[5] & 0x1F;
+        return raw * 0.2;
+    }
+
+    private int extractUInt8(byte[] data, int offset) {
+        return data[offset] & 0xFF;
+    }
+
+    private int extractUInt16(byte[] data, int offset) {
+        return ((data[offset + 1] & 0xFF) << 8) | (data[offset] & 0xFF);
     }
 
     /**
@@ -102,11 +270,7 @@ public class DataImportServiceImpl implements DataImportService {
             byte[] data = new byte[Math.min(dlc, 8)];
             bb.get(data);
 
-            frames.add(CanFrame.builder()
-                    .canId(canId)
-                    .data(data)
-                    .timestampMs(timestampMs)
-                    .build());
+            frames.add(new CanFrame(canId, data, timestampMs));
 
             offset += frameSize;
         }
@@ -116,9 +280,9 @@ public class DataImportServiceImpl implements DataImportService {
     }
 
     /**
-     * Parse text-based CAN log file.
-     * Expected format per line: "timestamp can_id dlc data_hex"
-     * e.g., "1234567890 0x201 8 0102030405060708"
+     * Parse SocketCAN log file.
+     * Expected format: "(timestamp) interface can_id#data_hex"
+     * e.g., "(1768206513.958146) can0 60A#2F4A5510"
      */
     private List<CanFrame> parseLogFile(InputStream inputStream) throws IOException {
         List<CanFrame> frames = new ArrayList<>();
@@ -129,28 +293,50 @@ public class DataImportServiceImpl implements DataImportService {
             while ((line = reader.readLine()) != null) {
                 lineNum++;
                 line = line.trim();
-                if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) {
+                if (line.isEmpty() || line.startsWith("#")) {
                     continue;
                 }
 
                 try {
-                    String[] parts = line.split("\\s+");
-                    if (parts.length < 4) {
+                    // Parse SocketCAN format: (timestamp) interface can_id#data
+                    int parenOpen = line.indexOf('(');
+                    int parenClose = line.indexOf(')');
+                    if (parenOpen == -1 || parenClose == -1 || parenClose <= parenOpen) {
+                        log.warn("Line {}: Missing parentheses in {}", lineNum, line);
                         continue;
                     }
 
-                    long timestampMs = parseTimestamp(parts[0]);
-                    int canId = parseHexOrDec(parts[1]);
-                    int dlc = Integer.parseInt(parts[2]);
-                    byte[] data = CanBitUtil.hexToBytes(parts[3]);
+                    String timestampStr = line.substring(parenOpen + 1, parenClose);
+                    long timestampMs = (long) (Double.parseDouble(timestampStr) * 1000);
 
-                    frames.add(CanFrame.builder()
-                            .canId(canId)
-                            .data(data)
-                            .timestampMs(timestampMs)
-                            .build());
+                    // Get remaining part after timestamp
+                    String afterTimestamp = line.substring(parenClose + 1).trim();
+                    String[] parts = afterTimestamp.split("\\s+");
+                    if (parts.length < 2) {
+                        log.warn("Line {}: Missing interface or CAN data in {}", lineNum, line);
+                        continue;
+                    }
+
+                    // parts[0] = interface (e.g., "can0")
+                    // parts[1] = can_id#data (e.g., "60A#2F4A5510")
+                    String canIdData = parts[1];
+                    int hashIndex = canIdData.indexOf('#');
+                    if (hashIndex == -1) {
+                        log.warn("Line {}: Missing # separator in {}", lineNum, canIdData);
+                        continue;
+                    }
+
+                    String canIdStr = canIdData.substring(0, hashIndex);
+                    String dataHex = canIdData.substring(hashIndex + 1);
+
+                    int canId = Integer.parseInt(canIdStr, 16);
+                    byte[] data = hexToBytes(dataHex);
+
+                    frames.add(new CanFrame(canId, data, timestampMs));
+                    log.debug("Line {}: Parsed canId=0x{}, data={}", lineNum, canIdStr, dataHex);
+
                 } catch (Exception e) {
-                    log.warn("Failed to parse line {}: {}", lineNum, line);
+                    log.warn("Failed to parse line {}: {} - {}", lineNum, line, e.getMessage());
                 }
             }
         }
@@ -176,5 +362,80 @@ public class DataImportServiceImpl implements DataImportService {
             return Integer.parseInt(s.substring(2), 16);
         }
         return Integer.parseInt(s);
+    }
+
+    private byte[] hexToBytes(String hex) {
+        int len = hex.length();
+        byte[] data = new byte[len / 2];
+        for (int i = 0; i < len; i += 2) {
+            data[i / 2] = (byte) ((Character.digit(hex.charAt(i), 16) << 4)
+                    + Character.digit(hex.charAt(i + 1), 16));
+        }
+        return data;
+    }
+
+    // CAN Frame record
+    private record CanFrame(int canId, byte[] data, long timestampMs) {}
+
+    // Builder for RadarObject
+    private static class RadarObjectBuilder {
+        final String sessionId;
+        final LocalDateTime timestamp;
+        final Integer measCounter;
+        final Integer nofObjects;
+        final Integer objectId;
+        
+        Double distLong, distLat, vrelLong, vrelLat, rcs;
+        Integer dynProp;
+        Integer distLongRms, distLatRms, vrelLongRms, vrelLatRms;
+        Integer arelLongRms, arelLatRms, orientationRms, probOfExist, measState;
+        Double arelLong, arelLat, orientationAngle, objectLength, objectWidth;
+        Integer objectClass, collisionWarning;
+
+        RadarObjectBuilder(String sessionId, LocalDateTime timestamp, Integer measCounter, 
+                          Integer nofObjects, Integer objectId) {
+            this.sessionId = sessionId;
+            this.timestamp = timestamp;
+            this.measCounter = measCounter;
+            this.nofObjects = nofObjects;
+            this.objectId = objectId;
+        }
+
+        boolean hasGeneralData() {
+            return distLong != null;
+        }
+
+        RadarObject build() {
+            return RadarObject.builder()
+                    .sessionId(sessionId)
+                    .timestamp(timestamp)
+                    .measCounter(measCounter)
+                    .objectId(objectId)
+                    .nofObjects(nofObjects)
+                    .distLong(distLong)
+                    .distLat(distLat)
+                    .vrelLong(vrelLong)
+                    .vrelLat(vrelLat)
+                    .rcs(rcs)
+                    .dynProp(dynProp)
+                    .distLongRms(distLongRms)
+                    .distLatRms(distLatRms)
+                    .vrelLongRms(vrelLongRms)
+                    .vrelLatRms(vrelLatRms)
+                    .arelLongRms(arelLongRms)
+                    .arelLatRms(arelLatRms)
+                    .orientationRms(orientationRms)
+                    .probOfExist(probOfExist)
+                    .measState(measState)
+                    .arelLong(arelLong)
+                    .arelLat(arelLat)
+                    .orientationAngle(orientationAngle)
+                    .objectLength(objectLength)
+                    .objectWidth(objectWidth)
+                    .objectClass(objectClass)
+                    .collisionWarning(collisionWarning)
+                    .createdAt(LocalDateTime.now())
+                    .build();
+        }
     }
 }
