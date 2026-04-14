@@ -19,11 +19,9 @@
           <template #title>
             <span>激光雷达</span>
           </template>
-          <el-menu-item index="/admin/lidar/sessions">扫描记录</el-menu-item>
-          <el-menu-item index="/admin/lidar/import">导入 PCAP</el-menu-item>
-          <el-menu-item index="/admin/lidar/realtime">实时查看</el-menu-item>
-          <el-menu-item index="/admin/lidar/clusters">聚类分析</el-menu-item>
-          <el-menu-item index="/admin/lidar/objects">目标检测</el-menu-item>
+          <el-menu-item index="/admin/lidar/list">数据列表</el-menu-item>
+          <el-menu-item index="/admin/lidar/frames">雷达帧分析</el-menu-item>
+          <el-menu-item index="/admin/lidar/points">雷达点分析</el-menu-item>
         </el-sub-menu>
 
         <el-sub-menu index="gnss">
@@ -31,8 +29,6 @@
             <span>GNSS</span>
           </template>
           <el-menu-item index="/admin/gnss/list">数据列表</el-menu-item>
-          <el-menu-item index="/admin/gnss/upload">上传数据</el-menu-item>
-          <el-menu-item index="/admin/gnss/range">时间范围查询</el-menu-item>
         </el-sub-menu>
       </el-menu>
     </aside>

@@ -36,6 +36,10 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi } from '~/composables/useICVApi'
 
+definePageMeta({
+  layout: 'admin'
+})
+
 const api = useICVApi()
 const router = useRouter()
 const loading = ref(false)
