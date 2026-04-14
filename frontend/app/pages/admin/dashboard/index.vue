@@ -22,9 +22,10 @@
       <div class="card-title">快速操作</div>
     </template>
     <ElSpace wrap>
-      <ElButton type="primary" @click="go('/admin/lidar/sessions')">扫描记录</ElButton>
-      <ElButton @click="go('/admin/lidar/import')">导入 PCAP</ElButton>
-      <ElButton @click="go('/admin/gnss/list')">GNSS 列表</ElButton>
+      <ElButton type="primary" @click="go('/admin/lidar/import')">激光雷达数据导入</ElButton>
+      <ElButton @click="go('/admin/lidar/list')">激光雷达数据列表</ElButton>
+      <ElButton @click="go('/admin/gnss/import')">GNSS 数据导入</ElButton>
+      <ElButton @click="go('/admin/gnss/list')">GNSS 数据列表</ElButton>
       <ElButton :loading="loading" @click="loadDashboard">刷新统计</ElButton>
     </ElSpace>
   </ElCard>

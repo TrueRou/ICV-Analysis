@@ -23,7 +23,9 @@
         <div class="card-title">快速操作</div>
       </template>
       <ElSpace wrap>
-        <ElButton type="primary" @click="router.push('/admin/lidar/sessions')">激光雷达数据列表</ElButton>
+        <ElButton type="primary" @click="router.push('/admin/lidar/import')">激光雷达数据导入</ElButton>
+        <ElButton @click="router.push('/admin/lidar/list')">激光雷达数据列表</ElButton>
+        <ElButton @click="router.push('/admin/gnss/import')">GNSS 数据导入</ElButton>
         <ElButton @click="router.push('/admin/gnss/list')">GNSS 数据列表</ElButton>
         <ElButton :loading="loading" @click="loadDashboard">刷新统计</ElButton>
       </ElSpace>
