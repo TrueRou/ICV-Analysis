@@ -1,72 +1,48 @@
 <template>
-  <div>
-    <ElRow :gutter="16" class="mb16">
-      <ElCol :span="12">
-        <ElCard shadow="never">
-          <template #header><div class="card-title">导入雷达文件</div></template>
-          <ElForm label-width="110px">
-            <ElFormItem label="最大包数">
-              <ElInputNumber v-model="importForm.maxPackets" :min="0" />
-            </ElFormItem>
-            <ElFormItem label="文件">
-              <ElUpload :auto-upload="false" :limit="1" @change="handleRadarFileChange">
-                <template #trigger>
-                  <ElButton>选择文件</ElButton>
-                </template>
-              </ElUpload>
-            </ElFormItem>
-            <ElFormItem>
-              <ElButton type="primary" :loading="importLoading" @click="submitImport">开始导入</ElButton>
-            </ElFormItem>
-          </ElForm>
-        </ElCard>
-      </ElCol>
+  <ElCard shadow="never">
+    <template #header>
+      <div class="card-header">
+        <div class="card-title">激光雷达数据列表</div>
+        <ElButton @click="router.push('/admin/lidar/import')">前往数据导入</ElButton>
+      </div>
+    </template>
 
-      <ElCol :span="12">
-        <ElCard shadow="never">
-          <template #header><div class="card-title">导入结果</div></template>
-          <ElDescriptions :column="1" border>
-            <ElDescriptionsItem label="Scan ID">{{ importResult?.scanId || '-' }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="Capture File">{{ importResult?.captureFile || '-' }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="Total Packets">{{ importResult?.totalPackets || '-' }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="Total Frames">{{ importResult?.totalFrames || '-' }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="Total Points">{{ importResult?.totalPoints || '-' }}</ElDescriptionsItem>
-          </ElDescriptions>
-        </ElCard>
-      </ElCol>
-    </ElRow>
-
-    <ElCard shadow="never">
-      <template #header><div class="card-title">激光雷达数据列表</div></template>
-
-      <ElForm inline>
+      <ElForm inline class="filter-form">
         <ElFormItem label="捕获文件">
           <ElInput v-model="query.captureFile" placeholder="capture 文件名" clearable />
         </ElFormItem>
         <ElFormItem label="开始时间">
-          <ElDatePicker v-model="query.startTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" />
+          <ElDatePicker v-model="query.startTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" clearable />
         </ElFormItem>
         <ElFormItem label="结束时间">
-          <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="结束时间" />
+          <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="结束时间" clearable />
         </ElFormItem>
         <ElFormItem>
-          <ElButton type="primary" @click="loadSessions">查询</ElButton>
+          <ElSpace>
+            <ElButton type="primary" @click="onSearch">查询</ElButton>
+            <ElButton @click="resetFilters">重置</ElButton>
+          </ElSpace>
         </ElFormItem>
       </ElForm>
 
-      <ElTable v-loading="loading" :data="sessions" style="width: 100%">
+      <ElTable v-loading="loading" :data="sessions" border stripe style="width: 100%">
         <ElTableColumn prop="scanId" label="ScanID" width="100" />
         <ElTableColumn prop="captureFile" label="捕获文件" min-width="200" show-overflow-tooltip />
         <ElTableColumn prop="totalPackets" label="包数" width="100" />
         <ElTableColumn prop="totalFrames" label="帧数" width="100" />
         <ElTableColumn prop="totalPoints" label="点数" width="120" />
         <ElTableColumn prop="importTime" label="导入时间" min-width="180" />
-        <ElTableColumn label="操作" width="240">
+        <ElTableColumn label="功能菜单" width="130" fixed="right">
           <template #default="scope">
-            <ElSpace>
-              <ElButton link type="primary" @click="useSession(scope.row.scanId)">设为当前扫描</ElButton>
-              <ElButton link @click="showDetail(scope.row.scanId)">查看详情</ElButton>
-            </ElSpace>
+            <ElDropdown @command="(command: string) => handleCommand(command, scope.row.scanId)">
+              <ElButton link type="primary">操作</ElButton>
+              <template #dropdown>
+                <ElDropdownMenu>
+                  <ElDropdownItem command="detail">查看详情</ElDropdownItem>
+                  <ElDropdownItem command="delete" disabled>删除（待开放）</ElDropdownItem>
+                </ElDropdownMenu>
+              </template>
+            </ElDropdown>
           </template>
         </ElTableColumn>
       </ElTable>
@@ -81,7 +57,6 @@
           @change="loadSessions"
         />
       </div>
-    </ElCard>
 
     <ElDialog v-model="detailVisible" title="扫描详情" width="600px">
       <ElDescriptions :column="2" border>
@@ -95,7 +70,7 @@
         <ElDescriptionsItem label="End Time">{{ detail?.endTime || '-' }}</ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
-  </div>
+  </ElCard>
 </template>
 
 <script setup lang="ts">
@@ -111,41 +86,6 @@ definePageMeta({
 const api = useICVApi()
 const router = useRouter()
 
-// Import section
-const importForm = reactive({
-  maxPackets: 0
-})
-const importLoading = ref(false)
-const radarImportFile = ref<File | null>(null)
-const importResult = ref<any>(null)
-
-const handleRadarFileChange = (uploadFile: any) => {
-  radarImportFile.value = uploadFile?.raw || null
-}
-
-const submitImport = async () => {
-  if (!radarImportFile.value) {
-    ElMessage.warning('请先选择文件')
-    return
-  }
-
-  importLoading.value = true
-  try {
-    importResult.value = await api.importLidarPcap(
-      radarImportFile.value,
-      importForm.maxPackets > 0 ? importForm.maxPackets : undefined
-    )
-    ElMessage.success('导入成功')
-    await loadSessions()
-  }
-  catch (error: any) {
-    ElMessage.error(error?.message || '导入失败')
-  }
-  finally {
-    importLoading.value = false
-  }
-}
-
 // Sessions list section
 const loading = ref(false)
 const sessions = ref<any[]>([])
@@ -153,6 +93,11 @@ const query = reactive({ captureFile: '', startTime: '', endTime: '' })
 const pager = reactive({ page: 1, pageSize: 20, total: 0 })
 
 const loadSessions = async () => {
+  if ((query.startTime && !query.endTime) || (!query.startTime && query.endTime)) {
+    ElMessage.warning('请同时填写开始和结束时间')
+    return
+  }
+
   loading.value = true
   try {
     const data = await api.listLidarScans({
@@ -173,14 +118,33 @@ const loadSessions = async () => {
   }
 }
 
-const useSession = (scanId: number) => {
-  router.push(`/admin/lidar/objects?scanId=${scanId}`)
-  ElMessage.success('已设置当前扫描')
+const onSearch = async () => {
+  pager.page = 1
+  await loadSessions()
+}
+
+const resetFilters = async () => {
+  query.captureFile = ''
+  query.startTime = ''
+  query.endTime = ''
+  pager.page = 1
+  await loadSessions()
 }
 
 // Detail dialog section
 const detailVisible = ref(false)
 const detail = ref<any>(null)
+
+const handleCommand = async (command: string, scanId: number) => {
+  if (command === 'detail') {
+    await showDetail(scanId)
+    return
+  }
+
+  if (command === 'delete') {
+    ElMessage.info('删除功能待后端接口开放')
+  }
+}
 
 const showDetail = async (scanId: number) => {
   try {
@@ -198,6 +162,17 @@ onMounted(loadSessions)
 <style scoped>
 .card-title {
   font-weight: 700;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filter-form {
+  margin-bottom: 8px;
 }
 
 .mb16 {
