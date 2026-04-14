@@ -65,8 +65,8 @@ const loadDashboard = async () => {
     stats.gnssTotal = gnss.length || 0
 
     const firstScan = scans.items?.[0]
-    if (firstScan?.scanId) {
-      const points = await api.listLidarPoints({ scanId: firstScan.scanId, page: 1, pageSize: 1 })
+    if (firstScan?.id) {
+      const points = await api.listLidarPoints({ scanId: firstScan.id, page: 1, pageSize: 1 })
       stats.recentPoints = points.total || 0
     }
   }

@@ -26,13 +26,13 @@
     </ElForm>
 
     <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
-      <ElTableColumn prop="timestamp" label="时间" min-width="180" />
-      <ElTableColumn prop="frameId" label="FrameID" width="120" />
+      <ElTableColumn prop="packetUtcTime" label="时间" min-width="180" />
+      <ElTableColumn prop="id" label="FrameID" width="120" />
       <ElTableColumn prop="frameIndex" label="帧索引" width="120" />
-      <ElTableColumn prop="totalPoints" label="点数" width="120" />
+      <ElTableColumn prop="pointCount" label="点数" width="120" />
       <ElTableColumn label="功能菜单" width="120" fixed="right">
         <template #default="scope">
-          <ElButton link type="primary" @click="router.push(`/admin/lidar/points?scanId=${scope.row.scanId}&frameId=${scope.row.frameId}`)">查看点数据</ElButton>
+          <ElButton link type="primary" @click="router.push(`/admin/lidar/points?scanId=${scope.row.scanId}&frameId=${scope.row.id}`)">查看点数据</ElButton>
         </template>
       </ElTableColumn>
     </ElTable>

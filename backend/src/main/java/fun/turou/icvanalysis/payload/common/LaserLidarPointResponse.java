@@ -24,7 +24,7 @@ public class LaserLidarPointResponse {
     private Double horizontalCorrectionDeg;
     private Double correctedAzimuthDeg;
     private Double verticalAngleDeg;
-    private Double xMeters;
-    private Double yMeters;
-    private Double zMeters;
+    private Double xxMeters;
+    private Double yyMeters;
+    private Double zzMeters;
 }

@@ -43,7 +43,7 @@
 
     <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
       <ElTableColumn prop="id" label="ID" min-width="100" />
-      <ElTableColumn prop="createTime" label="时间" min-width="180" />
+      <ElTableColumn prop="createdAt" label="时间" min-width="180" />
       <ElTableColumn prop="latitude" label="纬度" min-width="140" />
       <ElTableColumn prop="longitude" label="经度" min-width="140" />
       <ElTableColumn prop="altitude" label="高度" min-width="120" />
@@ -68,7 +68,8 @@
     <ElDialog v-model="detailVisible" title="GNSS 详情" width="760px">
       <ElDescriptions :column="2" border>
         <ElDescriptionsItem label="ID">{{ detail?.id || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="创建时间">{{ detail?.createTime || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="创建时间">{{ detail?.createdAt || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="时间戳">{{ detail?.timestamp || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="GPS Week">{{ detail?.gpsWeek ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="GPS Time">{{ detail?.gpsTime ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="纬度">{{ detail?.latitude ?? '-' }}</ElDescriptionsItem>
@@ -78,7 +79,12 @@
         <ElDescriptionsItem label="航向角">{{ detail?.heading ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="俯仰角">{{ detail?.pitch ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="横滚角">{{ detail?.roll ?? '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="基线长度">{{ detail?.baselineLength ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="东向速度">{{ detail?.ve ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="北向速度">{{ detail?.vn ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="天向速度">{{ detail?.vu ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="车辆速度">{{ detail?.v ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="主天线卫星数">{{ detail?.nsv1 ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="副天线卫星数">{{ detail?.nsv2 ?? '-' }}</ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
   </ElCard>
