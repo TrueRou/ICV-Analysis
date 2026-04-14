@@ -18,7 +18,6 @@
           <ElFormItem>
             <ElSpace>
               <ElButton type="primary" :loading="loading" @click="submitImport">开始导入</ElButton>
-              <ElButton @click="router.push('/admin/lidar/list')">查看数据列表</ElButton>
             </ElSpace>
           </ElFormItem>
         </ElForm>

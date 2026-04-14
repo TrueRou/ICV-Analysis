@@ -12,7 +12,6 @@
 
         <ElSpace class="mt16">
           <ElButton type="primary" :loading="loading" @click="submitUpload">开始导入</ElButton>
-          <ElButton @click="router.push('/admin/gnss/list')">查看数据列表</ElButton>
         </ElSpace>
       </ElCard>
     </ElCol>
