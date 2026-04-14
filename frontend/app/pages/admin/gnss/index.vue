@@ -17,6 +17,10 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({
+  layout: 'admin'
+})
+
 const interfaces = [
   { method: 'POST', path: '/api/gnss/upload', desc: '上传 GNSS 文件' },
   { method: 'GET', path: '/api/gnss/data', desc: '分页查询 GNSS 数据' },
