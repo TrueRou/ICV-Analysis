@@ -1,0 +1,86 @@
+<template>
+  <ElRow :gutter="16">
+    <ElCol :span="8">
+      <ElCard shadow="hover">
+        <ElStatistic title="扫描记录总数" :value="stats.scanTotal" />
+      </ElCard>
+    </ElCol>
+    <ElCol :span="8">
+      <ElCard shadow="hover">
+        <ElStatistic title="GNSS 数据量" :value="stats.gnssTotal" />
+      </ElCard>
+    </ElCol>
+    <ElCol :span="8">
+      <ElCard shadow="hover">
+        <ElStatistic title="最近点数量" :value="stats.recentPoints" />
+      </ElCard>
+    </ElCol>
+  </ElRow>
+
+  <ElCard class="mt16" shadow="never">
+    <template #header>
+      <div class="card-title">快速操作</div>
+    </template>
+    <ElSpace wrap>
+      <ElButton type="primary" @click="go('/admin/lidar/sessions')">扫描记录</ElButton>
+      <ElButton @click="go('/admin/lidar/import')">导入 PCAP</ElButton>
+      <ElButton @click="go('/admin/gnss/list')">GNSS 列表</ElButton>
+      <ElButton :loading="loading" @click="loadDashboard">刷新统计</ElButton>
+    </ElSpace>
+  </ElCard>
+</template>
+
+<script setup lang="ts">
+import { ElMessage } from 'element-plus'
+import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useICVApi } from '~/composables/useICVApi'
+
+const api = useICVApi()
+const router = useRouter()
+const loading = ref(false)
+const stats = reactive({
+  scanTotal: 0,
+  gnssTotal: 0,
+  recentPoints: 0
+})
+
+const loadDashboard = async () => {
+  loading.value = true
+  try {
+    const [scans, gnss] = await Promise.all([
+      api.listLidarScans({ page: 1, pageSize: 1 }),
+      api.listAllGnssData()
+    ])
+
+    stats.scanTotal = scans.total || 0
+    stats.gnssTotal = gnss.length || 0
+
+    const firstScan = scans.items?.[0]
+    if (firstScan?.scanId) {
+      const points = await api.listLidarPoints({ scanId: firstScan.scanId, page: 1, pageSize: 1 })
+      stats.recentPoints = points.total || 0
+    }
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '仪表盘加载失败')
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadDashboard)
+
+const go = (path: string) => router.push(path)
+</script>
+
+<style scoped>
+.card-title {
+  font-weight: 700;
+}
+
+.mt16 {
+  margin-top: 16px;
+}
+</style>
