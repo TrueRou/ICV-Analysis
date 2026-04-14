@@ -13,6 +13,9 @@ import lombok.EqualsAndHashCode;
 
 import java.time.LocalDateTime;
 
+/**
+ * 毫米波激光雷达目标实体.
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -28,15 +31,18 @@ public class MillimeterWaveLidarObject extends Model<MillimeterWaveLidarObject> 
 
     private LocalDateTime timestamp;
 
-    private Integer measCounter;
+    private LocalDateTime createdAt;
 
-    private Integer objectId;
+    //Object_0_Status状态 (0x60A)
+    private Integer measCounter;
 
     private Integer nofObjects;
 
     private Integer interfaceVersion;
 
-    // General info (0x60B)
+    // Object_1_General一般 (0x60B)
+    private Integer objectId;
+
     private Double distLong;
 
     private Double distLat;
@@ -49,7 +55,8 @@ public class MillimeterWaveLidarObject extends Model<MillimeterWaveLidarObject> 
 
     private Integer dynProp;
 
-    // Quality info (0x60C)
+    // Object_2_Quality质量 (0x60C)
+    // private Integer objectId;（Object_1_General中已定义）
     private Integer distLongRms;
 
     private Integer distLatRms;
@@ -68,7 +75,8 @@ public class MillimeterWaveLidarObject extends Model<MillimeterWaveLidarObject> 
 
     private Integer measState;
 
-    // Extended info (0x60D)
+    // Object_3_ExtendedInfo (0x60D)
+    // private Integer objectId;（Object_1_General中已定义）
     private Double arelLong;
 
     private Double arelLat;
@@ -81,8 +89,8 @@ public class MillimeterWaveLidarObject extends Model<MillimeterWaveLidarObject> 
 
     private Integer objectClass;
 
-    // Warning info (0x60E)
+    // Object_4_WarningInfo (0x60E)
+    // private Integer objectId;（Object_1_General中已定义）
     private Integer collisionWarning;
 
-    private LocalDateTime createdAt;
 }

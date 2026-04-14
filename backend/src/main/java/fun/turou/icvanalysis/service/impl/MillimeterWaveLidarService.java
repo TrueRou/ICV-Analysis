@@ -29,13 +29,14 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
     private final MillimeterWaveLidarObjectMapper lidarObjectMapper;
 
-    // ARS408 CAN Message IDs (base IDs without sensor offset)
+    // CAN消息ID，用于标识不同类型的LIDAR对象数据
     private static final int MSG_OBJ_STATUS = 0x60A;
     private static final int MSG_OBJ_GENERAL = 0x60B;
     private static final int MSG_OBJ_QUALITY = 0x60C;
     private static final int MSG_OBJ_EXTENDED = 0x60D;
     private static final int MSG_OBJ_WARNING = 0x60E;
 
+    // 导出对象数据到JSON
     @Override
     public List<MillimeterWaveLidarObject> exportObjectsToJson(String sessionId) {
         return queryObjects(sessionId);
@@ -46,7 +47,8 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                 .where(LIDAR_OBJECT.SESSION_ID.eq(sessionId))
                 .orderBy(LIDAR_OBJECT.TIMESTAMP.asc()));
     }
-    
+
+    // 导入LIDAR文件，解析数据并保存到数据库
     @Override
     @Transactional
     public Map<String, Object> importLidarFile(MultipartFile file, String sessionName,
@@ -58,7 +60,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
         String extension = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase();
 
-        // Generate session ID
+        // 生成会话ID
         String sessionId = UUID.randomUUID().toString();
 
         List<CanFrame> frames;
@@ -73,7 +75,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             throw new ICVAnalysisException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file: " + e.getMessage());
         }
 
-        // Process frames and store to database
+        // 处理CAN帧数据并保存到数据库
         int objectCount = processFrames(frames, sessionId, sensorId);
 
         log.info("File processed: {} frames, {} objects stored", frames.size(), objectCount);
@@ -91,7 +93,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         return stats;
     }
 
-
+    // 处理CAN帧数据并保存到数据库
     private int processFrames(List<CanFrame> frames, String sessionId, int sensorId) {
         Map<String, LidarObjectBuilder> objectBuilders = new HashMap<>();
         int[] measCounter = new int[1];
@@ -179,7 +181,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             }
         }
 
-        // Store all complete objects
+        // 遍历所有对象构建器，检查是否包含完整数据并保存到数据库
         log.info("Found {} object builders, checking for complete data", objectBuilders.size());
         for (LidarObjectBuilder builder : objectBuilders.values()) {
             if (builder.hasGeneralData()) {
@@ -197,15 +199,13 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     }
 
     private int getBaseId(int canId, int sensorId) {
-        // ARS408 sensor ID offset is 0x10 (16) per sensor
-        // Formula: actual_can_id = base_can_id + sensor_id * 0x10
-        // For sensorId=0, base IDs are 0x60A-0x60E
-        // For sensorId=1, IDs would be 0x61A-0x61E, etc.
+        // 计算基础ID
+        // 基础ID计算公式：actual_can_id = base_can_id + sensor_id * 0x10
         return canId - (sensorId * 0x10);
     }
 
-    // Data extraction helpers - Motorola (Big-Endian) format
-    // Physical = raw * resolution + offset
+    // 数据提取辅助方法 - 大端序格式
+    // 物理值 = 原始值 * 解析度 + 偏移量
     
     // Object_1_General (0x60B)
     // Object_DistLong: bit 19-31, 13 bits, res=0.2, offset=-500
@@ -275,26 +275,21 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         int raw = data[7] & 0xFF;
         return raw * 0.2;
     }
-
+    // 提取无符号8位整数
     private int extractUInt8(byte[] data, int offset) {
         return data[offset] & 0xFF;
     }
-
+    // 提取无符号16位整数
     private int extractUInt16(byte[] data, int offset) {
         return ((data[offset] & 0xFF) << 8) | (data[offset + 1] & 0xFF);
     }
-
-    /**
-     * Parse binary CAN log file.
-     * Expected format per frame: [4 bytes timestamp_ms][4 bytes can_id][1 byte dlc][8 bytes data]
-     * Total: 17 bytes per frame.
-     */
+    // 解析二进制文件
     private List<CanFrame> parseBinFile(InputStream inputStream) throws IOException {
         List<CanFrame> frames = new ArrayList<>();
         byte[] buffer = inputStream.readAllBytes();
 
         int offset = 0;
-        int frameSize = 17; // 4 + 4 + 1 + 8
+        int frameSize = 17; // 4 bytes timestamp, 4 bytes canId, 1 byte dlc, 8 bytes data
 
         while (offset + frameSize <= buffer.length) {
             ByteBuffer bb = ByteBuffer.wrap(buffer, offset, frameSize)
@@ -316,11 +311,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         return frames;
     }
 
-    /**
-     * Parse SocketCAN log file.
-     * Expected format: "(timestamp) interface can_id#data_hex"
-     * e.g., "(1768206513.958146) can0 60A#2F4A5510"
-     */
+    // 解析日志文件
     private List<CanFrame> parseLogFile(InputStream inputStream) throws IOException {
         List<CanFrame> frames = new ArrayList<>();
 
@@ -335,7 +326,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                 }
 
                 try {
-                    // Parse SocketCAN format: (timestamp) interface can_id#data
+                    // 解析SocketCAN格式：(时间戳)接口can_id#数据
                     int parenOpen = line.indexOf('(');
                     int parenClose = line.indexOf(')');
                     if (parenOpen == -1 || parenClose == -1 || parenClose <= parenOpen) {
@@ -346,7 +337,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     String timestampStr = line.substring(parenOpen + 1, parenClose);
                     long timestampMs = (long) (Double.parseDouble(timestampStr) * 1000);
 
-                    // Get remaining part after timestamp
+                    // 解析时间戳之后的剩余部分
                     String afterTimestamp = line.substring(parenClose + 1).trim();
                     String[] parts = afterTimestamp.split("\\s+");
                     if (parts.length < 2) {
@@ -381,7 +372,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         log.info("Parsed {} frames from log file", frames.size());
         return frames;
     }
-
+    // 解析时间戳
     private long parseTimestamp(String s) {
         try {
             if (s.contains(".")) {
@@ -392,7 +383,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             return System.currentTimeMillis();
         }
     }
-
+    // 解析十六进制或十进制字符串
     private int parseHexOrDec(String s) {
         s = s.trim();
         if (s.startsWith("0x") || s.startsWith("0X")) {
@@ -400,7 +391,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         }
         return Integer.parseInt(s);
     }
-
+    // 十六进制字符串转字节数组
     private byte[] hexToBytes(String hex) {
         int len = hex.length();
         byte[] data = new byte[len / 2];
@@ -411,10 +402,10 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         return data;
     }
 
-    // CAN Frame record
+    // CAN 帧
     private record CanFrame(int canId, byte[] data, long timestampMs) {}
 
-    // Builder for LidarObject
+    // LidarObject 构建器
     private static class LidarObjectBuilder {
         final String sessionId;
         final LocalDateTime timestamp;

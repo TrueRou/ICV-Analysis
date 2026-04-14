@@ -8,8 +8,9 @@ import java.util.Map;
 
 public interface IMillimeterWaveLidarService {
 
+    // 导入雷达文件
     Map<String, Object> importLidarFile(MultipartFile file, String sessionName,
                                         String sensorType, int sensorId);
-
+    // 导出雷达数据
     List<MillimeterWaveLidarObject> exportObjectsToJson(String sessionId);
 }
