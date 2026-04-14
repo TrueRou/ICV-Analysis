@@ -45,5 +45,7 @@
         "scss",
         "pcss",
         "postcss"
-    ]
+    ],
+    "java.compile.nullAnalysis.mode": "disabled",
+    "java.configuration.updateBuildConfiguration": "automatic"
 }

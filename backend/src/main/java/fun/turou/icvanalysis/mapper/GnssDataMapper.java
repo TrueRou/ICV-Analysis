@@ -4,9 +4,9 @@ import com.mybatisflex.core.BaseMapper;
 import fun.turou.icvanalysis.entity.GnssData;
 
 /**
- * GNSS数据映射层
+ *  映射层。
  *
- * @author hby
+ * @author aaa
  * @since 2026-04-14
  */
 public interface GnssDataMapper extends BaseMapper<GnssData> {

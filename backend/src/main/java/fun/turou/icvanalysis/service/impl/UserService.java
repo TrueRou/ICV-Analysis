@@ -12,6 +12,7 @@ import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.mapper.UserMapper;
 import fun.turou.icvanalysis.payload.UserUpdateRequest;
+import fun.turou.icvanalysis.service.AuthorizationService;
 import fun.turou.icvanalysis.service.IUserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,6 +30,7 @@ import static fun.turou.icvanalysis.entity.table.UserTableDef.USER;
 public class UserService implements IUserService {
     private final Environment environment;
     private final UserMapper userMapper;
+    private final AuthorizationService authorizationService;
 
     Argon2 argon2 = Argon2Factory.create(Argon2Factory.Argon2Types.ARGON2id);
 
@@ -65,19 +67,20 @@ public class UserService implements IUserService {
                 .setPassword(hashedPassword)
                 .setEmail(req.getEmail());
         userMapper.insertSelective(user);
+        authorizationService.assignDefaultStudentRole(user.getId());
         return user;
     }
 
     @Override
     public User update(User user, UserUpdateRequest req) {
-        if (!req.getUsername().equals(user.getUsername())) {
+        if (req.getUsername() != null && !req.getUsername().equals(user.getUsername())) {
             if (userMapper.selectOneByCondition(USER.USERNAME.eq(req.getUsername())) != null) {
                 throw ICVAnalysisException.ALREADY_EXISTS.with("用户名已被占用");
             }
             user.setUsername(req.getUsername());
         }
 
-        if (!req.getEmail().equals(user.getEmail())) {
+        if (req.getEmail() != null && !req.getEmail().equals(user.getEmail())) {
             if (userMapper.selectOneByCondition(USER.EMAIL.eq(req.getEmail())) != null) {
                 throw ICVAnalysisException.ALREADY_EXISTS.with("邮箱已被占用");
             }
