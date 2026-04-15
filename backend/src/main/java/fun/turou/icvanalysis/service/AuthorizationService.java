@@ -17,12 +17,19 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * 权限授权服务
+ * <p>负责角色/权限的查询、用户权限校验、角色分配等核心鉴权逻辑</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class AuthorizationService {
     private final JdbcTemplate jdbcTemplate;
     private final UserMapper userMapper;
 
+    /**
+     * 获取用户的完整权限信息（角色列表 + 权限编码列表）
+     */
     public UserAccessResponse getUserAccess(User user) {
         List<RoleResponse> roles = listUserRoles(user.getId());
         List<String> permissions = List.copyOf(getUserPermissionCodes(user.getId()));
@@ -35,6 +42,9 @@ public class AuthorizationService {
         return response;
     }
 
+    /**
+     * 查询系统中所有角色
+     */
     public List<RoleResponse> listRoles() {
         return jdbcTemplate.query(
                 "select id, code, name, description from tbl_role order by id",
@@ -48,6 +58,9 @@ public class AuthorizationService {
                 });
     }
 
+    /**
+     * 查询系统中所有权限
+     */
     public List<PermissionResponse> listPermissions() {
         return jdbcTemplate.query(
                 "select id, code, name, description from tbl_permission order by id",
@@ -61,6 +74,9 @@ public class AuthorizationService {
                 });
     }
 
+    /**
+     * 查询指定用户拥有的角色列表
+     */
     public List<RoleResponse> listUserRoles(Integer userId) {
         return jdbcTemplate.query(
                 "select r.id, r.code, r.name, r.description from tbl_role r join tbl_user_role ur on ur.role_id = r.id where ur.user_id = ? order by r.id",
@@ -75,6 +91,9 @@ public class AuthorizationService {
                 userId);
     }
 
+    /**
+     * 获取用户拥有的所有权限编码（去重、有序）
+     */
     public Set<String> getUserPermissionCodes(Integer userId) {
         List<String> permissionCodes = jdbcTemplate.queryForList(
                 "select distinct p.code from tbl_permission p join tbl_role_permission rp on rp.permission_id = p.id join tbl_user_role ur on ur.role_id = rp.role_id where ur.user_id = ? order by p.code",
@@ -83,16 +102,30 @@ public class AuthorizationService {
         return new LinkedHashSet<>(permissionCodes);
     }
 
+    /**
+     * 校验用户是否拥有指定权限，不满足时抛出 FORBIDDEN 异常
+     */
     public void requirePermission(Integer userId, String permissionCode) {
         if (!getUserPermissionCodes(userId).contains(permissionCode)) {
             throw ICVAnalysisException.FORBIDDEN.with("缺少权限: " + permissionCode);
         }
     }
 
+    /**
+     * 判断用户是否拥有指定权限
+     */
     public boolean hasPermission(Integer userId, String permissionCode) {
         return getUserPermissionCodes(userId).contains(permissionCode);
     }
 
+    /**
+     * 为目标用户分配角色（全量替换）
+     * <p>操作者需要 user:manage 权限</p>
+     *
+     * @param operatorUserId 操作者用户 ID
+     * @param targetUserId   目标用户 ID
+     * @param roleIds        要分配的角色 ID 列表
+     */
     @Transactional
     public UserAccessResponse assignRoles(Integer operatorUserId, Integer targetUserId, List<Integer> roleIds) {
         requirePermission(operatorUserId, "user:manage");
@@ -119,6 +152,9 @@ public class AuthorizationService {
         return getUserAccess(targetUser);
     }
 
+    /**
+     * 为新注册用户分配默认的 student 角色
+     */
     public void assignDefaultStudentRole(Integer userId) {
         ensureUserExists(userId);
         Integer roleId = jdbcTemplate.query(
@@ -138,6 +174,9 @@ public class AuthorizationService {
         }
     }
 
+    /**
+     * 根据编码查找角色
+     */
     public Role findRoleByCode(String code) {
         return jdbcTemplate.query(
                 "select id, code, name, description from tbl_role where code = ? limit 1",
@@ -149,6 +188,9 @@ public class AuthorizationService {
                 code);
     }
 
+    /**
+     * 根据编码查找权限
+     */
     public Permission findPermissionByCode(String code) {
         return jdbcTemplate.query(
                 "select id, code, name, description from tbl_permission where code = ? limit 1",
@@ -160,12 +202,14 @@ public class AuthorizationService {
                 code);
     }
 
+    /** 校验用户是否存在，不存在则抛出 NOT_FOUND 异常 */
     private void ensureUserExists(Integer userId) {
         if (userMapper.selectOneById(userId) == null) {
             throw ICVAnalysisException.NOT_FOUND.with("用户不存在");
         }
     }
 
+    /** 构建 SQL IN 子句的占位符（如 "?,?,?"） */
     private String buildInClause(int size) {
         return String.join(",", java.util.Collections.nCopies(size, "?"));
     }

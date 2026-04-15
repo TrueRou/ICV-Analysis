@@ -26,6 +26,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/**
+ * 数据导出任务控制器
+ * <p>提供创建导出任务、查询任务状态、下载导出文件等接口</p>
+ */
 @RestController
 @RequestMapping("/exports")
 @RequiredArgsConstructor
@@ -33,6 +37,10 @@ public class ExportTaskController {
     private final IUserService userService;
     private final ExportTaskService exportTaskService;
 
+    /**
+     * 创建数据导出任务
+     * <p>异步执行导出，返回任务信息供后续轮询状态</p>
+     */
     @PostMapping("/tasks")
     public CommonResponse<ExportTaskResponse> createTask(
             @RequestBody @Valid ExportTaskCreateRequest request,
@@ -42,6 +50,11 @@ public class ExportTaskController {
         return CommonResponse.success(exportTaskService.createTask(currentUser, request));
     }
 
+    /**
+     * 查询导出任务详情
+     *
+     * @param taskId 导出任务 ID
+     */
     @GetMapping("/tasks/{taskId}")
     public CommonResponse<ExportTaskResponse> getTask(
             @PathVariable Integer taskId,
@@ -51,6 +64,12 @@ public class ExportTaskController {
         return CommonResponse.success(exportTaskService.getTask(taskId, currentUser));
     }
 
+    /**
+     * 下载导出任务生成的 CSV 文件
+     * <p>任务状态为 COMPLETED 时才可下载</p>
+     *
+     * @param taskId 导出任务 ID
+     */
     @GetMapping("/tasks/{taskId}/download")
     public ResponseEntity<Resource> downloadTaskFile(
             @PathVariable Integer taskId,

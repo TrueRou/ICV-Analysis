@@ -20,18 +20,30 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * 权限访问控制器
+ * <p>提供用户权限查询、角色管理、权限列表等接口</p>
+ */
 @RestController
 @RequiredArgsConstructor
 public class AccessController {
     private final IUserService userService;
     private final AuthorizationService authorizationService;
 
+    /**
+     * 获取当前登录用户的权限信息
+     * <p>返回用户拥有的角色列表和权限编码列表</p>
+     */
     @GetMapping("/users/me/access")
     public CommonResponse<UserAccessResponse> getCurrentUserAccess(HttpServletRequest httpReq, HttpServletResponse httpResp) {
         User currentUser = userService.auth(httpReq, httpResp, false);
         return CommonResponse.success(authorizationService.getUserAccess(currentUser));
     }
 
+    /**
+     * 获取系统所有角色列表
+     * <p>需要 role:manage 权限</p>
+     */
     @GetMapping("/admin/roles")
     public CommonResponse<List<RoleResponse>> listRoles(HttpServletRequest httpReq, HttpServletResponse httpResp) {
         User currentUser = userService.auth(httpReq, httpResp, false);
@@ -39,6 +51,10 @@ public class AccessController {
         return CommonResponse.success(authorizationService.listRoles());
     }
 
+    /**
+     * 获取系统所有权限列表
+     * <p>需要 role:manage 权限</p>
+     */
     @GetMapping("/admin/permissions")
     public CommonResponse<List<PermissionResponse>> listPermissions(HttpServletRequest httpReq, HttpServletResponse httpResp) {
         User currentUser = userService.auth(httpReq, httpResp, false);
@@ -46,6 +62,12 @@ public class AccessController {
         return CommonResponse.success(authorizationService.listPermissions());
     }
 
+    /**
+     * 为指定用户分配角色
+     * <p>需要 user:manage 权限，会替换该用户的全部角色</p>
+     *
+     * @param userId 目标用户 ID
+     */
     @PutMapping("/admin/users/{userId}/roles")
     public CommonResponse<UserAccessResponse> assignUserRoles(
             @PathVariable Integer userId,
