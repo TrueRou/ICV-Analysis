@@ -51,8 +51,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     // 导入LIDAR文件，解析数据并保存到数据库
     @Override
     @Transactional
-    public Map<String, Object> importLidarFile(MultipartFile file, String sessionName,
-                                               String sensorType, int sensorId) {
+    public Map<String, Object> importLidarFile(MultipartFile file, String sensorType, int sensorId) {
         String filename = file.getOriginalFilename();
         if (filename == null) {
             throw new ICVAnalysisException(HttpStatus.BAD_REQUEST, "File name is required");
@@ -67,7 +66,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         try {
             frames = switch (extension) {
                 case "bin" -> parseBinFile(file.getInputStream());
-                case "log" -> parseLogFile(file.getInputStream());
+                case "log", "txt" -> parseLogFile(file.getInputStream());
                 default -> throw new ICVAnalysisException(HttpStatus.BAD_REQUEST, "Unsupported file format: " + extension
                         + ". Supported: .bin, .log");
             };
@@ -82,7 +81,6 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("sessionId", sessionId);
-        stats.put("sessionName", sessionName);
         stats.put("totalFrames", frames.size());
         stats.put("objectsStored", objectCount);
         stats.put("sensorType", sensorType);

@@ -25,13 +25,11 @@ public interface IMillimeterWaveLidarService {
      * 同一{@code sessionName}下的数据归属同一采集会话。
      *
      * @param file        上传的CAN总线录制文件（.bin/.log）
-     * @param sessionName 会话名称，用于标识一次数据采集
      * @param sensorType  传感器型号，如 "ARS408"
      * @param sensorId    传感器编号，用于区分多传感器场景
      * @return 导入结果摘要，包含会话ID、解析的CAN帧数、目标对象数等统计信息
      */
-    Map<String, Object> importLidarFile(MultipartFile file, String sessionName,
-                                        String sensorType, int sensorId);
+    Map<String, Object> importLidarFile(MultipartFile file, String sensorType, int sensorId);
 
     /**
      * 按会话ID导出雷达目标对象数据
