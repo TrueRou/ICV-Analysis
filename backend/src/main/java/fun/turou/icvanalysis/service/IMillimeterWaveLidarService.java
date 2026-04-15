@@ -27,11 +27,12 @@ public interface IMillimeterWaveLidarService {
      * 解析 .bin/.log/.txt 格式的CAN总线录制文件，从中提取雷达目标对象数据并持久化到数据库。
      * 同一次导入的数据归属同一扫描记录（scan）。
      *
-     * @param file        上传的CAN总线录制文件（.bin/.log/.txt）
-     * @param sensorId    传感器编号，用于区分多传感器场景
+     * @param file          上传的CAN总线录制文件（.bin/.log/.txt）
+     * @param sensorId      传感器编号，用于区分多传感器场景
+     * @param samplingRatio 采样比，如10表示每10个测量周期保留1个
      * @return 导入结果摘要，包含扫描ID、解析的CAN帧数、目标对象数等统计信息
      */
-    MillimeterWaveLidarImportResponse importData(MultipartFile file, int sensorId);
+    MillimeterWaveLidarImportResponse importData(MultipartFile file, int sensorId, int samplingRatio);
 
     /**
      * 分页查询扫描记录列表

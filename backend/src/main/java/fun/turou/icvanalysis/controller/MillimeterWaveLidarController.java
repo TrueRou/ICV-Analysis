@@ -32,8 +32,9 @@ public class MillimeterWaveLidarController {
     @PostMapping("/import")
     public CommonResponse<MillimeterWaveLidarImportResponse> importFile(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "sensorId", defaultValue = "0") int sensorId) {
-        return CommonResponse.success(millimeterWaveLidarService.importData(file, sensorId));
+            @RequestParam(value = "sensorId", defaultValue = "0") int sensorId,
+            @RequestParam(value = "samplingRatio", defaultValue = "1") int samplingRatio) {
+        return CommonResponse.success(millimeterWaveLidarService.importData(file, sensorId, samplingRatio));
     }
 
     /**

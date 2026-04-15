@@ -23,8 +23,6 @@ import java.io.BufferedInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -72,12 +70,13 @@ public class LaserLidarService implements ILaserLidarService {
 
     @Override
     @Transactional
-    public LaserLidarImportResponse importFromPcap(MultipartFile pcapFile, Integer maxPackets) {
+    public LaserLidarImportResponse importFromPcap(MultipartFile pcapFile, Integer maxPackets, Integer samplingRatio) {
         validateUpload(pcapFile);
         int actualMaxPackets = maxPackets == null ? DEFAULT_MAX_PACKETS : maxPackets;
         if (actualMaxPackets <= 0) {
             throw ICVAnalysisException.BAD_REQUEST.with("maxPackets 必须大于 0");
         }
+        int actualSamplingRatio = samplingRatio == null || samplingRatio < 1 ? 1 : samplingRatio;
 
         String originalFilename = pcapFile.getOriginalFilename();
         String captureFile = (originalFilename == null || originalFilename.isBlank())
@@ -91,7 +90,7 @@ public class LaserLidarService implements ILaserLidarService {
 
             DifopMetadata metadata = readFirstDifopMetadata(tempFile);
                 LaserLidarScan scan = createScan(captureFile, metadata);
-                ImportStats stats = importMsopPackets(tempFile, metadata, actualMaxPackets, scan, captureFile);
+                ImportStats stats = importMsopPackets(tempFile, metadata, actualMaxPackets, actualSamplingRatio, scan);
                 scan.setEchoMode(stats.echoMode())
                     .setImportedPackets(stats.importedPackets())
                     .setImportedPoints(stats.importedPoints())
@@ -99,6 +98,8 @@ public class LaserLidarService implements ILaserLidarService {
                     .setObservedDifopPackets(stats.observedDifopPackets())
                     .setEndedAt(stats.endTime());
                 lidarScanMapper.update(scan);
+
+            int recommendedRatio = Math.max(1, (int) (stats.totalPointsInFile() / 50_000L));
 
             LaserLidarImportResponse response = new LaserLidarImportResponse();
                 response.setScanId(scan.getId());
@@ -113,6 +114,10 @@ public class LaserLidarService implements ILaserLidarService {
                 response.setHorizontalCorrectionA3Deg(metadata.a3Deg());
                 response.setHorizontalCorrectionA4Deg(metadata.a4Deg());
             response.setEchoMode(stats.echoMode());
+            response.setTotalPointsInFile(stats.totalPointsInFile());
+            response.setSamplingRatio(actualSamplingRatio);
+            response.setLimitReached(stats.limitReached());
+            response.setRecommendedSamplingRatio(recommendedRatio);
             return response;
         } catch (IOException e) {
             throw ICVAnalysisException.INTERNAL_SERVER_ERROR.with("保存上传文件失败: " + e.getMessage());
@@ -183,10 +188,12 @@ public class LaserLidarService implements ILaserLidarService {
             condition = and(condition, LASER_LIDAR_POINT.CHANNEL_INDEX.eq(channelIndex));
         }
         if (startTime != null) {
-            condition = and(condition, LASER_LIDAR_POINT.FIRING_TIME_UTC.ge(startTime));
+            long startUs = startTime.toInstant(ZoneOffset.UTC).toEpochMilli() * 1000L;
+            condition = and(condition, LASER_LIDAR_POINT.REAL_TIMESTAMP_US.ge(startUs));
         }
         if (endTime != null) {
-            condition = and(condition, LASER_LIDAR_POINT.FIRING_TIME_UTC.le(endTime));
+            long endUs = endTime.toInstant(ZoneOffset.UTC).toEpochMilli() * 1000L;
+            condition = and(condition, LASER_LIDAR_POINT.REAL_TIMESTAMP_US.le(endUs));
         }
 
         List<LaserLidarPoint> points = condition == null ? lidarPointMapper.selectAll() : lidarPointMapper.selectListByCondition(condition);
@@ -250,14 +257,16 @@ public class LaserLidarService implements ILaserLidarService {
         return scan;
     }
 
-    private ImportStats importMsopPackets(Path pcapPath, DifopMetadata metadata, int maxPackets, LaserLidarScan scan,
-            String captureFile) {
+    private ImportStats importMsopPackets(Path pcapPath, DifopMetadata metadata, int maxPackets, int samplingRatio,
+            LaserLidarScan scan) {
         int importedPackets = 0;
         int importedPoints = 0;
+        long totalPointsInFile = 0;
         int importedFrames = 0;
         int observedDifopPackets = 0;
         String echoMode = "UNKNOWN";
         LocalDateTime endTime = null;
+        boolean limitReached = false;
         List<LaserLidarPoint> pointBatch = new ArrayList<>(DEFAULT_BATCH_SIZE);
 
         try (InputStream inputStream = new BufferedInputStream(Files.newInputStream(pcapPath))) {
@@ -281,9 +290,10 @@ public class LaserLidarService implements ILaserLidarService {
 
                 byte[] payload = slicePayload(packetBytes);
                 echoMode = resolveEchoMode(Byte.toUnsignedInt(payload[1204]));
-        PacketPersistResult result = persistMsopPacket(packetBytes, payload, packetHeader, packetIndex, metadata,
-            scan.getId(), captureFile, pointBatch);
-        importedPoints += result.pointCount();
+        PacketPersistResult result = persistMsopPacket(payload, packetHeader, packetIndex, metadata,
+            scan.getId(), samplingRatio, pointBatch);
+        importedPoints += result.sampledPoints();
+        totalPointsInFile += result.totalPoints();
         importedFrames++;
         endTime = result.packetUtcTime() != null ? result.packetUtcTime() : endTime;
                 importedPackets++;
@@ -291,6 +301,7 @@ public class LaserLidarService implements ILaserLidarService {
 
         flushPointBatch(pointBatch, false);
             }
+            limitReached = true;
         flushPointBatch(pointBatch, true);
         } catch (EOFException ignored) {
         flushPointBatch(pointBatch, true);
@@ -298,12 +309,14 @@ public class LaserLidarService implements ILaserLidarService {
             throw ICVAnalysisException.INTERNAL_SERVER_ERROR.with("解析 PCAP 失败: " + e.getMessage());
         }
 
-    return new ImportStats(importedPackets, importedPoints, importedFrames, observedDifopPackets, echoMode, endTime);
+    return new ImportStats(importedPackets, importedPoints, totalPointsInFile, importedFrames,
+        observedDifopPackets, echoMode, endTime, limitReached);
     }
 
-    private PacketPersistResult persistMsopPacket(byte[] packetBytes, byte[] payload, PacketHeader packetHeader,
-        int packetIndex, DifopMetadata metadata, Integer scanId, String captureFile, List<LaserLidarPoint> pointBatch) {
-        PacketContext packetContext = buildPacketContext(packetBytes, payload, packetHeader, metadata);
+    private PacketPersistResult persistMsopPacket(byte[] payload, PacketHeader packetHeader,
+        int packetIndex, DifopMetadata metadata, Integer scanId, int samplingRatio,
+        List<LaserLidarPoint> pointBatch) {
+        PacketContext packetContext = buildPacketContext(payload, packetHeader, metadata);
     boolean dualEcho = "DUAL".equals(packetContext.echoMode());
 
     double frameAzimuthStart = normalizeAzimuth(
@@ -316,19 +329,20 @@ public class LaserLidarService implements ILaserLidarService {
         ((lastAzimuthRaw + lastAzimuthStep * (CHANNEL_COUNT - 1)) / 100.0d)
             + resolveHorizontalCorrection(CHANNEL_COUNT - 1, metadata));
 
+    long pcapBaseUs = packetHeader.timestampSeconds() * 1_000_000L + packetHeader.timestampMicros();
+
     LaserLidarFrame frame = LaserLidarFrame.create()
         .setScanId(scanId)
         .setFrameIndex(packetIndex)
         .setPacketIndex(packetIndex)
         .setPointCount(DATA_BLOCK_COUNT * CHANNEL_COUNT)
-        .setPacketUtcTime(packetContext.packetUtcTime())
         .setPcapTimestamp(packetContext.pcapTimestamp())
         .setAzimuthStartDeg(frameAzimuthStart)
-        .setAzimuthEndDeg(frameAzimuthEnd)
-        .setCreatedAt(LocalDateTime.now());
+        .setAzimuthEndDeg(frameAzimuthEnd);
     lidarFrameMapper.insertSelective(frame);
 
-        int points = 0;
+        int sampledPoints = 0;
+        int totalPoints = 0;
         for (int blockIndex = 0; blockIndex < DATA_BLOCK_COUNT; blockIndex++) {
             int blockOffset = blockIndex * BLOCK_SIZE;
             validateBlockFlag(payload, blockOffset, packetIndex, blockIndex);
@@ -352,24 +366,23 @@ public class LaserLidarService implements ILaserLidarService {
                 double verticalAngleDeg = VERTICAL_ANGLES[channelIndex];
                 Point3d point3d = convertToCartesian(distanceMeters, verticalAngleDeg, correctedAzimuthDeg);
         double firingOffsetUs = blockEndOffsetUs + (CHANNEL_COUNT - 1 - channelIndex) * 1.536d;
-        LocalDateTime firingTimeUtc = resolveFiringTime(packetContext.packetUtcTime(), firingOffsetUs);
+        long realTimestampUs = pcapBaseUs - Math.round(firingOffsetUs);
+
+                totalPoints++;
+                if (totalPoints % samplingRatio != 0 && samplingRatio > 1) {
+                    continue;
+                }
 
                 LaserLidarPoint point = LaserLidarPoint.create()
             .setScanId(scanId)
             .setFrameId(frame.getId())
-                        .setCaptureFile(captureFile)
-                        .setSourceIp(packetContext.sourceIp())
-                        .setDestinationIp(packetContext.destinationIp())
                         .setPacketIndex(packetIndex)
                         .setBlockIndex(blockIndex)
                         .setChannelIndex(channelIndex)
                         .setReturnIndex(returnIndex)
-                        .setEchoMode(packetContext.echoMode())
                         .setDeviceTimestampUs(packetContext.deviceTimestampUs())
-                        .setPacketUtcTime(packetContext.packetUtcTime())
-                        .setPcapTimestamp(packetContext.pcapTimestamp())
-                        .setFiringTimeUtc(firingTimeUtc)
                         .setChannelFiringOffsetUs(firingOffsetUs)
+                        .setRealTimestampUs(realTimestampUs)
                         .setRawDistance(rawDistance)
                         .setDistanceMeters(distanceMeters)
                         .setIntensity(intensity)
@@ -379,13 +392,12 @@ public class LaserLidarService implements ILaserLidarService {
                         .setVerticalAngleDeg(verticalAngleDeg)
                         .setXMeters(point3d.x())
                         .setYMeters(point3d.y())
-                        .setZMeters(point3d.z())
-                        .setCreatedAt(LocalDateTime.now());
+                        .setZMeters(point3d.z());
                 pointBatch.add(point);
-                points++;
+                sampledPoints++;
             }
         }
-        return new PacketPersistResult(points, packetContext.packetUtcTime());
+        return new PacketPersistResult(sampledPoints, totalPoints, packetContext.packetUtcTime());
     }
 
     private void flushPointBatch(List<LaserLidarPoint> pointBatch, boolean force) {
@@ -399,13 +411,11 @@ public class LaserLidarService implements ILaserLidarService {
         pointBatch.clear();
     }
 
-    private PacketContext buildPacketContext(byte[] packetBytes, byte[] payload, PacketHeader packetHeader,
+    private PacketContext buildPacketContext(byte[] payload, PacketHeader packetHeader,
             DifopMetadata metadata) {
         long deviceTimestampUs = Integer.toUnsignedLong(readIntLittleEndian(payload, 1200));
         String echoMode = resolveEchoMode(Byte.toUnsignedInt(payload[1204]));
         return new PacketContext(
-                resolveIpv4(packetBytes, 26),
-                resolveIpv4(packetBytes, 30),
                 deviceTimestampUs,
                 resolvePacketUtcTime(deviceTimestampUs, metadata.utcDateTime()),
                 LocalDateTime.ofInstant(
@@ -579,16 +589,6 @@ public class LaserLidarService implements ILaserLidarService {
         return true;
     }
 
-    private String resolveIpv4(byte[] packetBytes, int offset) {
-        byte[] address = new byte[4];
-        System.arraycopy(packetBytes, offset, address, 0, 4);
-        try {
-            return InetAddress.getByAddress(address).getHostAddress();
-        } catch (UnknownHostException e) {
-            throw ICVAnalysisException.INTERNAL_SERVER_ERROR.with("解析 IP 地址失败");
-        }
-    }
-
     private String resolveEchoMode(int factoryByte) {
         return switch (factoryByte) {
             case 0x37 -> "STRONGEST";
@@ -611,14 +611,6 @@ public class LaserLidarService implements ILaserLidarService {
                 | (Byte.toUnsignedInt(bytes[offset + 1]) << 8)
                 | (Byte.toUnsignedInt(bytes[offset + 2]) << 16)
                 | (Byte.toUnsignedInt(bytes[offset + 3]) << 24);
-    }
-
-    private LocalDateTime resolveFiringTime(LocalDateTime packetUtcTime, double firingOffsetUs) {
-        if (packetUtcTime == null) {
-            return null;
-        }
-        long nanosOffset = Math.round(firingOffsetUs * 1_000d);
-        return packetUtcTime.minusNanos(nanosOffset);
     }
 
     private QueryCondition and(QueryCondition source, QueryCondition next) {
@@ -658,11 +650,9 @@ public class LaserLidarService implements ILaserLidarService {
         response.setFrameIndex(frame.getFrameIndex());
         response.setPacketIndex(frame.getPacketIndex());
         response.setPointCount(frame.getPointCount());
-        response.setPacketUtcTime(frame.getPacketUtcTime());
         response.setPcapTimestamp(frame.getPcapTimestamp());
         response.setAzimuthStartDeg(frame.getAzimuthStartDeg());
         response.setAzimuthEndDeg(frame.getAzimuthEndDeg());
-        response.setCreatedAt(frame.getCreatedAt());
         return response;
     }
 
@@ -675,10 +665,9 @@ public class LaserLidarService implements ILaserLidarService {
         response.setBlockIndex(point.getBlockIndex());
         response.setChannelIndex(point.getChannelIndex());
         response.setReturnIndex(point.getReturnIndex());
-        response.setEchoMode(point.getEchoMode());
         response.setDeviceTimestampUs(point.getDeviceTimestampUs());
-        response.setPacketUtcTime(point.getPacketUtcTime());
-        response.setFiringTimeUtc(point.getFiringTimeUtc());
+        response.setChannelFiringOffsetUs(point.getChannelFiringOffsetUs());
+        response.setRealTimestampUs(point.getRealTimestampUs());
         response.setRawDistance(point.getRawDistance());
         response.setDistanceMeters(point.getDistanceMeters());
         response.setIntensity(point.getIntensity());
@@ -715,17 +704,17 @@ public class LaserLidarService implements ILaserLidarService {
             double a4Deg) {
     }
 
-    private record PacketContext(String sourceIp, String destinationIp, long deviceTimestampUs,
+    private record PacketContext(long deviceTimestampUs,
             LocalDateTime packetUtcTime, LocalDateTime pcapTimestamp, String echoMode) {
     }
 
     private record Point3d(double x, double y, double z) {
     }
 
-    private record ImportStats(int importedPackets, int importedPoints, int importedFrames, int observedDifopPackets,
-            String echoMode, LocalDateTime endTime) {
+    private record ImportStats(int importedPackets, int importedPoints, long totalPointsInFile, int importedFrames,
+            int observedDifopPackets, String echoMode, LocalDateTime endTime, boolean limitReached) {
     }
 
-    private record PacketPersistResult(int pointCount, LocalDateTime packetUtcTime) {
+    private record PacketPersistResult(int sampledPoints, int totalPoints, LocalDateTime packetUtcTime) {
     }
 }

@@ -9,7 +9,6 @@ import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
 
 import java.io.Serial;
-import java.time.LocalDateTime;
 
 /**
  * 激光雷达点云明细实体。
@@ -30,12 +29,6 @@ public class LaserLidarPoint extends Model<LaserLidarPoint> {
 
     private Integer frameId;
 
-    private String captureFile;
-
-    private String sourceIp;
-
-    private String destinationIp;
-
     private Integer packetIndex;
 
     private Integer blockIndex;
@@ -44,17 +37,11 @@ public class LaserLidarPoint extends Model<LaserLidarPoint> {
 
     private Integer returnIndex;
 
-    private String echoMode;
-
     private Long deviceTimestampUs;
 
-    private LocalDateTime packetUtcTime;
-
-    private LocalDateTime pcapTimestamp;
-
-    private LocalDateTime firingTimeUtc;
-
     private Double channelFiringOffsetUs;
+
+    private Long realTimestampUs;
 
     private Integer rawDistance;
 
@@ -75,6 +62,4 @@ public class LaserLidarPoint extends Model<LaserLidarPoint> {
     private Double yMeters;
 
     private Double zMeters;
-
-    private LocalDateTime createdAt;
 }

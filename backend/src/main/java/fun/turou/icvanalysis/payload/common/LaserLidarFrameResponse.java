@@ -14,9 +14,7 @@ public class LaserLidarFrameResponse {
     private Integer frameIndex;
     private Integer packetIndex;
     private Integer pointCount;
-    private LocalDateTime packetUtcTime;
     private LocalDateTime pcapTimestamp;
     private Double azimuthStartDeg;
     private Double azimuthEndDeg;
-    private LocalDateTime createdAt;
 }

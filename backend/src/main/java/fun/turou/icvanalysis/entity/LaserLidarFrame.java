@@ -34,13 +34,9 @@ public class LaserLidarFrame extends Model<LaserLidarFrame> {
 
     private Integer pointCount;
 
-    private LocalDateTime packetUtcTime;
-
     private LocalDateTime pcapTimestamp;
 
     private Double azimuthStartDeg;
 
     private Double azimuthEndDeg;
-
-    private LocalDateTime createdAt;
 }
