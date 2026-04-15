@@ -57,6 +57,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { UploadInstance, UploadProps } from 'element-plus'
 import { useICVApi, type GnssParseResult } from '~/composables/useICVApi'
+import { useGnssDemoWs } from '~/composables/useGnssDemoWs'
 
 definePageMeta({
   layout: 'admin'
