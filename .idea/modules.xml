@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<project version="4">
-  <component name="ProjectModuleManager">
-    <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/Group4-ICV-Analysis.iml" filepath="$PROJECT_DIR$/.idea/Group4-ICV-Analysis.iml" />
-      <module fileurl="file://$PROJECT_DIR$/.idea/modules/icvanalysis.main.iml" filepath="$PROJECT_DIR$/.idea/modules/icvanalysis.main.iml" />
-    </modules>
-  </component>
-</project>

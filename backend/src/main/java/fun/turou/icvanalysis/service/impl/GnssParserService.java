@@ -1,11 +1,8 @@
-package fun.turou.icvanalysis.service;
+package fun.turou.icvanalysis.service.impl;
 
 import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.payload.GnssParseResult;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import fun.turou.icvanalysis.service.IGnssParserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,11 +14,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
- * GNSS文件解析服务
+ * GNSS文件解析服务实现
  * 负责解析$GPCHC协议格式的GNSS数据文件
  *
  * @author hby
@@ -29,32 +25,12 @@ import java.util.List;
  */
 @Slf4j
 @Service
-public class GnssParserService {
+public class GnssParserService implements IGnssParserService {
 
-    private static final DateTimeFormatter TIMESTAMP_FORMATTER = 
+    private static final DateTimeFormatter TIMESTAMP_FORMATTER =
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSS");
 
-    /**
-     * 解析统计信息
-     */
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class ParseStatistics {
-        private List<GnssData> dataList = new ArrayList<>();
-        private int totalLines = 0;
-        private int successCount = 0;
-        private int failedCount = 0;
-        private List<GnssParseResult.ParseError> errors = new ArrayList<>();
-    }
-
-    /**
-     * 解析GNSS数据文件（带统计信息）
-     *
-     * @param file 上传的文件
-     * @return 解析统计信息
-     */
+    @Override
     public ParseStatistics parseFileWithStatistics(MultipartFile file) throws IOException {
         ParseStatistics statistics = new ParseStatistics();
         
@@ -95,12 +71,7 @@ public class GnssParserService {
         return statistics;
     }
 
-    /**
-     * 解析GNSS数据文件（从文件路径，带统计信息）
-     *
-     * @param filePath 文件路径
-     * @return 解析统计信息
-     */
+    @Override
     public ParseStatistics parseFileWithStatistics(Path filePath) throws IOException {
         ParseStatistics statistics = new ParseStatistics();
         
@@ -140,35 +111,17 @@ public class GnssParserService {
         return statistics;
     }
 
-    /**
-     * 解析GNSS数据文件（兼容旧版本）
-     *
-     * @param file 上传的文件
-     * @return 解析后的GNSS数据列表
-     */
+    @Override
     public List<GnssData> parseFile(MultipartFile file) throws IOException {
         return parseFileWithStatistics(file).getDataList();
     }
 
-    /**
-     * 解析GNSS数据文件（从文件路径，兼容旧版本）
-     *
-     * @param filePath 文件路径
-     * @return 解析后的GNSS数据列表
-     */
+    @Override
     public List<GnssData> parseFile(Path filePath) throws IOException {
         return parseFileWithStatistics(filePath).getDataList();
     }
 
-    /**
-     * 解析单行GNSS数据
-     *
-     * 数据格式示例：
-     * 2025-09-12T16:56:46.400000（时间戳）,$GPCHC（报文头）,2383（GPS周）,464224.400（GPS时间）,13.38（航向角）,-0.05（俯仰角）,1.33（横滚角）,0.050（陀螺X轴）,-0.030（陀螺Y轴）,0.000（陀螺Z轴）,-0.022800（加速度X轴）,0.016400（加速度Y轴）,0.995900（加速度Z轴）,29.549742（纬度）,106.354816（经度）,310.67（高度）,-0.005（东向速度）,-0.007（北向速度）,0.005（天向速度）,0.008（车辆速度）,28（主天线卫星数）,37（副天线卫星数）,61（系统/卫星状态）,0（差分延时）
-     *
-     * @param line 原始数据行
-     * @return 解析后的GnssData对象
-     */
+    @Override
     public GnssData parseLine(String line) {
         if (line == null || line.trim().isEmpty()) {
             return null;

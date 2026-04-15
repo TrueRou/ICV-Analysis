@@ -4,7 +4,7 @@ import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.mapper.GnssDataMapper;
 import fun.turou.icvanalysis.payload.GnssParseResult;
-import fun.turou.icvanalysis.service.GnssParserService;
+import fun.turou.icvanalysis.service.IGnssParserService;
 import fun.turou.icvanalysis.service.IGnssDataService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +20,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import static fun.turou.icvanalysis.entity.table.GnssDataTableDef.GNSS_DATA;
 
@@ -36,7 +35,7 @@ import static fun.turou.icvanalysis.entity.table.GnssDataTableDef.GNSS_DATA;
 public class GnssDataService implements IGnssDataService {
 
     private final GnssDataMapper gnssDataMapper;
-    private final GnssParserService gnssParserService;
+    private final IGnssParserService gnssParserService;
 
     /**
      * 支持的文件扩展名
@@ -52,7 +51,7 @@ public class GnssDataService implements IGnssDataService {
         log.info("开始解析GNSS文件: {}", file.getOriginalFilename());
 
         // 解析文件并获取统计信息
-        GnssParserService.ParseStatistics statistics = gnssParserService.parseFileWithStatistics(file);
+        IGnssParserService.ParseStatistics statistics = gnssParserService.parseFileWithStatistics(file);
 
         if (statistics.getDataList().isEmpty()) {
             log.warn("文件中没有解析到有效的GNSS数据");
@@ -96,7 +95,7 @@ public class GnssDataService implements IGnssDataService {
         log.info("开始解析GNSS文件: {}", filePath);
 
         // 解析文件并获取统计信息
-        GnssParserService.ParseStatistics statistics = gnssParserService.parseFileWithStatistics(filePath);
+        IGnssParserService.ParseStatistics statistics = gnssParserService.parseFileWithStatistics(filePath);
 
         if (statistics.getDataList().isEmpty()) {
             log.warn("文件中没有解析到有效的GNSS数据");

@@ -2,7 +2,7 @@ package fun.turou.icvanalysis.util;
 
 import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.payload.GnssParseResult;
-import fun.turou.icvanalysis.service.GnssParserService;
+import fun.turou.icvanalysis.service.IGnssParserService;
 import fun.turou.icvanalysis.service.IGnssDataService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class GnssFileImporter implements CommandLineRunner {
 
-    private final GnssParserService gnssParserService;
+    private final IGnssParserService gnssParserService;
     private final IGnssDataService gnssDataService;
 
     @Override
