@@ -12,6 +12,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       apiBase: '/api',
+      wsBase: 'http://localhost:8100',
       amapKey: '',
       amapSecurityJsCode: '',
       amapServiceHost: '/api/amap-service'
