@@ -19,7 +19,7 @@ public class MillimeterWaveLidarObjectTableDef extends TableDef {
     public static final MillimeterWaveLidarObjectTableDef LIDAR_OBJECT = new MillimeterWaveLidarObjectTableDef();
 
     public final QueryColumn ID = new QueryColumn(this, "id");
-    public final QueryColumn SESSION_ID = new QueryColumn(this, "session_id");
+    public final QueryColumn SCAN_ID = new QueryColumn(this, "scan_id");
     public final QueryColumn TIMESTAMP = new QueryColumn(this, "timestamp");
     public final QueryColumn MEAS_COUNTER = new QueryColumn(this, "meas_counter");
     public final QueryColumn OBJECT_ID = new QueryColumn(this, "object_id");
@@ -51,7 +51,7 @@ public class MillimeterWaveLidarObjectTableDef extends TableDef {
     public final QueryColumn ALL_COLUMNS = new QueryColumn(this, "*");
 
     public final QueryColumn[] DEFAULT_COLUMNS = new QueryColumn[]{
-            ID, SESSION_ID, TIMESTAMP, MEAS_COUNTER, OBJECT_ID,
+            ID, SCAN_ID, TIMESTAMP, MEAS_COUNTER, OBJECT_ID,
             NOF_OBJECTS, DIST_LONG, DIST_LAT, VREL_LONG, VREL_LAT,
             RCS, DYN_PROP, DIST_LONG_RMS, DIST_LAT_RMS, VREL_LONG_RMS,
             VREL_LAT_RMS, AREL_LONG_RMS, AREL_LAT_RMS, ORIENTATION_RMS,

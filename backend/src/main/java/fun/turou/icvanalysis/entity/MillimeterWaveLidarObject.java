@@ -27,7 +27,7 @@ public class MillimeterWaveLidarObject extends Model<MillimeterWaveLidarObject> 
     @Id(keyType = KeyType.Generator, value = KeyGenerators.uuid)
     private String id;
 
-    private String sessionId;
+    private String scanId;
 
     private LocalDateTime timestamp;
 

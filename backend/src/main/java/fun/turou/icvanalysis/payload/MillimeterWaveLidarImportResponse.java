@@ -1,0 +1,16 @@
+package fun.turou.icvanalysis.payload;
+
+import lombok.Data;
+
+/**
+ * 毫米波雷达导入结果。
+ */
+@Data
+public class MillimeterWaveLidarImportResponse {
+    private String scanId;
+    private String fileName;
+    private Integer sensorId;
+    private Integer totalFrames;
+    private Integer objectsStored;
+    private String status;
+}

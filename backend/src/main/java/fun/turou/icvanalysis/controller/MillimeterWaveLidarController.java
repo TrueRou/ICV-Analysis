@@ -1,14 +1,17 @@
 package fun.turou.icvanalysis.controller;
 
-import fun.turou.icvanalysis.entity.MillimeterWaveLidarObject;
+import fun.turou.icvanalysis.payload.MillimeterWaveLidarImportResponse;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
+import fun.turou.icvanalysis.payload.common.MillimeterWaveLidarFrameResponse;
+import fun.turou.icvanalysis.payload.common.MillimeterWaveLidarScanResponse;
+import fun.turou.icvanalysis.payload.common.PageResponse;
 import fun.turou.icvanalysis.service.IMillimeterWaveLidarService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
-import java.util.Map;
+import java.time.LocalDateTime;
 
 /**
  * 毫米波雷达控制器
@@ -18,7 +21,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MillimeterWaveLidarController {
 
-    private final IMillimeterWaveLidarService lidarImportExportService;
+    private final IMillimeterWaveLidarService millimeterWaveLidarService;
 
     /**
      * 导入数据
@@ -27,20 +30,37 @@ public class MillimeterWaveLidarController {
      * @param sensorId     传感器ID，如0
      */
     @PostMapping("/import")
-    public CommonResponse<Map<String, Object>> importFile(
+    public CommonResponse<MillimeterWaveLidarImportResponse> importFile(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "sensorId", defaultValue = "0") int sensorId) {
-        return CommonResponse.success(
-                lidarImportExportService.importLidarFile(file, sensorId));
+        return CommonResponse.success(millimeterWaveLidarService.importData(file, sensorId));
     }
 
     /**
-     * 导出数据
-     *
-     * @param sessionId     会话ID，用于标识一次数据导入
+     * 分页查询扫描记录
      */
-    @GetMapping("/export/objects")
-    public CommonResponse<List<MillimeterWaveLidarObject>> exportObjectsJson(@RequestParam String sessionId) {
-        return CommonResponse.success(lidarImportExportService.exportObjectsToJson(sessionId));
+    @GetMapping("/scans")
+    public CommonResponse<PageResponse<MillimeterWaveLidarScanResponse>> listScans(
+            @RequestParam(required = false) String fileName,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "20") Integer size) {
+        return CommonResponse.success(millimeterWaveLidarService.listScans(fileName, startTime, endTime, page, size));
+    }
+
+    /**
+     * 分页查询帧（目标对象）数据
+     *
+     * @param scanId 扫描记录ID
+     */
+    @GetMapping("/frames")
+    public CommonResponse<PageResponse<MillimeterWaveLidarFrameResponse>> listFrames(
+            @RequestParam String scanId,
+            @RequestParam(required = false) Integer measCounterStart,
+            @RequestParam(required = false) Integer measCounterEnd,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "20") Integer size) {
+        return CommonResponse.success(millimeterWaveLidarService.listFrames(scanId, measCounterStart, measCounterEnd, page, size));
     }
 }

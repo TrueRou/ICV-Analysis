@@ -1,9 +1,16 @@
 package fun.turou.icvanalysis.service.impl;
 
+import com.mybatisflex.core.query.QueryCondition;
 import com.mybatisflex.core.query.QueryWrapper;
 import fun.turou.icvanalysis.entity.MillimeterWaveLidarObject;
+import fun.turou.icvanalysis.entity.MillimeterWaveLidarScan;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.mapper.MillimeterWaveLidarObjectMapper;
+import fun.turou.icvanalysis.mapper.MillimeterWaveLidarScanMapper;
+import fun.turou.icvanalysis.payload.MillimeterWaveLidarImportResponse;
+import fun.turou.icvanalysis.payload.common.MillimeterWaveLidarFrameResponse;
+import fun.turou.icvanalysis.payload.common.MillimeterWaveLidarScanResponse;
+import fun.turou.icvanalysis.payload.common.PageResponse;
 import fun.turou.icvanalysis.service.IMillimeterWaveLidarService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +28,7 @@ import java.time.ZoneId;
 import java.util.*;
 
 import static fun.turou.icvanalysis.entity.table.MillimeterWaveLidarObjectTableDef.LIDAR_OBJECT;
+import static fun.turou.icvanalysis.entity.table.MillimeterWaveLidarScanTableDef.MM_WAVE_SCAN;
 
 @Slf4j
 @Service
@@ -28,6 +36,7 @@ import static fun.turou.icvanalysis.entity.table.MillimeterWaveLidarObjectTableD
 public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
     private final MillimeterWaveLidarObjectMapper lidarObjectMapper;
+    private final MillimeterWaveLidarScanMapper lidarScanMapper;
 
     // CAN消息ID，用于标识不同类型的LIDAR对象数据
     private static final int MSG_OBJ_STATUS = 0x60A;
@@ -36,22 +45,47 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     private static final int MSG_OBJ_EXTENDED = 0x60D;
     private static final int MSG_OBJ_WARNING = 0x60E;
 
-    // 导出对象数据到JSON
+    // 分页查询扫描记录
     @Override
-    public List<MillimeterWaveLidarObject> exportObjectsToJson(String sessionId) {
-        return queryObjects(sessionId);
+    public PageResponse<MillimeterWaveLidarScanResponse> listScans(String fileName, LocalDateTime startTime,
+            LocalDateTime endTime, Integer page, Integer size) {
+        QueryCondition condition = QueryCondition.createEmpty();
+        if (fileName != null && !fileName.isBlank()) {
+            condition = condition.and(MM_WAVE_SCAN.FILE_NAME.like(fileName));
+        }
+        if (startTime != null) {
+            condition = condition.and(MM_WAVE_SCAN.CREATED_AT.ge(startTime));
+        }
+        if (endTime != null) {
+            condition = condition.and(MM_WAVE_SCAN.CREATED_AT.le(endTime));
+        }
+        List<MillimeterWaveLidarScan> scans = lidarScanMapper.selectListByQuery(
+                QueryWrapper.create().where(condition));
+        scans.sort(Comparator.comparing(MillimeterWaveLidarScan::getCreatedAt,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        return toPageResponse(scans, page, size, this::toScanResponse);
     }
 
-    private List<MillimeterWaveLidarObject> queryObjects(String sessionId) {
-        return lidarObjectMapper.selectListByQuery(QueryWrapper.create()
-                .where(LIDAR_OBJECT.SESSION_ID.eq(sessionId))
-                .orderBy(LIDAR_OBJECT.TIMESTAMP.asc()));
+    // 分页查询帧（目标对象）数据
+    @Override
+    public PageResponse<MillimeterWaveLidarFrameResponse> listFrames(String scanId, Integer measCounterStart,
+            Integer measCounterEnd, Integer page, Integer size) {
+        QueryCondition condition = LIDAR_OBJECT.SCAN_ID.eq(scanId);
+        if (measCounterStart != null) {
+            condition = condition.and(LIDAR_OBJECT.MEAS_COUNTER.ge(measCounterStart));
+        }
+        if (measCounterEnd != null) {
+            condition = condition.and(LIDAR_OBJECT.MEAS_COUNTER.le(measCounterEnd));
+        }
+        List<MillimeterWaveLidarObject> objects = lidarObjectMapper.selectListByQuery(
+                QueryWrapper.create().where(condition).orderBy(LIDAR_OBJECT.TIMESTAMP.asc()));
+        return toPageResponse(objects, page, size, this::toFrameResponse);
     }
 
     // 导入LIDAR文件，解析数据并保存到数据库
     @Override
     @Transactional
-    public Map<String, Object> importLidarFile(MultipartFile file, int sensorId) {
+    public MillimeterWaveLidarImportResponse importData(MultipartFile file, int sensorId) {
         String filename = file.getOriginalFilename();
         if (filename == null) {
             throw new ICVAnalysisException(HttpStatus.BAD_REQUEST, "File name is required");
@@ -59,46 +93,57 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
         String extension = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase();
 
-        // 生成会话ID
-        String sessionId = UUID.randomUUID().toString();
-
         List<CanFrame> frames;
         try {
             frames = switch (extension) {
                 case "bin" -> parseBinFile(file.getInputStream());
                 case "log", "txt" -> parseLogFile(file.getInputStream());
                 default -> throw new ICVAnalysisException(HttpStatus.BAD_REQUEST, "Unsupported file format: " + extension
-                        + ". Supported: .bin, .log");
+                        + ". Supported: .bin, .log, .txt");
             };
         } catch (IOException e) {
             throw new ICVAnalysisException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file: " + e.getMessage());
         }
 
+        // 持久化扫描记录
+        MillimeterWaveLidarScan scan = MillimeterWaveLidarScan.builder()
+                .fileName(filename)
+                .sensorId(sensorId)
+                .totalFrames(frames.size())
+                .status("processing")
+                .createdAt(LocalDateTime.now())
+                .build();
+        lidarScanMapper.insert(scan);
+
         // 处理CAN帧数据并保存到数据库
-        int objectCount = processFrames(frames, sessionId, sensorId);
+        int objectCount = processFrames(frames, scan.getId(), sensorId);
+
+        // 更新扫描记录
+        scan.setObjectsStored(objectCount);
+        scan.setStatus("processed");
+        lidarScanMapper.update(scan);
 
         log.info("File processed: {} frames, {} objects stored", frames.size(), objectCount);
 
-        Map<String, Object> stats = new LinkedHashMap<>();
-        stats.put("sessionId", sessionId);
-        stats.put("totalFrames", frames.size());
-        stats.put("objectsStored", objectCount);
-        stats.put("sensorId", sensorId);
-        stats.put("fileName", filename);
-        stats.put("status", "processed");
-
-        return stats;
+        MillimeterWaveLidarImportResponse response = new MillimeterWaveLidarImportResponse();
+        response.setScanId(scan.getId());
+        response.setFileName(filename);
+        response.setSensorId(sensorId);
+        response.setTotalFrames(frames.size());
+        response.setObjectsStored(objectCount);
+        response.setStatus("processed");
+        return response;
     }
 
     // 处理CAN帧数据并保存到数据库
-    private int processFrames(List<CanFrame> frames, String sessionId, int sensorId) {
+    private int processFrames(List<CanFrame> frames, String scanId, int sensorId) {
         Map<String, LidarObjectBuilder> objectBuilders = new HashMap<>();
         int[] measCounter = new int[1];
         int[] nofObjects = new int[1];
         boolean[] hasStatus = new boolean[1];
         int storedCount = 0;
 
-        log.info("Processing {} frames for session {}, sensorId={}", frames.size(), sessionId, sensorId);
+        log.info("Processing {} frames for session {}, sensorId={}", frames.size(), scanId, sensorId);
 
         for (CanFrame frame : frames) {
             int baseId = getBaseId(frame.canId, sensorId);
@@ -121,11 +166,11 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                 }
                 case MSG_OBJ_GENERAL -> {
                     int objectId = extractUInt8(frame.data, 0);
-                    String key = sessionId + "_" + measCounter[0] + "_" + objectId;
+                    String key = scanId + "_" + measCounter[0] + "_" + objectId;
                     
                     Integer interfaceVersion = hasStatus[0] ? ((frame.data[3] & 0xF0) >> 4) : null;
                     LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k ->
-                        new LidarObjectBuilder(sessionId, timestamp, hasStatus[0] ? measCounter[0] : null,
+                        new LidarObjectBuilder(scanId, timestamp, hasStatus[0] ? measCounter[0] : null,
                             hasStatus[0] ? nofObjects[0] : null, interfaceVersion, objectId));
                     
                     builder.distLong = extractDistLong(frame.data);
@@ -137,7 +182,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                 }
                 case MSG_OBJ_QUALITY -> {
                     int objectId = extractUInt8(frame.data, 0);
-                    String key = sessionId + "_" + measCounter[0] + "_" + objectId;
+                    String key = scanId + "_" + measCounter[0] + "_" + objectId;
                     
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
@@ -154,7 +199,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                 }
                 case MSG_OBJ_EXTENDED -> {
                     int objectId = extractUInt8(frame.data, 0);
-                    String key = sessionId + "_" + measCounter[0] + "_" + objectId;
+                    String key = scanId + "_" + measCounter[0] + "_" + objectId;
                     
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
@@ -168,7 +213,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                 }
                 case MSG_OBJ_WARNING -> {
                     int objectId = extractUInt8(frame.data, 0);
-                    String key = sessionId + "_" + measCounter[0] + "_" + objectId;
+                    String key = scanId + "_" + measCounter[0] + "_" + objectId;
                     
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
@@ -399,12 +444,75 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         return data;
     }
 
+    // 分页辅助
+    private <T, R> PageResponse<R> toPageResponse(List<T> source, Integer page, Integer size,
+            java.util.function.Function<T, R> mapper) {
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : size;
+        int fromIndex = Math.min((safePage - 1) * safeSize, source.size());
+        int toIndex = Math.min(fromIndex + safeSize, source.size());
+        List<R> items = source.subList(fromIndex, toIndex).stream().map(mapper).toList();
+        PageResponse<R> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal((long) source.size());
+        response.setItems(items);
+        return response;
+    }
+
+    private MillimeterWaveLidarScanResponse toScanResponse(MillimeterWaveLidarScan scan) {
+        MillimeterWaveLidarScanResponse r = new MillimeterWaveLidarScanResponse();
+        r.setId(scan.getId());
+        r.setFileName(scan.getFileName());
+        r.setSensorId(scan.getSensorId());
+        r.setTotalFrames(scan.getTotalFrames());
+        r.setObjectsStored(scan.getObjectsStored());
+        r.setStatus(scan.getStatus());
+        r.setCreatedAt(scan.getCreatedAt());
+        return r;
+    }
+
+    private MillimeterWaveLidarFrameResponse toFrameResponse(MillimeterWaveLidarObject obj) {
+        MillimeterWaveLidarFrameResponse r = new MillimeterWaveLidarFrameResponse();
+        r.setId(obj.getId());
+        r.setScanId(obj.getScanId());
+        r.setTimestamp(obj.getTimestamp());
+        r.setMeasCounter(obj.getMeasCounter());
+        r.setNofObjects(obj.getNofObjects());
+        r.setInterfaceVersion(obj.getInterfaceVersion());
+        r.setObjectId(obj.getObjectId());
+        r.setDistLong(obj.getDistLong());
+        r.setDistLat(obj.getDistLat());
+        r.setVrelLong(obj.getVrelLong());
+        r.setVrelLat(obj.getVrelLat());
+        r.setRcs(obj.getRcs());
+        r.setDynProp(obj.getDynProp());
+        r.setDistLongRms(obj.getDistLongRms());
+        r.setDistLatRms(obj.getDistLatRms());
+        r.setVrelLongRms(obj.getVrelLongRms());
+        r.setVrelLatRms(obj.getVrelLatRms());
+        r.setArelLongRms(obj.getArelLongRms());
+        r.setArelLatRms(obj.getArelLatRms());
+        r.setOrientationRms(obj.getOrientationRms());
+        r.setProbOfExist(obj.getProbOfExist());
+        r.setMeasState(obj.getMeasState());
+        r.setArelLong(obj.getArelLong());
+        r.setArelLat(obj.getArelLat());
+        r.setOrientationAngle(obj.getOrientationAngle());
+        r.setObjectLength(obj.getObjectLength());
+        r.setObjectWidth(obj.getObjectWidth());
+        r.setObjectClass(obj.getObjectClass());
+        r.setCollisionWarning(obj.getCollisionWarning());
+        r.setCreatedAt(obj.getCreatedAt());
+        return r;
+    }
+
     // CAN 帧
     private record CanFrame(int canId, byte[] data, long timestampMs) {}
 
     // LidarObject 构建器
     private static class LidarObjectBuilder {
-        final String sessionId;
+        final String scanId;
         final LocalDateTime timestamp;
         final Integer measCounter;
         final Integer nofObjects;
@@ -418,9 +526,9 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         Double arelLong, arelLat, orientationAngle, objectLength, objectWidth;
         Integer objectClass, collisionWarning;
 
-        LidarObjectBuilder(String sessionId, LocalDateTime timestamp, Integer measCounter,
+        LidarObjectBuilder(String scanId, LocalDateTime timestamp, Integer measCounter,
                           Integer nofObjects, Integer interfaceVersion, Integer objectId) {
-            this.sessionId = sessionId;
+            this.scanId = scanId;
             this.timestamp = timestamp;
             this.measCounter = measCounter;
             this.nofObjects = nofObjects;
@@ -434,7 +542,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
         MillimeterWaveLidarObject build() {
             return MillimeterWaveLidarObject.builder()
-                    .sessionId(sessionId)
+                    .scanId(scanId)
                     .timestamp(timestamp)
                     .measCounter(measCounter)
                     .objectId(objectId)
