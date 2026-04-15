@@ -1,18 +1,36 @@
 <template>
-  <ElRow :gutter="16">
+  <ElRow :gutter="16" class="import-page">
     <ElCol :xs="24" :md="12">
       <ElCard shadow="never" class="mb16">
-        <template #header><div class="card-title">GNSS 数据导入</div></template>
+        <template #header>
+          <div class="card-header">
+            <div class="card-title">GNSS 数据导入</div>
+            <ElButton text @click="router.push('/admin/gnss/list')">数据列表</ElButton>
+          </div>
+        </template>
 
-        <ElUpload :auto-upload="false" :limit="1" @change="handleFileChange">
-          <template #trigger>
-            <ElButton>选择 GNSS 文件</ElButton>
-          </template>
-        </ElUpload>
+        <ElForm label-width="120px" class="import-form">
+          <ElFormItem label="数据文件">
+            <ElUpload
+              ref="uploadRef"
+              drag
+              :auto-upload="false"
+              :limit="1"
+              :on-change="handleFileChange"
+              :on-remove="handleFileRemove"
+            >
+              <ElIcon class="el-icon--upload"><UploadFilled /></ElIcon>
+              <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
+            </ElUpload>
+          </ElFormItem>
 
-        <ElSpace class="mt16">
-          <ElButton type="primary" :loading="loading" @click="submitUpload">开始导入</ElButton>
-        </ElSpace>
+          <ElFormItem>
+            <ElSpace>
+              <ElButton type="primary" :loading="loading" @click="submitUpload">开始导入</ElButton>
+              <ElButton @click="resetForm">重置</ElButton>
+            </ElSpace>
+          </ElFormItem>
+        </ElForm>
       </ElCard>
     </ElCol>
 
@@ -33,9 +51,11 @@
 </template>
 
 <script setup lang="ts">
+import { UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import type { UploadInstance, UploadProps } from 'element-plus'
 import { useICVApi, type GnssParseResult } from '~/composables/useICVApi'
 
 definePageMeta({
@@ -44,13 +64,18 @@ definePageMeta({
 
 const api = useICVApi()
 const router = useRouter()
+const uploadRef = ref<UploadInstance>()
 
 const loading = ref(false)
 const file = ref<File | null>(null)
 const result = ref<GnssParseResult | null>(null)
 
-const handleFileChange = (uploadFile: any) => {
+const handleFileChange: UploadProps['onChange'] = (uploadFile) => {
   file.value = uploadFile?.raw || null
+}
+
+const handleFileRemove: UploadProps['onRemove'] = () => {
+  file.value = null
 }
 
 const submitUpload = async () => {
@@ -71,6 +96,12 @@ const submitUpload = async () => {
     loading.value = false
   }
 }
+
+const resetForm = () => {
+  file.value = null
+  result.value = null
+  uploadRef.value?.clearFiles()
+}
 </script>
 
 <style scoped>
@@ -78,11 +109,18 @@ const submitUpload = async () => {
   font-weight: 700;
 }
 
-.mb16 {
-  margin-bottom: 16px;
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.mt16 {
-  margin-top: 16px;
+.import-form {
+  max-width: 720px;
+}
+
+.mb16 {
+  margin-bottom: 16px;
 }
 </style>

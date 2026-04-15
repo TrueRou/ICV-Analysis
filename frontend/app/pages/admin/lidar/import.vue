@@ -1,23 +1,35 @@
 <template>
-  <ElRow :gutter="16">
+  <ElRow :gutter="16" class="import-page">
     <ElCol :xs="24" :md="12">
       <ElCard shadow="never" class="mb16">
-        <template #header><div class="card-title">激光雷达数据导入</div></template>
+        <template #header>
+          <div class="card-header">
+            <div class="card-title">激光雷达数据导入</div>
+            <ElButton text @click="router.push('/admin/lidar/list')">数据列表</ElButton>
+          </div>
+        </template>
 
-        <ElForm label-width="110px">
+        <ElForm label-width="120px" class="import-form">
           <ElFormItem label="最大包数">
             <ElInputNumber v-model="form.maxPackets" :min="0" />
           </ElFormItem>
-          <ElFormItem label="文件">
-            <ElUpload :auto-upload="false" :limit="1" @change="handleFileChange">
-              <template #trigger>
-                <ElButton>选择文件</ElButton>
-              </template>
+          <ElFormItem label="数据文件">
+            <ElUpload
+              ref="uploadRef"
+              drag
+              :auto-upload="false"
+              :limit="1"
+              :on-change="handleFileChange"
+              :on-remove="handleFileRemove"
+            >
+              <ElIcon class="el-icon--upload"><UploadFilled /></ElIcon>
+              <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
             </ElUpload>
           </ElFormItem>
           <ElFormItem>
             <ElSpace>
               <ElButton type="primary" :loading="loading" @click="submitImport">开始导入</ElButton>
+              <ElButton @click="resetForm">重置</ElButton>
             </ElSpace>
           </ElFormItem>
         </ElForm>
@@ -28,13 +40,13 @@
       <ElCard shadow="never" class="mb16">
         <template #header><div class="card-title">导入结果</div></template>
         <ElDescriptions :column="1" border>
-          <ElDescriptionsItem label="Scan ID">{{ result?.scanId || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Capture File">{{ result?.captureFile || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Imported Packets">{{ result?.importedPackets || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Imported Frames">{{ result?.importedFrames || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Imported Points">{{ result?.importedPoints || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Motor RPM">{{ result?.motorRpm || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="Echo Mode">{{ result?.echoMode || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="Scan ID">{{ result?.scanId ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="采集文件">{{ result?.captureFile ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="导入包数">{{ result?.importedPackets ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="导入帧数">{{ result?.importedFrames ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="导入点数">{{ result?.importedPoints ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="电机转速">{{ result?.motorRpm ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="回波模式">{{ result?.echoMode ?? '-' }}</ElDescriptionsItem>
         </ElDescriptions>
       </ElCard>
     </ElCol>
@@ -42,7 +54,8 @@
 </template>
 
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
+import { UploadFilled } from '@element-plus/icons-vue'
+import { ElMessage, type UploadInstance, type UploadProps } from 'element-plus'
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi, type LaserLidarImportResponse } from '~/composables/useICVApi'
@@ -53,6 +66,7 @@ definePageMeta({
 
 const api = useICVApi()
 const router = useRouter()
+const uploadRef = ref<UploadInstance>()
 
 const loading = ref(false)
 const file = ref<File | null>(null)
@@ -62,8 +76,12 @@ const form = reactive({
   maxPackets: 0
 })
 
-const handleFileChange = (uploadFile: any) => {
+const handleFileChange: UploadProps['onChange'] = (uploadFile) => {
   file.value = uploadFile?.raw || null
+}
+
+const handleFileRemove: UploadProps['onRemove'] = () => {
+  file.value = null
 }
 
 const submitImport = async () => {
@@ -87,11 +105,29 @@ const submitImport = async () => {
     loading.value = false
   }
 }
+
+const resetForm = () => {
+  form.maxPackets = 0
+  file.value = null
+  result.value = null
+  uploadRef.value?.clearFiles()
+}
 </script>
 
 <style scoped>
 .card-title {
   font-weight: 700;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.import-form {
+  max-width: 720px;
 }
 
 .mb16 {
