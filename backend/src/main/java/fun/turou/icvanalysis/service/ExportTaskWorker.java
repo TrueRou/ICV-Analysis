@@ -152,7 +152,7 @@ public class ExportTaskWorker {
         String dataType = request.getDataType().toLowerCase(Locale.ROOT);
         return switch (dataType) {
             case "gnss" -> new ExportSourceConfig("tbl_gnss_data", "timestamp");
-            case "lidar" -> new ExportSourceConfig("tbl_lidar_point", "packet_utc_time");
+            case "lidar" -> new ExportSourceConfig("tbl_laser_lidar_scan", "created_at");
             case "mmwave" -> {
                 if (request.getSourceTable() == null || request.getSourceTable().isBlank()
                         || request.getTimeColumn() == null || request.getTimeColumn().isBlank()) {
