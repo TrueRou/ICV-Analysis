@@ -5,13 +5,13 @@
 
     <!-- ② 图片层 -->
     <div class="car">
-      <img src="/pictures/car_transparent.png" alt="car" />
+      <img src="../assets/images/car_transparent.png" alt="car" />
     </div>
 
     <!-- ③ 按钮层 -->
     <div class="controls">
       <button @click="openCamera">
-        <img src="/pictures/camera_transparent.png" alt="camera" />
+        <img src="../assets/images/camera_transparent.png" alt="camera" />
       </button>
     </div>
 
