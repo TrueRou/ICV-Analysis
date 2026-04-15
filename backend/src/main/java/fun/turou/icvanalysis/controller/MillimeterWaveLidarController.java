@@ -24,16 +24,14 @@ public class MillimeterWaveLidarController {
      * 导入数据
      *
      * @param file         上传的.bin/.log/.txt文件
-     * @param sensorType   传感器类型，如ARS408
      * @param sensorId     传感器ID，如0
      */
     @PostMapping("/import")
     public CommonResponse<Map<String, Object>> importFile(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "sensorType", defaultValue = "ARS408") String sensorType,
             @RequestParam(value = "sensorId", defaultValue = "0") int sensorId) {
         return CommonResponse.success(
-                lidarImportExportService.importLidarFile(file, sensorType, sensorId));
+                lidarImportExportService.importLidarFile(file, sensorId));
     }
 
     /**

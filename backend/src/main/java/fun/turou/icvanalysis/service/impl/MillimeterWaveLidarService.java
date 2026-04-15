@@ -51,7 +51,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     // 导入LIDAR文件，解析数据并保存到数据库
     @Override
     @Transactional
-    public Map<String, Object> importLidarFile(MultipartFile file, String sensorType, int sensorId) {
+    public Map<String, Object> importLidarFile(MultipartFile file, int sensorId) {
         String filename = file.getOriginalFilename();
         if (filename == null) {
             throw new ICVAnalysisException(HttpStatus.BAD_REQUEST, "File name is required");
@@ -83,7 +83,6 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         stats.put("sessionId", sessionId);
         stats.put("totalFrames", frames.size());
         stats.put("objectsStored", objectCount);
-        stats.put("sensorType", sensorType);
         stats.put("sensorId", sensorId);
         stats.put("fileName", filename);
         stats.put("status", "processed");
