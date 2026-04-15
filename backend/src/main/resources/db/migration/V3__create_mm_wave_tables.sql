@@ -1,6 +1,6 @@
 -- 毫米波雷达扫描记录表
 CREATE TABLE IF NOT EXISTS `tbl_mm_wave_scan` (
-    `id` VARCHAR(36) NOT NULL COMMENT '主键UUID',
+    `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `file_name` VARCHAR(255) COMMENT '导入文件名',
     `sensor_id` INT COMMENT '传感器编号',
     `total_frames` INT COMMENT '解析的CAN帧总数',
@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS `tbl_mm_wave_scan` (
 
 -- 毫米波雷达目标对象表
 CREATE TABLE IF NOT EXISTS `tbl_mm_wave_object` (
-    `id` VARCHAR(36) NOT NULL COMMENT '主键UUID',
-    `scan_id` VARCHAR(36) NOT NULL COMMENT '所属扫描记录ID',
+    `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `scan_id` INT NOT NULL COMMENT '所属扫描记录ID',
     `timestamp` DATETIME(6) COMMENT '时间戳',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
 

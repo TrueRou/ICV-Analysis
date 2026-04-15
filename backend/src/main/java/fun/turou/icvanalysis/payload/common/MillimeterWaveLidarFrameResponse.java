@@ -9,8 +9,8 @@ import java.time.LocalDateTime;
  */
 @Data
 public class MillimeterWaveLidarFrameResponse {
-    private String id;
-    private String scanId;
+    private Integer id;
+    private Integer scanId;
     private LocalDateTime timestamp;
     private Integer measCounter;
     private Integer nofObjects;

@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
  */
 @Data
 public class MillimeterWaveLidarScanResponse {
-    private String id;
+    private Integer id;
     private String fileName;
     private Integer sensorId;
     private Integer totalFrames;

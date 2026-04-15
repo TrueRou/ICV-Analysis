@@ -56,6 +56,6 @@ public interface IMillimeterWaveLidarService {
      * @param size              每页记录数
      * @return 分页帧列表
      */
-    PageResponse<MillimeterWaveLidarFrameResponse> listFrames(String scanId, Integer measCounterStart,
+    PageResponse<MillimeterWaveLidarFrameResponse> listFrames(Integer scanId, Integer measCounterStart,
         Integer measCounterEnd, Integer page, Integer size);
 }

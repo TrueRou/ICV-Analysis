@@ -68,7 +68,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
     // 分页查询帧（目标对象）数据
     @Override
-    public PageResponse<MillimeterWaveLidarFrameResponse> listFrames(String scanId, Integer measCounterStart,
+    public PageResponse<MillimeterWaveLidarFrameResponse> listFrames(Integer scanId, Integer measCounterStart,
             Integer measCounterEnd, Integer page, Integer size) {
         QueryCondition condition = LIDAR_OBJECT.SCAN_ID.eq(scanId);
         if (measCounterStart != null) {
@@ -136,7 +136,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     }
 
     // 处理CAN帧数据并保存到数据库
-    private int processFrames(List<CanFrame> frames, String scanId, int sensorId) {
+    private int processFrames(List<CanFrame> frames, Integer scanId, int sensorId) {
         Map<String, LidarObjectBuilder> objectBuilders = new HashMap<>();
         int[] measCounter = new int[1];
         int[] nofObjects = new int[1];
@@ -512,7 +512,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
     // LidarObject 构建器
     private static class LidarObjectBuilder {
-        final String scanId;
+        final Integer scanId;
         final LocalDateTime timestamp;
         final Integer measCounter;
         final Integer nofObjects;
@@ -526,7 +526,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         Double arelLong, arelLat, orientationAngle, objectLength, objectWidth;
         Integer objectClass, collisionWarning;
 
-        LidarObjectBuilder(String scanId, LocalDateTime timestamp, Integer measCounter,
+        LidarObjectBuilder(Integer scanId, LocalDateTime timestamp, Integer measCounter,
                           Integer nofObjects, Integer interfaceVersion, Integer objectId) {
             this.scanId = scanId;
             this.timestamp = timestamp;

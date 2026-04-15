@@ -56,7 +56,7 @@ public class MillimeterWaveLidarController {
      */
     @GetMapping("/frames")
     public CommonResponse<PageResponse<MillimeterWaveLidarFrameResponse>> listFrames(
-            @RequestParam String scanId,
+            @RequestParam Integer scanId,
             @RequestParam(required = false) Integer measCounterStart,
             @RequestParam(required = false) Integer measCounterEnd,
             @RequestParam(defaultValue = "1") Integer page,

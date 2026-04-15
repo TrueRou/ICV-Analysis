@@ -7,7 +7,7 @@ import lombok.Data;
  */
 @Data
 public class MillimeterWaveLidarImportResponse {
-    private String scanId;
+    private Integer scanId;
     private String fileName;
     private Integer sensorId;
     private Integer totalFrames;
