@@ -14,7 +14,7 @@ const hasError = computed(() => Boolean(loadError.value))
 
 onMounted(async () => {
   try {
-const AMap = await useAmap()
+    const AMap = await useAmap()
 
     if (!containerRef.value) {
       throw new Error('Map container is unavailable.')
@@ -52,48 +52,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map-shell">
-    <div v-if="hasError" class="map-status map-status--error">
+  <div class="relative h-full min-h-0 w-full bg-[#e5eef7]">
+    <div v-if="hasError" class="flex h-full min-h-0 flex-col items-center justify-center gap-2 bg-[#fef3f2] p-6 text-center text-[#b42318]">
       <p>高德地图加载失败</p>
-      <p class="map-status__detail">{{ loadError }}</p>
+      <p class="text-sm text-[#7a271a]">{{ loadError }}</p>
     </div>
-    <div v-else ref="containerRef" class="map-canvas" />
+    <div v-else ref="containerRef" class="h-full w-full" />
   </div>
 </template>
 
-<style scoped>
-.map-shell {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  background: #e5eef7;
-}
-
-.map-canvas {
-  width: 100%;
-  height: 100%;
-}
-
-.map-status {
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  padding: 24px;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 8px;
-  text-align: center;
-}
-
-.map-status--error {
-  color: #b42318;
-  background: #fef3f2;
-}
-
-.map-status__detail {
-  color: #7a271a;
-  font-size: 14px;
-}
-</style>
