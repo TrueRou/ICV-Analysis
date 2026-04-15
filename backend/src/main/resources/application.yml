@@ -29,8 +29,10 @@ sa-token:
   is-concurrent: true
   # 在多人登录同一账号时，是否共用一个 token（为 true 时所有登录共用一个 token，为 false 时每次登录新建一个 token）
   is-share: false
-  # Token 风格
-  token-style: uuid
+  # Token 风格（使用 JWT）
+  token-style: jwt
+  # JWT 秘钥（Simple 模式下必须配置，用于签名验证）
+  jwt-secret-key: ${SA_TOKEN_JWT_SECRET:your-default-secret-key-change-it}
   # 是否输出操作日志
   is-log: true
   # 是否从请求体读取 Token

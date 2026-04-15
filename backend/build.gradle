@@ -47,6 +47,8 @@ dependencies {
 
     // Sa-Token 权限认证框架
     implementation 'cn.dev33:sa-token-spring-boot3-starter:1.45.0'
+    // Sa-Token JWT 插件（Simple 模式）
+    implementation 'cn.dev33:sa-token-jwt:1.45.0'
 }
 
 tasks.named('test') {
