@@ -1,13 +1,9 @@
 package fun.turou.icvanalysis.controller;
 
-import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.payload.ExportTaskCreateRequest;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.ExportTaskResponse;
 import fun.turou.icvanalysis.service.ExportTaskService;
-import fun.turou.icvanalysis.service.IUserService;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
@@ -34,7 +30,6 @@ import java.nio.file.Path;
 @RequestMapping("/exports")
 @RequiredArgsConstructor
 public class ExportTaskController {
-    private final IUserService userService;
     private final ExportTaskService exportTaskService;
 
     /**
@@ -43,11 +38,8 @@ public class ExportTaskController {
      */
     @PostMapping("/tasks")
     public CommonResponse<ExportTaskResponse> createTask(
-            @RequestBody @Valid ExportTaskCreateRequest request,
-            HttpServletRequest httpReq,
-            HttpServletResponse httpResp) {
-        User currentUser = userService.auth(httpReq, httpResp, false);
-        return CommonResponse.success(exportTaskService.createTask(currentUser, request));
+            @RequestBody @Valid ExportTaskCreateRequest request) {
+        return CommonResponse.success(exportTaskService.createTask(request));
     }
 
     /**
@@ -56,12 +48,8 @@ public class ExportTaskController {
      * @param taskId 导出任务 ID
      */
     @GetMapping("/tasks/{taskId}")
-    public CommonResponse<ExportTaskResponse> getTask(
-            @PathVariable Integer taskId,
-            HttpServletRequest httpReq,
-            HttpServletResponse httpResp) {
-        User currentUser = userService.auth(httpReq, httpResp, false);
-        return CommonResponse.success(exportTaskService.getTask(taskId, currentUser));
+    public CommonResponse<ExportTaskResponse> getTask(@PathVariable Integer taskId) {
+        return CommonResponse.success(exportTaskService.getTask(taskId));
     }
 
     /**
@@ -71,12 +59,8 @@ public class ExportTaskController {
      * @param taskId 导出任务 ID
      */
     @GetMapping("/tasks/{taskId}/download")
-    public ResponseEntity<Resource> downloadTaskFile(
-            @PathVariable Integer taskId,
-            HttpServletRequest httpReq,
-            HttpServletResponse httpResp) throws IOException {
-        User currentUser = userService.auth(httpReq, httpResp, false);
-        Path path = exportTaskService.getDownloadPath(taskId, currentUser);
+    public ResponseEntity<Resource> downloadTaskFile(@PathVariable Integer taskId) throws IOException {
+        Path path = exportTaskService.getDownloadPath(taskId);
         Resource resource = new FileSystemResource(path);
 
         return ResponseEntity.ok()

@@ -89,8 +89,8 @@ public class GnssDataController {
     /**
      * 根据时间范围查询GNSS数据
      *
-     * @param startTime 开始时间 (格式: yyyy-MM-dd HH:mm:ss)
-     * @param endTime 结束时间 (格式: yyyy-MM-dd HH:mm:ss)
+      * @param startTime 开始时间 (推荐 ISO 8601，如 2026-04-15T10:30:00)
+      * @param endTime 结束时间 (推荐 ISO 8601，如 2026-04-15T11:30:00)
      * @return GNSS数据列表
      */
     @GetMapping("/data/range")

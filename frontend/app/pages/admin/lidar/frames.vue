@@ -26,7 +26,7 @@
     </ElForm>
 
     <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
-      <ElTableColumn prop="packetUtcTime" label="时间" min-width="180" />
+      <ElTableColumn prop="pcapTimestamp" label="时间" min-width="120" />
       <ElTableColumn prop="id" label="FrameID" width="120" />
       <ElTableColumn prop="frameIndex" label="帧索引" width="120" />
       <ElTableColumn prop="pointCount" label="点数" width="120" />

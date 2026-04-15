@@ -675,9 +675,9 @@ public class LaserLidarService implements ILaserLidarService {
         response.setHorizontalCorrectionDeg(point.getHorizontalCorrectionDeg());
         response.setCorrectedAzimuthDeg(point.getCorrectedAzimuthDeg());
         response.setVerticalAngleDeg(point.getVerticalAngleDeg());
-        response.setXMeters(point.getXMeters());
-        response.setYMeters(point.getYMeters());
-        response.setZMeters(point.getZMeters());
+        response.setXxMeters(point.getXMeters());
+        response.setYyMeters(point.getYMeters());
+        response.setZzMeters(point.getZMeters());
         return response;
     }
 

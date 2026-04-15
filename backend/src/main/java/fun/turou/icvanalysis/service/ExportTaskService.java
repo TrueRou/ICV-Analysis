@@ -1,7 +1,6 @@
 package fun.turou.icvanalysis.service;
 
 import fun.turou.icvanalysis.entity.ExportTask;
-import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.payload.ExportTaskCreateRequest;
 import fun.turou.icvanalysis.payload.common.ExportTaskResponse;
@@ -29,31 +28,27 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class ExportTaskService {
     private final JdbcTemplate jdbcTemplate;
-    private final AuthorizationService authorizationService;
     private final ExportTaskWorker exportTaskWorker;
 
     /**
      * 创建导出任务
-     * <p>校验权限后插入任务记录，并异步触发数据导出</p>
+      * <p>插入任务记录，并异步触发数据导出</p>
      */
-    public ExportTaskResponse createTask(User currentUser, ExportTaskCreateRequest request) {
-        String permissionCode = resolvePermissionCode(request.getDataType());
-        authorizationService.requirePermission(currentUser.getId(), "report:export");
-        authorizationService.requirePermission(currentUser.getId(), permissionCode);
+    public ExportTaskResponse createTask(ExportTaskCreateRequest request) {
 
         String sourceTable = request.getSourceTable();
         String timeColumn = request.getTimeColumn();
         if (sourceTable == null || sourceTable.isBlank()) {
             sourceTable = switch (request.getDataType().toLowerCase(Locale.ROOT)) {
                 case "gnss" -> "tbl_gnss_data";
-                case "lidar" -> "tbl_lidar_point";
+                case "lidar" -> "tbl_laser_lidar_scan";
                 default -> sourceTable;
             };
         }
         if (timeColumn == null || timeColumn.isBlank()) {
             timeColumn = switch (request.getDataType().toLowerCase(Locale.ROOT)) {
                 case "gnss" -> "timestamp";
-                case "lidar" -> "packet_utc_time";
+                case "lidar" -> "created_at";
                 default -> timeColumn;
             };
         }
@@ -61,34 +56,26 @@ public class ExportTaskService {
         request.setSourceTable(sourceTable);
         request.setTimeColumn(timeColumn);
 
-        Integer taskId = insertTask(currentUser.getId(), request);
+        Integer taskId = insertTask(resolveDefaultUserId(), request);
         exportTaskWorker.processTask(taskId, request);
-        return getTask(taskId, currentUser);
+        return getTask(taskId);
     }
 
     /**
      * 查询导出任务详情
-     * <p>仅任务创建者或拥有 user:manage 权限的用户可查看</p>
+      * <p>按任务 ID 查询导出任务详情</p>
      */
-    public ExportTaskResponse getTask(Integer taskId, User currentUser) {
+    public ExportTaskResponse getTask(Integer taskId) {
         ExportTask task = findTask(taskId);
-        if (!task.getUserId().equals(currentUser.getId())
-                && !authorizationService.hasPermission(currentUser.getId(), "user:manage")) {
-            throw ICVAnalysisException.FORBIDDEN.with("没有权限查看该导出任务");
-        }
         return toResponse(task);
     }
 
     /**
      * 获取导出文件的下载路径
-     * <p>校验权限和任务状态，确保文件存在后返回路径</p>
+      * <p>校验任务状态，确保文件存在后返回路径</p>
      */
-    public Path getDownloadPath(Integer taskId, User currentUser) {
+    public Path getDownloadPath(Integer taskId) {
         ExportTask task = findTask(taskId);
-        if (!task.getUserId().equals(currentUser.getId())
-                && !authorizationService.hasPermission(currentUser.getId(), "user:manage")) {
-            throw ICVAnalysisException.FORBIDDEN.with("没有权限下载该导出文件");
-        }
         if (!"COMPLETED".equals(task.getStatus()) || task.getFilePath() == null || task.getFilePath().isBlank()) {
             throw ICVAnalysisException.BAD_REQUEST.with("导出任务尚未完成");
         }
@@ -122,6 +109,16 @@ public class ExportTaskService {
             throw ICVAnalysisException.INTERNAL_SERVER_ERROR.with("创建导出任务失败");
         }
         return key.intValue();
+    }
+
+    private Integer resolveDefaultUserId() {
+        Integer userId = jdbcTemplate.query(
+                "select id from tbl_user order by id asc limit 1",
+                rs -> rs.next() ? rs.getInt("id") : null);
+        if (userId == null) {
+            throw ICVAnalysisException.BAD_REQUEST.with("当前无可用用户，无法创建导出任务");
+        }
+        return userId;
     }
 
     /** 根据任务 ID 查询导出任务，不存在则抛出 NOT_FOUND 异常 */
@@ -184,16 +181,6 @@ public class ExportTaskService {
                 .map(String::trim)
                 .filter(field -> !field.isBlank())
                 .toList();
-    }
-
-    /** 根据数据类型解析对应的导出权限编码 */
-    private String resolvePermissionCode(String dataType) {
-        return switch (dataType.toLowerCase(Locale.ROOT)) {
-            case "gnss" -> "report:export:gnss";
-            case "lidar" -> "report:export:lidar";
-            case "mmwave" -> "report:export:mmwave";
-            default -> throw ICVAnalysisException.BAD_REQUEST.with("不支持的数据类型: " + dataType);
-        };
     }
 
     /** Timestamp 转 LocalDateTime 的工具方法，null 安全 */
