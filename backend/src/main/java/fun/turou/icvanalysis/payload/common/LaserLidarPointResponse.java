@@ -2,8 +2,6 @@ package fun.turou.icvanalysis.payload.common;
 
 import lombok.Data;
 
-import java.time.LocalDateTime;
-
 /**
  * 激光雷达点响应。
  */
@@ -16,10 +14,9 @@ public class LaserLidarPointResponse {
     private Integer blockIndex;
     private Integer channelIndex;
     private Integer returnIndex;
-    private String echoMode;
     private Long deviceTimestampUs;
-    private LocalDateTime packetUtcTime;
-    private LocalDateTime firingTimeUtc;
+    private Double channelFiringOffsetUs;
+    private Long realTimestampUs;
     private Integer rawDistance;
     private Double distanceMeters;
     private Integer intensity;
