@@ -76,6 +76,7 @@ interface LaserLidarPointResponse {
   deviceTimestampUs: number
   packetUtcTime: string
   firingTimeUtc: string
+  realTimestampUs: number
   rawDistance: number
   distanceMeters: number
   intensity: number
@@ -134,6 +135,91 @@ interface GnssParseResult {
     lineContent: string
     errorMessage: string
   }>
+}
+
+interface MillimeterWaveLidarImportResponse {
+  scanId: number
+  fileName: string
+  sensorId: number
+  totalFrames: number
+  objectsStored: number
+  status: string
+  totalObjectsInFile: number
+  samplingRatio: number
+  recommendedSamplingRatio: number
+}
+
+interface MillimeterWaveLidarScanResponse {
+  id: number
+  fileName: string
+  sensorId: number
+  totalFrames: number
+  objectsStored: number
+  status: string
+  createdAt: string
+}
+
+interface MillimeterWaveLidarFrameResponse {
+  id: number
+  scanId: number
+  timestamp: string
+  measCounter: number
+  nofObjects: number
+  interfaceVersion: number
+  objectId: number
+  distLong: number
+  distLat: number
+  vrelLong: number
+  vrelLat: number
+  rcs: number
+  dynProp: number
+  distLongRms: number
+  distLatRms: number
+  vrelLongRms: number
+  vrelLatRms: number
+  arelLongRms: number
+  arelLatRms: number
+  orientationRms: number
+  probOfExist: number
+  measState: number
+  arelLong: number
+  arelLat: number
+  orientationAngle: number
+  objectLength: number
+  objectWidth: number
+  objectClass: number
+  collisionWarning: number
+  createdAt: string
+}
+
+interface ExportTaskCreateRequest {
+  taskName: string
+  dataType: 'gnss' | 'lidar' | 'mmwave'
+  sourceTable?: string
+  timeColumn?: string
+  fields: string[]
+  startTime: string
+  endTime: string
+  batchSize?: number
+}
+
+interface ExportTaskResponse {
+  id: number
+  userId: number
+  taskName: string
+  dataType: string
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
+  fields: string[]
+  sourceTable: string
+  timeColumn: string
+  startTime: string
+  endTime: string
+  fileName?: string
+  downloadUrl?: string
+  errorMessage?: string
+  createdAt: string
+  updatedAt: string
+  finishedAt?: string
 }
 
 export const useICVApi = () => {
@@ -344,6 +430,105 @@ export const useICVApi = () => {
    */
   const clearGnssData = deleteAllGnssData
 
+  // ==================== Millimeter Wave LiDAR API ====================
+
+  /**
+   * 上传并导入毫米波雷达数据文件
+   */
+  const importMillimeterWaveFile = async (file: File, sensorId = 0, samplingRatio = 1): Promise<MillimeterWaveLidarImportResponse> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('sensorId', String(sensorId))
+    formData.append('samplingRatio', String(samplingRatio))
+
+    const response = await fetch(`${baseURL}/lidar/mw/import`, {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    const result: CommonResponse<MillimeterWaveLidarImportResponse> = await response.json()
+
+    if (result.code !== 200) {
+      throw new Error(result.message || '导入失败')
+    }
+
+    return result.data
+  }
+
+  /**
+   * 查询毫米波扫描记录（分页）
+   */
+  const listMillimeterWaveScans = async (params: {
+    fileName?: string
+    startTime?: string
+    endTime?: string
+    page?: number
+    pageSize?: number
+  }): Promise<PageResponse<MillimeterWaveLidarScanResponse>> => {
+    const query = new URLSearchParams()
+    if (params.fileName) query.append('fileName', params.fileName)
+    if (params.startTime) query.append('startTime', params.startTime)
+    if (params.endTime) query.append('endTime', params.endTime)
+    query.append('page', String(params.page || 1))
+    query.append('size', String(params.pageSize || 20))
+
+    return request<PageResponse<MillimeterWaveLidarScanResponse>>(`/lidar/mw/scans?${query}`)
+  }
+
+  /**
+   * 查询毫米波帧（目标对象）列表（分页）
+   */
+  const listMillimeterWaveFrames = async (params: {
+    scanId: number
+    measCounterStart?: number
+    measCounterEnd?: number
+    page?: number
+    pageSize?: number
+  }): Promise<PageResponse<MillimeterWaveLidarFrameResponse>> => {
+    const query = new URLSearchParams()
+    query.append('scanId', String(params.scanId))
+    if (params.measCounterStart !== undefined) query.append('measCounterStart', String(params.measCounterStart))
+    if (params.measCounterEnd !== undefined) query.append('measCounterEnd', String(params.measCounterEnd))
+    query.append('page', String(params.page || 1))
+    query.append('size', String(params.pageSize || 20))
+
+    return request<PageResponse<MillimeterWaveLidarFrameResponse>>(`/lidar/mw/frames?${query}`)
+  }
+
+  // ==================== Export Task API ====================
+
+  /**
+   * 创建数据导出任务
+   */
+  const createExportTask = async (payload: ExportTaskCreateRequest): Promise<ExportTaskResponse> => {
+    return request<ExportTaskResponse>('/exports/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  /**
+   * 查询导出任务详情
+   */
+  const getExportTask = async (taskId: number): Promise<ExportTaskResponse> => {
+    return request<ExportTaskResponse>(`/exports/tasks/${taskId}`)
+  }
+
+  /**
+   * 下载导出任务文件
+   */
+  const downloadExportTask = async (taskId: number): Promise<Blob> => {
+    const response = await fetch(`${baseURL}/exports/tasks/${taskId}/download`)
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+    return response.blob()
+  }
+
   return {
     // LiDAR
     importLidarPcap,
@@ -360,6 +545,16 @@ export const useICVApi = () => {
     deleteAllGnssData,
     getGnssList,
     clearGnssData,
+
+    // Millimeter Wave
+    importMillimeterWaveFile,
+    listMillimeterWaveScans,
+    listMillimeterWaveFrames,
+
+    // Export
+    createExportTask,
+    getExportTask,
+    downloadExportTask,
   }
 }
 
@@ -371,5 +566,10 @@ export type {
   LaserLidarPointResponse,
   GnssData,
   GnssParseResult,
+  MillimeterWaveLidarImportResponse,
+  MillimeterWaveLidarScanResponse,
+  MillimeterWaveLidarFrameResponse,
+  ExportTaskCreateRequest,
+  ExportTaskResponse,
   PageResponse,
 }

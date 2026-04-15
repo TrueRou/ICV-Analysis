@@ -19,7 +19,7 @@
         <ElDatePicker
           v-model="query.startTime"
           type="datetime"
-          value-format="YYYY-MM-DD HH:mm:ss"
+          value-format="YYYY-MM-DDTHH:mm:ss"
           placeholder="开始时间"
           clearable
         />
@@ -28,7 +28,7 @@
         <ElDatePicker
           v-model="query.endTime"
           type="datetime"
-          value-format="YYYY-MM-DD HH:mm:ss"
+          value-format="YYYY-MM-DDTHH:mm:ss"
           placeholder="结束时间"
           clearable
         />

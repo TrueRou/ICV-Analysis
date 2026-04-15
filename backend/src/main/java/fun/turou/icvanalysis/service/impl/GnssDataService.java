@@ -15,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -248,13 +249,24 @@ public class GnssDataService implements IGnssDataService {
 
     @Override
     public List<GnssData> listByTimeRange(String startTime, String endTime) {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        LocalDateTime start = LocalDateTime.parse(startTime, formatter);
-        LocalDateTime end = LocalDateTime.parse(endTime, formatter);
+        LocalDateTime start = parseDateTime(startTime);
+        LocalDateTime end = parseDateTime(endTime);
 
         return gnssDataMapper.selectListByCondition(
             GNSS_DATA.TIMESTAMP.between(start, end)
         );
+    }
+
+    private LocalDateTime parseDateTime(String value) {
+        if (value == null || value.isBlank()) {
+            throw ICVAnalysisException.BAD_REQUEST.with("时间参数不能为空");
+        }
+
+        try {
+            return LocalDateTime.parse(value, DateTimeFormatter.ISO_DATE_TIME);
+        } catch (DateTimeParseException exception) {
+            throw ICVAnalysisException.BAD_REQUEST.with("时间格式错误，请使用 ISO 8601（如 2026-04-15T10:30:00）");
+        }
     }
 
     @Override

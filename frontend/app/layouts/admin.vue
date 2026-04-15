@@ -32,6 +32,19 @@
           <el-menu-item index="/admin/gnss/import">数据导入</el-menu-item>
           <el-menu-item index="/admin/gnss/list">数据列表</el-menu-item>
         </el-sub-menu>
+
+        <el-sub-menu index="mmwave">
+          <template #title>
+            <span>毫米波雷达</span>
+          </template>
+          <el-menu-item index="/admin/mmwave/import">数据导入</el-menu-item>
+          <el-menu-item index="/admin/mmwave/list">数据列表</el-menu-item>
+          <el-menu-item index="/admin/mmwave/frames">目标对象</el-menu-item>
+        </el-sub-menu>
+
+        <el-menu-item index="/admin/export">
+          <span>数据导出</span>
+        </el-menu-item>
       </el-menu>
     </aside>
 

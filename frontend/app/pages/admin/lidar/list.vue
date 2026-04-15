@@ -12,10 +12,10 @@
           <ElInput v-model="query.captureFile" placeholder="capture 文件名" clearable />
         </ElFormItem>
         <ElFormItem label="开始时间">
-          <ElDatePicker v-model="query.startTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" clearable />
+          <ElDatePicker v-model="query.startTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" placeholder="开始时间" clearable />
         </ElFormItem>
         <ElFormItem label="结束时间">
-          <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="结束时间" clearable />
+          <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" placeholder="结束时间" clearable />
         </ElFormItem>
         <ElFormItem>
           <ElSpace>
