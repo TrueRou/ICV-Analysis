@@ -6,6 +6,7 @@ export default defineNuxtConfig({
   modules: ['@element-plus/nuxt'],
   runtimeConfig: {
     public: {
+      apiBase: 'http://localhost:8100',
       amapKey: '',
       amapSecurityJsCode: '',
       amapServiceHost: '/api/amap-service'
