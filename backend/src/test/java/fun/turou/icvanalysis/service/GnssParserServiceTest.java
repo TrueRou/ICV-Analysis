@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public class GnssParserServiceTest {
 
     @Autowired
-    private GnssParserService gnssParserService;
+    private IGnssParserService gnssParserService;
 
     @Test
     void testParseLine() {
