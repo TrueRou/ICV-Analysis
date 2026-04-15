@@ -66,7 +66,7 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 100vh;
+  min-height: 0;
   background: #e5eef7;
 }
 
@@ -78,7 +78,7 @@ onBeforeUnmount(() => {
 .map-status {
   display: flex;
   height: 100%;
-  min-height: 100vh;
+  min-height: 0;
   padding: 24px;
   align-items: center;
   justify-content: center;

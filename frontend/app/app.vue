@@ -1,84 +1,116 @@
 <template>
   <div class="page-shell">
-    <aside class="sidebar-placeholder">
-      <div class="sidebar-card">
-        <p class="sidebar-card__eyebrow">Menu</p>
-        <h1 class="sidebar-card__title">ICV Analysis</h1>
-        <p class="sidebar-card__text">
-          左侧区域已预留，可用于后续放置菜单、筛选项或控制面板。
-        </p>
-      </div>
+    <!-- ✅ 左侧：你的控制面板 -->
+    <aside class="sidebar">
+      <ControlPanel @openCamera="toggleCamera" />
     </aside>
 
+    <!-- ✅ 右侧：地图 + 视频叠加 -->
     <main class="map-panel">
+      <!-- 地图（始终存在） -->
       <AmapMap />
+
+      <!-- ⭐ 视频层（覆盖地图） -->
+      <div v-if="showCamera" class="video-layer">
+        <VideoGrid ref="videoGrid" />
+
+        <TimelineBar
+          @time-change="onTimeChange"
+          @play="onPlay"
+          @pause="onPause"
+        />
+      </div>
     </main>
   </div>
 </template>
 
+<script setup lang="ts">
+import { ref } from "vue";
+
+// ⭐引入你的组件
+import ControlPanel from "~/components/ControlPanel.vue";
+import VideoGrid from "~/components/VideoGrid.vue";
+import TimelineBar from "~/components/TimelineBar.vue";
+
+// ⭐前端A的地图组件
+import AmapMap from "~/components/AmapMap.vue";
+
+const showCamera = ref(false);
+const videoGrid = ref();
+
+// ⭐按钮开关
+const toggleCamera = () => {
+  console.log("切换视频层:", !showCamera.value);
+  showCamera.value = !showCamera.value;
+};
+
+// ⭐时间同步
+const onTimeChange = (time: number) => {
+  videoGrid.value?.syncToTime?.(time) || videoGrid.value?.seekAll(time);
+};
+
+// ⭐播放控制
+const onPlay = () => {
+  videoGrid.value?.playAll();
+};
+
+const onPause = () => {
+  videoGrid.value?.pauseAll();
+};
+</script>
+
 <style scoped>
+/* 页面结构 */
 .page-shell {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: 30vw minmax(0, 1fr); /* ⭐左30% */
   width: 100%;
-  min-height: 100vh;
-  background: #f5f7fa;
+  height: 100vh;        /* ⭐关键：统一基准高度 */
+  overflow: hidden;     /* ⭐防止子元素撑高 */
 }
 
-.sidebar-placeholder {
+/* 左侧 */
+.sidebar {
+  background: #fff;
+  border-right: 1px solid #ddd;
+  overflow: hidden;
+}
+
+/* 右侧地图区域 */
+.map-panel {
   position: relative;
-  z-index: 1;
-  display: flex;
-  padding: 24px;
-  background: rgba(255, 255, 255, 0.92);
-  border-right: 1px solid #dcdfe6;
-  backdrop-filter: blur(10px);
+  width: 100%;
+  height: 100%;
 }
 
-.sidebar-card {
+/* ⭐关键：视频覆盖层 */
+.video-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+
+  width: 100%;
+  height: 100%;
+
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  align-self: flex-start;
+
+  background: #000;
+  z-index: 999;
+
+  overflow: hidden;
 }
 
-.sidebar-card__eyebrow {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #909399;
+/* ⭐视频区 */
+.video-layer > :first-child {
+  flex: 1;
+  min-height: 0;
 }
 
-.sidebar-card__title {
-  margin: 0;
-  font-size: 28px;
-  line-height: 1.2;
-  color: #303133;
+/* ⭐进度条强制固定底部 */
+.video-layer > :last-child {
+  flex-shrink: 0;
+  height: 60px;
 }
 
-.sidebar-card__text {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-  color: #606266;
-}
-
-.map-panel {
-  min-width: 0;
-  min-height: 100vh;
-}
-
-@media (max-width: 960px) {
-  .page-shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .sidebar-placeholder {
-    border-right: 0;
-    border-bottom: 1px solid #dcdfe6;
-  }
-}
 </style>
