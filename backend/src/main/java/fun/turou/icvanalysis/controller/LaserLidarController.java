@@ -1,5 +1,7 @@
 package fun.turou.icvanalysis.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import fun.turou.icvanalysis.payload.LaserLidarImportResponse;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.LaserLidarFrameResponse;
@@ -29,6 +31,7 @@ import java.time.LocalDateTime;
 @RestController
 @RequestMapping("/lidar/laser")
 @RequiredArgsConstructor
+@SaCheckLogin
 public class LaserLidarController {
     private final ILaserLidarService lidarImportService;
 
@@ -40,6 +43,7 @@ public class LaserLidarController {
      * @return 导入结果响应
      */
     @PostMapping(value = "/import", consumes = "multipart/form-data")
+    @SaCheckPermission("laser:import")
     public CommonResponse<LaserLidarImportResponse> importPcap(
             @RequestParam("pcapFile") MultipartFile pcapFile,
             @RequestParam(value = "maxPackets", required = false) @Min(value = 1, message = "maxPackets 必须大于 0") Integer maxPackets,

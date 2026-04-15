@@ -1,5 +1,7 @@
 package fun.turou.icvanalysis.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.payload.GnssParseResult;
@@ -25,6 +27,7 @@ import java.util.Map;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/gnss")
+@SaCheckLogin
 public class GnssDataController {
 
     private final IGnssDataService gnssDataService;
@@ -36,6 +39,7 @@ public class GnssDataController {
      * @return 解析结果（包含统计信息）
      */
     @PostMapping("/upload")
+    @SaCheckPermission("gnss:import")
     public CommonResponse<GnssParseResult> uploadGnssFile(@RequestParam("file") MultipartFile file) {
         if (file.isEmpty()) {
             return CommonResponse.error(ICVAnalysisException.BAD_REQUEST.with("文件不能为空"));
@@ -107,6 +111,7 @@ public class GnssDataController {
      * @return 删除结果
      */
     @DeleteMapping("/data")
+    @SaCheckPermission("gnss:delete")
     public CommonResponse<Map<String, Object>> deleteAll() {
         int count = gnssDataService.deleteAll();
         

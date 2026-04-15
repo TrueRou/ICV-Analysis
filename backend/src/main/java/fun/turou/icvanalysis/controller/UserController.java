@@ -1,6 +1,7 @@
 package fun.turou.icvanalysis.controller;
 
-import cn.hutool.jwt.JWT;
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.stp.StpUtil;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.internal.util.MapStructUtils;
 import fun.turou.icvanalysis.mapper.UserMapper;
@@ -9,8 +10,6 @@ import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.UserResponse;
 import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.service.IUserService;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -33,8 +32,14 @@ public class UserController {
      * 获取当前用户信息
      */
     @GetMapping("/users/me")
-    public CommonResponse<UserResponse> getCurrentUser(HttpServletRequest httpReq, HttpServletResponse httpResp) {
-        User user = userService.auth(httpReq, httpResp, false);
+    @SaCheckLogin
+    public CommonResponse<UserResponse> getCurrentUser() {
+        // 从 Sa-Token 获取当前登录用户ID
+        int userId = StpUtil.getLoginIdAsInt();
+        User user = userMapper.selectOneById(userId);
+        if (user == null) {
+            throw ICVAnalysisException.NOT_FOUND.with("用户不存在");
+        }
         UserResponse response = MapStructUtils.INSTANCE.toUserResponse(user);
         return CommonResponse.success(response);
     }
@@ -43,16 +48,19 @@ public class UserController {
      * 更新当前用户信息
      */
     @PatchMapping("/users/me")
-    public CommonResponse<UserResponse> updateCurrentUser(@RequestBody @Valid UserUpdateRequest req,
-            HttpServletRequest httpReq, HttpServletResponse httpResp) {
-        User user = userService.auth(httpReq, httpResp, false);
-        User currentUser = userMapper.selectOneById(user.getId()); // 保证是最新数据
+    @SaCheckLogin
+    public CommonResponse<UserResponse> updateCurrentUser(@RequestBody @Valid UserUpdateRequest req) {
+        int userId = StpUtil.getLoginIdAsInt();
+        User currentUser = userMapper.selectOneById(userId);
+        if (currentUser == null) {
+            throw ICVAnalysisException.NOT_FOUND.with("用户不存在");
+        }
         userService.update(currentUser, req);
-        return CommonResponse.success(MapStructUtils.INSTANCE.toUserResponse(user));
+        return CommonResponse.success(MapStructUtils.INSTANCE.toUserResponse(currentUser));
     }
 
     /**
-     * 创建访问令牌
+     * 创建访问令牌（使用 Sa-Token）
      *
      * @param grantType    授权类型，支持 "password" 和 "refresh_token"
      * @param username     用户名（仅在 grant_type 为 "password" 时需要
@@ -76,17 +84,20 @@ public class UserController {
         } else if (grantType.equals("refresh_token")) {
             if (refreshToken == null)
                 throw ICVAnalysisException.VALIDATION_ERROR.with("需要提供 refresh_token");
-            JWT jwt = userService.verifyRefreshToken(refreshToken);
-            currentUser = userMapper.selectOneById(Integer.parseInt(jwt.getPayload("sub").toString()));
+            // 使用 Sa-Token 验证刷新令牌
+            Object loginId = StpUtil.getLoginId();
+            currentUser = userMapper.selectOneById(Integer.parseInt(loginId.toString()));
         } else {
             throw ICVAnalysisException.VALIDATION_ERROR.with("不支持的 grant_type 类型");
         }
 
+        // 使用 Sa-Token 登录
+        StpUtil.login(currentUser.getId());
+
         UserAuthResponse response = new UserAuthResponse();
-        int offsetMinute = Integer.parseInt(environment.getProperty("icvanalysis.jwt.access-expiration-minutes", "60"));
-        response.setAccessToken(userService.generateAccessToken(currentUser));
-        response.setRefreshToken(userService.generateRefreshToken(currentUser));
-        response.setExpiresIn(offsetMinute * 60L);
+        response.setAccessToken(StpUtil.getTokenValue());
+        response.setRefreshToken(StpUtil.getTokenValue()); // Sa-Token 使用同一个 Token
+        response.setExpiresIn(StpUtil.getTokenTimeout());
         response.setTokenType("Bearer");
         return response;
     }

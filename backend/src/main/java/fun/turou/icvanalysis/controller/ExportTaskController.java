@@ -1,9 +1,14 @@
 package fun.turou.icvanalysis.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.stp.StpUtil;
+import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.payload.ExportTaskCreateRequest;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.ExportTaskResponse;
 import fun.turou.icvanalysis.service.ExportTaskService;
+import fun.turou.icvanalysis.service.IUserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
@@ -29,6 +34,7 @@ import java.nio.file.Path;
 @RestController
 @RequestMapping("/exports")
 @RequiredArgsConstructor
+@SaCheckLogin
 public class ExportTaskController {
     private final ExportTaskService exportTaskService;
 
@@ -37,9 +43,12 @@ public class ExportTaskController {
      * <p>异步执行导出，返回任务信息供后续轮询状态</p>
      */
     @PostMapping("/tasks")
+    @SaCheckPermission("export:create")
     public CommonResponse<ExportTaskResponse> createTask(
             @RequestBody @Valid ExportTaskCreateRequest request) {
-        return CommonResponse.success(exportTaskService.createTask(request));
+        int userId = StpUtil.getLoginIdAsInt();
+        User currentUser = User.create().setId(userId);
+        return CommonResponse.success(exportTaskService.createTask(currentUser, request));
     }
 
     /**
@@ -49,7 +58,9 @@ public class ExportTaskController {
      */
     @GetMapping("/tasks/{taskId}")
     public CommonResponse<ExportTaskResponse> getTask(@PathVariable Integer taskId) {
-        return CommonResponse.success(exportTaskService.getTask(taskId));
+        int userId = StpUtil.getLoginIdAsInt();
+        User currentUser = User.create().setId(userId);
+        return CommonResponse.success(exportTaskService.getTask(taskId, currentUser));
     }
 
     /**
@@ -60,7 +71,9 @@ public class ExportTaskController {
      */
     @GetMapping("/tasks/{taskId}/download")
     public ResponseEntity<Resource> downloadTaskFile(@PathVariable Integer taskId) throws IOException {
-        Path path = exportTaskService.getDownloadPath(taskId);
+        int userId = StpUtil.getLoginIdAsInt();
+        User currentUser = User.create().setId(userId);
+        Path path = exportTaskService.getDownloadPath(taskId, currentUser);
         Resource resource = new FileSystemResource(path);
 
         return ResponseEntity.ok()

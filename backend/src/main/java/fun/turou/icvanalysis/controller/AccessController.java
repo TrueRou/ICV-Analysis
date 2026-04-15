@@ -1,5 +1,8 @@
 package fun.turou.icvanalysis.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaCheckRole;
+import cn.dev33.satoken.stp.StpUtil;
 import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.payload.UserRoleAssignRequest;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
@@ -8,8 +11,6 @@ import fun.turou.icvanalysis.payload.common.RoleResponse;
 import fun.turou.icvanalysis.payload.common.UserAccessResponse;
 import fun.turou.icvanalysis.service.AuthorizationService;
 import fun.turou.icvanalysis.service.IUserService;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,8 +36,10 @@ public class AccessController {
      * <p>返回用户拥有的角色列表和权限编码列表</p>
      */
     @GetMapping("/users/me/access")
-    public CommonResponse<UserAccessResponse> getCurrentUserAccess(HttpServletRequest httpReq, HttpServletResponse httpResp) {
-        User currentUser = userService.auth(httpReq, httpResp, false);
+    @SaCheckPermission(value = "user:access", orRole = "admin")
+    public CommonResponse<UserAccessResponse> getCurrentUserAccess() {
+        int userId = StpUtil.getLoginIdAsInt();
+        User currentUser = User.create().setId(userId);
         return CommonResponse.success(authorizationService.getUserAccess(currentUser));
     }
 
@@ -45,9 +48,8 @@ public class AccessController {
      * <p>需要 role:manage 权限</p>
      */
     @GetMapping("/admin/roles")
-    public CommonResponse<List<RoleResponse>> listRoles(HttpServletRequest httpReq, HttpServletResponse httpResp) {
-        User currentUser = userService.auth(httpReq, httpResp, false);
-        authorizationService.requirePermission(currentUser.getId(), "role:manage");
+    @SaCheckPermission("role:manage")
+    public CommonResponse<List<RoleResponse>> listRoles() {
         return CommonResponse.success(authorizationService.listRoles());
     }
 
@@ -56,9 +58,8 @@ public class AccessController {
      * <p>需要 role:manage 权限</p>
      */
     @GetMapping("/admin/permissions")
-    public CommonResponse<List<PermissionResponse>> listPermissions(HttpServletRequest httpReq, HttpServletResponse httpResp) {
-        User currentUser = userService.auth(httpReq, httpResp, false);
-        authorizationService.requirePermission(currentUser.getId(), "role:manage");
+    @SaCheckPermission("role:manage")
+    public CommonResponse<List<PermissionResponse>> listPermissions() {
         return CommonResponse.success(authorizationService.listPermissions());
     }
 
@@ -69,12 +70,11 @@ public class AccessController {
      * @param userId 目标用户 ID
      */
     @PutMapping("/admin/users/{userId}/roles")
+    @SaCheckPermission("user:manage")
     public CommonResponse<UserAccessResponse> assignUserRoles(
             @PathVariable Integer userId,
-            @RequestBody @Valid UserRoleAssignRequest request,
-            HttpServletRequest httpReq,
-            HttpServletResponse httpResp) {
-        User currentUser = userService.auth(httpReq, httpResp, false);
-        return CommonResponse.success(authorizationService.assignRoles(currentUser.getId(), userId, request.getRoleIds()));
+            @RequestBody @Valid UserRoleAssignRequest request) {
+        int currentUserId = StpUtil.getLoginIdAsInt();
+        return CommonResponse.success(authorizationService.assignRoles(currentUserId, userId, request.getRoleIds()));
     }
 }
