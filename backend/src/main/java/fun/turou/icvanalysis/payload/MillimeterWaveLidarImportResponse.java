@@ -13,4 +13,7 @@ public class MillimeterWaveLidarImportResponse {
     private Integer totalFrames;
     private Integer objectsStored;
     private String status;
+    private Integer totalObjectsInFile;
+    private Integer samplingRatio;
+    private Integer recommendedSamplingRatio;
 }

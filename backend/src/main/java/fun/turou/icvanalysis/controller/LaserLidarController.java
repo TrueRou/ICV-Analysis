@@ -42,8 +42,9 @@ public class LaserLidarController {
     @PostMapping(value = "/import", consumes = "multipart/form-data")
     public CommonResponse<LaserLidarImportResponse> importPcap(
             @RequestParam("pcapFile") MultipartFile pcapFile,
-            @RequestParam(value = "maxPackets", required = false) @Min(value = 1, message = "maxPackets 必须大于 0") Integer maxPackets) {
-        return CommonResponse.success(lidarImportService.importFromPcap(pcapFile, maxPackets));
+            @RequestParam(value = "maxPackets", required = false) @Min(value = 1, message = "maxPackets 必须大于 0") Integer maxPackets,
+            @RequestParam(value = "samplingRatio", defaultValue = "1") @Min(value = 1, message = "samplingRatio 必须大于 0") Integer samplingRatio) {
+        return CommonResponse.success(lidarImportService.importFromPcap(pcapFile, maxPackets, samplingRatio));
     }
 
     /**

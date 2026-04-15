@@ -19,4 +19,8 @@ public class LaserLidarImportResponse {
     private Double horizontalCorrectionA3Deg;
     private Double horizontalCorrectionA4Deg;
     private String echoMode;
+    private Long totalPointsInFile;
+    private Integer samplingRatio;
+    private Boolean limitReached;
+    private Integer recommendedSamplingRatio;
 }
