@@ -818,7 +818,7 @@ export const useICVApi = () => {
   const uploadVideoForProcessing = async (file: File, params: VideoUploadParams = {}): Promise<VideoProcessResponse> => {
     const formData = new FormData()
     formData.append('file', file)
-    formData.append('file_mtime_ms', String(file.lastModified))
+    formData.append('file_mtime', String(Math.floor(file.lastModified / 1000)))
     if (params.quality !== undefined) formData.append('quality', String(params.quality))
     if (params.frameInterval !== undefined) formData.append('frame_interval', String(params.frameInterval))
     if (params.targetWidth !== undefined) formData.append('target_width', String(params.targetWidth))

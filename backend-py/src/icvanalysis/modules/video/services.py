@@ -35,7 +35,7 @@ class VideoProcessService:
     async def upload_and_process(
         self,
         file: UploadFile,
-        file_mtime_ms: int,
+        file_mtime: int,
         quality: int = 70,
         frame_interval: int = 1,
         target_width: int | None = None,
@@ -78,7 +78,7 @@ class VideoProcessService:
         await self.session.flush()
 
         asyncio.create_task(
-            self._run_processing(process_record.id, str(file_path), original_name, file_mtime_ms, quality, frame_interval, target_width, target_height)
+            self._run_processing(process_record.id, str(file_path), original_name, file_mtime, quality, frame_interval, target_width, target_height)
         )
         return process_record
 
@@ -99,7 +99,7 @@ class VideoProcessService:
         process_id: int,
         video_path: str,
         original_name: str,
-        file_mtime_ms: int,
+        file_mtime: int,
         quality: int,
         frame_interval: int,
         target_width: int | None,
@@ -118,7 +118,7 @@ class VideoProcessService:
             compression_quality=quality,
             target_resolution=target_resolution,
             frame_interval=frame_interval,
-            file_mtime_ms=file_mtime_ms,
+            file_mtime=file_mtime,
         )
         self._active_processors[process_id] = processor
 

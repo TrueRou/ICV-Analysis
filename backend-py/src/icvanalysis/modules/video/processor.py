@@ -59,13 +59,13 @@ class VideoFrameProcessor:
         compression_quality: int | None = None,
         target_resolution: Tuple[int, int] | None = None,
         frame_interval: int | None = None,
-        file_mtime_ms: int | None = None,
+        file_mtime: int | None = None,
     ):
         self.camera_id = camera_id
         self.compression_quality = compression_quality or settings.video_compression_quality
         self.target_resolution = target_resolution
         self.frame_interval = frame_interval or settings.video_frame_interval
-        self.file_mtime_ms = file_mtime_ms
+        self.file_mtime = file_mtime
         self._cancelled = False
 
     def cancel(self):
@@ -112,8 +112,8 @@ class VideoFrameProcessor:
         self._cancelled = False
 
         # 文件修改时间即视频录制结束时间，反推每帧的实际时间
-        if self.file_mtime_ms is not None:
-            file_mtime = datetime.fromtimestamp(self.file_mtime_ms / 1000.0)
+        if self.file_mtime is not None:
+            file_mtime = datetime.fromtimestamp(self.file_mtime)
         else:
             file_mtime = datetime.fromtimestamp(path.stat().st_mtime)
         video_start_time = file_mtime - timedelta(seconds=duration)

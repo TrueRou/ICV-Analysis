@@ -13,7 +13,7 @@ router = APIRouter(prefix="/video", tags=["video"])
 async def start_processing(
     file: Annotated[UploadFile, File(description="视频文件")],
     srv: Annotated[VideoProcessService, Depends()],
-    file_mtime_ms: int = Form(description="文件原始修改时间（毫秒时间戳）"),
+    file_mtime: int = Form(description="文件原始修改时间（秒时间戳）"),
     quality: int = Form(default=70, ge=1, le=100, description="JPEG 压缩质量"),
     frame_interval: int = Form(default=1, ge=1, description="抽帧间隔"),
     target_width: int | None = Form(default=None, description="目标宽度"),
@@ -23,7 +23,7 @@ async def start_processing(
     try:
         record = await srv.upload_and_process(
             file=file,
-            file_mtime_ms=file_mtime_ms,
+            file_mtime=file_mtime,
             quality=quality,
             frame_interval=frame_interval,
             target_width=target_width,

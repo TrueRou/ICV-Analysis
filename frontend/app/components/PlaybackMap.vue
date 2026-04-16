@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { GnssPoint } from '~/composables/usePlaybackWs'
+import { wgs84ToGcj02 } from '~/utils/coordTransform'
 
 const props = defineProps<{
   gnssTrail: GnssPoint[]
@@ -61,7 +62,7 @@ onMounted(async () => {
 watch(() => props.gnssTrail, (trail) => {
   if (!polyline || !map || trail.length === 0) return
 
-  const path = trail.map(p => [p.longitude, p.latitude])
+  const path = trail.map(p => wgs84ToGcj02(p.longitude, p.latitude))
   polyline.setPath(path)
 
   // auto fit view on first batch of points
@@ -74,7 +75,7 @@ watch(() => props.gnssTrail, (trail) => {
 watch(() => props.currentPoint, (point) => {
   if (!marker || !point) return
 
-  marker.setPosition([point.longitude, point.latitude])
+  marker.setPosition(wgs84ToGcj02(point.longitude, point.latitude))
   marker.show()
 })
 
