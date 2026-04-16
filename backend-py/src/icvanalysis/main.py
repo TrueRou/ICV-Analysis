@@ -14,7 +14,6 @@ logging.init_logger()
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator:
     logger.patch(logging.source("", "")).info(f"Listening at http://{settings.app_host}:{settings.app_port}")
-    await engine.init_db()
     yield
     await engine.db_engine.dispose()
 

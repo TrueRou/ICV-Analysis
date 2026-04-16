@@ -27,7 +27,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/files")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class FileUploadController {
 
     private final VideoFileRecordMapper fileRecordMapper;

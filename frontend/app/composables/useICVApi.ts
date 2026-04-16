@@ -284,6 +284,19 @@ interface ExportTaskResponse {
   finishedAt?: string
 }
 
+interface VideoFrameRecord {
+  id: number
+  cameraId: string
+  frameNumber: number
+  timestamp: number
+  datetime: string
+  imageFormat: string
+  width: number
+  height: number
+  imagePath: string
+  imageSize: number
+}
+
 export const useICVApi = () => {
   const config = useRuntimeConfig()
   const baseURL = config.public.apiBase || 'http://localhost:8100'
@@ -781,6 +794,34 @@ export const useICVApi = () => {
     return response.blob()
   }
 
+  // ==================== Video Frame API ====================
+
+  /**
+   * 获取所有摄像头 ID 列表
+   */
+  const listCameraIds = async (): Promise<string[]> => {
+    const response = await fetch(`${baseURL}/video/frames/cameras`)
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    return response.json()
+  }
+
+  /**
+   * 统计指定摄像头帧数量
+   */
+  const countVideoFrames = async (
+    cameraId: string,
+    startTime?: string,
+    endTime?: string,
+  ): Promise<{ cameraId: string; count: number }> => {
+    const query = new URLSearchParams()
+    if (startTime) query.append('startTime', startTime)
+    if (endTime) query.append('endTime', endTime)
+    const qs = query.toString()
+    const response = await fetch(`${baseURL}/video/frames/${cameraId}/count${qs ? `?${qs}` : ''}`)
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    return response.json()
+  }
+
   return {
     // Auth
     loginByPassword,
@@ -815,6 +856,10 @@ export const useICVApi = () => {
     listExportTasks,
     getExportTask,
     downloadExportTask,
+
+    // Video Frames
+    listCameraIds,
+    countVideoFrames,
   }
 }
 
@@ -838,5 +883,6 @@ export type {
   UserResponse,
   RoleResponse,
   UserAccessResponse,
+  VideoFrameRecord,
   PageResponse,
 }

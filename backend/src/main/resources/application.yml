@@ -43,23 +43,25 @@ sa-token:
   token-prefix: Bearer
 mqtt:
   broker:
-    url: ${MQTT_BROKER_URL:tcp://localhost:1883}
+    url: ${MQTT_BROKER_URL:tcp://43.138.221.56:1883}
   client:
-    id: ${MQTT_CLIENT_ID:java-consumer-${random.uuid}}
-  topics:
-    - ${MQTT_TOPICS:icv/video/+/frame}
+    id: ${MQTT_CLIENT_ID:group4-icv-analysis-${random.uuid}}
+  username: ${MQTT_USERNAME:swu_train}
+  password: ${MQTT_PASSWORD:wicv_swu@2026}
+  connection:
+    timeout: ${MQTT_CONNECTION_TIMEOUT:10}
+  keepalive:
+    interval: ${MQTT_KEEPALIVE_INTERVAL:20}
   gnss:
     topics:
-      - ${MQTT_GNSS_TOPICS:icv/gnss/+/data}
+      - ${MQTT_GNSS_TOPICS:swu/vehicle/+/gnss}
   qos: ${MQTT_QOS:1}
 
 storage:
   type: ${STORAGE_TYPE:filesystem}
   filesystem:
-    path: ${STORAGE_FS_PATH:./uploads/images}
-    videos: ${STORAGE_FS_VIDEOS:./uploads/videos}
-
-# 视频帧批量处理配置
+    path: ${STORAGE_FS_PATH:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/uploads/images}
+    videos: ${STORAGE_FS_VIDEOS:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/uploads/videos}
 video:
   frame:
     batch:

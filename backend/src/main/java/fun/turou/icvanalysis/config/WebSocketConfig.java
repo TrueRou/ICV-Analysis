@@ -1,6 +1,7 @@
 package fun.turou.icvanalysis.config;
 
 import fun.turou.icvanalysis.websocket.GnssDemoWebSocketHandler;
+import fun.turou.icvanalysis.websocket.VideoPlaybackWebSocketHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
@@ -14,17 +15,23 @@ import java.util.List;
 public class WebSocketConfig implements WebSocketConfigurer {
 
     private final GnssDemoWebSocketHandler gnssDemoWebSocketHandler;
+    private final VideoPlaybackWebSocketHandler videoPlaybackWebSocketHandler;
 
     @Value("${icvanalysis.websocket.allowed-origins:http://localhost:3000,http://127.0.0.1:3000}")
     private List<String> allowedOrigins;
 
-    public WebSocketConfig(GnssDemoWebSocketHandler gnssDemoWebSocketHandler) {
+    public WebSocketConfig(GnssDemoWebSocketHandler gnssDemoWebSocketHandler,
+                           VideoPlaybackWebSocketHandler videoPlaybackWebSocketHandler) {
         this.gnssDemoWebSocketHandler = gnssDemoWebSocketHandler;
+        this.videoPlaybackWebSocketHandler = videoPlaybackWebSocketHandler;
     }
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
+        String[] origins = allowedOrigins.toArray(new String[0]);
         registry.addHandler(gnssDemoWebSocketHandler, "/ws/gnss/demo")
-                .setAllowedOriginPatterns(allowedOrigins.toArray(new String[0]));
+                .setAllowedOriginPatterns(origins);
+        registry.addHandler(videoPlaybackWebSocketHandler, "/ws/video/playback")
+                .setAllowedOriginPatterns(origins);
     }
 }

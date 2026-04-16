@@ -1,8 +1,8 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
-from icvanalysis.api.schema.video import VideoProcessPublic, VideoProcessRequest
+from icvanalysis.api.schema.video import VideoProcessPublic
 from icvanalysis.infra.response import AppResponse, ResponseHandler
 from icvanalysis.modules.video.services import VideoProcessService
 
@@ -11,17 +11,23 @@ router = APIRouter(prefix="/video", tags=["video"])
 
 @router.post("/process", response_model=AppResponse[VideoProcessPublic])
 async def start_processing(
-    body: VideoProcessRequest,
-    srv: Annotated[VideoProcessService, Depends()] = None,
+    file: Annotated[UploadFile, File(description="视频文件")],
+    srv: Annotated[VideoProcessService, Depends()],
+    file_mtime_ms: int = Form(description="文件原始修改时间（毫秒时间戳）"),
+    quality: int = Form(default=70, ge=1, le=100, description="JPEG 压缩质量"),
+    frame_interval: int = Form(default=1, ge=1, description="抽帧间隔"),
+    target_width: int | None = Form(default=None, description="目标宽度"),
+    target_height: int | None = Form(default=None, description="目标高度"),
 ):
-    """启动视频处理任务"""
+    """上传视频文件并启动处理任务"""
     try:
-        record = await srv.start_processing(
-            video_file_id=body.video_file_id,
-            quality=body.quality,
-            frame_interval=body.frame_interval,
-            target_width=body.target_width,
-            target_height=body.target_height,
+        record = await srv.upload_and_process(
+            file=file,
+            file_mtime_ms=file_mtime_ms,
+            quality=quality,
+            frame_interval=frame_interval,
+            target_width=target_width,
+            target_height=target_height,
         )
         return ResponseHandler.success(record)
     except ValueError as e:
