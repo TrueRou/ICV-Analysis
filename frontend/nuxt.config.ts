@@ -12,6 +12,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       apiBase: '/api',
+      pyApiBase: '/py-api',
       wsBase: 'http://localhost:8100',
       amapKey: '',
       amapSecurityJsCode: '',
@@ -22,6 +23,11 @@ export default defineNuxtConfig({
     devProxy: {
       '/api': {
         target: 'http://localhost:8100',
+        changeOrigin: true,
+        prependPath: false
+      },
+      '/py-api': {
+        target: 'http://localhost:8200',
         changeOrigin: true,
         prependPath: false
       }

@@ -24,6 +24,14 @@ export interface PlaybackFrameMessage {
   state: 'playing' | 'paused' | 'finished' | 'error'
 }
 
+export interface PlaybackReadyInfo {
+  totalFrames: number
+  gnssCount: number
+  hasGnss: boolean
+  durationMs: number
+  cameraId: string
+}
+
 interface PlaybackCommand {
   action: 'start' | 'pause' | 'resume' | 'stop' | 'seek'
   videoId?: number
@@ -39,6 +47,7 @@ export const usePlaybackWs = () => {
   const currentImageUrl = ref('')
   const gnssTrail = ref<GnssPoint[]>([])
   const errorMessage = ref('')
+  const playbackInfo = ref<PlaybackReadyInfo | null>(null)
 
   let socket: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -115,14 +124,20 @@ export const usePlaybackWs = () => {
 
       // text message = JSON metadata
       try {
-        const payload = JSON.parse(event.data) as CommonResponse<PlaybackFrameMessage>
+        const payload = JSON.parse(event.data) as CommonResponse<any>
         if (payload.code !== 200 || !payload.data) {
           if (payload.message) errorMessage.value = payload.message
           return
         }
 
+        // "ready" message carries playback metadata, not a frame
+        if (payload.message === 'ready') {
+          playbackInfo.value = payload.data as PlaybackReadyInfo
+          return
+        }
+
         // store as pending, will be applied when binary arrives
-        pendingMeta = payload.data
+        pendingMeta = payload.data as PlaybackFrameMessage
 
         // for non-image states (finished/error), apply immediately
         if (payload.data.state === 'finished' || payload.data.state === 'error') {
@@ -175,6 +190,7 @@ export const usePlaybackWs = () => {
     gnssTrail.value = []
     currentFrame.value = null
     currentImageUrl.value = ''
+    playbackInfo.value = null
     pendingMeta = null
     sendCommand({ action: 'start', videoId, fps })
   }
@@ -190,6 +206,7 @@ export const usePlaybackWs = () => {
     currentImageUrl,
     gnssTrail,
     errorMessage,
+    playbackInfo,
     connect,
     disconnect,
     sendCommand,

@@ -22,12 +22,25 @@
         </el-option>
       </el-select>
 
-      <el-input-number v-model="fps" :min="1" :max="30" :step="1" controls-position="right" class="w-24!" />
-      <span class="text-xs text-gray-400">FPS</span>
-
       <el-button type="primary" :disabled="!canStart" @click="onStart">
         {{ isPlaying ? '停止' : '开始回放' }}
       </el-button>
+
+      <!-- playback metadata -->
+      <template v-if="playbackInfo">
+        <span class="ml-2 rounded bg-gray-700 px-2 py-0.5 text-xs text-gray-200">
+          {{ playbackInfo.cameraId }}
+        </span>
+        <span class="text-xs text-gray-400">
+          {{ playbackInfo.totalFrames }} 帧 · {{ formatDuration(playbackInfo.durationMs) }}
+        </span>
+        <span
+          class="rounded px-1.5 py-0.5 text-xs font-medium"
+          :class="playbackInfo.hasGnss ? 'bg-green-900 text-green-300' : 'bg-yellow-900 text-yellow-300'"
+        >
+          {{ playbackInfo.hasGnss ? `GNSS (${playbackInfo.gnssCount})` : '无 GNSS' }}
+        </span>
+      </template>
 
       <div class="ml-auto flex items-center gap-2">
         <span v-if="wsStatus === 'connected'" class="h-2 w-2 rounded-full bg-green-400" />
@@ -42,8 +55,8 @@
       <!-- frame display -->
       <div class="flex flex-1 items-center justify-center bg-black">
         <img
-          v-if="displayedImageSrc"
-          :src="displayedImageSrc"
+          v-if="currentImageUrl"
+          :src="currentImageUrl"
           class="max-h-full max-w-full object-contain"
           alt="playback frame"
         />
@@ -96,8 +109,10 @@ definePageMeta({ layout: false })
 const {
   status: wsStatus,
   currentFrame,
+  currentImageUrl,
   gnssTrail,
   errorMessage: wsError,
+  playbackInfo,
   connect,
   disconnect,
   startPlayback,
@@ -116,10 +131,8 @@ interface VideoFile {
 }
 
 const selectedVideoId = ref<number | null>(null)
-const fps = ref(10)
 const videoFiles = ref<VideoFile[]>([])
 const videosLoading = ref(false)
-const displayedImageSrc = ref('')
 const playbackMapRef = ref<InstanceType<typeof PlaybackMap> | null>(null)
 
 const isPlaying = computed(() =>
@@ -140,12 +153,6 @@ const statusText = computed(() => {
   }
 })
 
-const config = useRuntimeConfig()
-const currentImageUrl = computed(() => {
-  if (!currentFrame.value?.imageUrl) return ''
-  return `${config.public.apiBase}/video/frames/image/${currentFrame.value.imageUrl}`
-})
-
 const currentGnssPoint = computed(() => currentFrame.value?.gnss ?? null)
 
 const progressText = computed(() => {
@@ -159,23 +166,13 @@ const timestampText = computed(() => {
   return new Date(currentFrame.value.timestamp).toLocaleTimeString()
 })
 
-// --- image preloading ---
-const preloadImage = (url: string) => {
-  const img = new Image()
-  img.onload = () => { displayedImageSrc.value = url }
-  img.onerror = () => { displayedImageSrc.value = url }
-  img.src = url
-}
+const config = useRuntimeConfig()
 
-// watch image URL changes
-let lastImageUrl = ''
-const checkImageUpdate = () => {
-  const url = currentImageUrl.value
-  if (url && url !== lastImageUrl) {
-    lastImageUrl = url
-    preloadImage(url)
-  }
-  requestAnimationFrame(checkImageUpdate)
+const formatDuration = (ms: number) => {
+  const totalSec = Math.floor(ms / 1000)
+  const min = Math.floor(totalSec / 60)
+  const sec = totalSec % 60
+  return min > 0 ? `${min}分${sec}秒` : `${sec}秒`
 }
 
 // --- actions ---
@@ -183,22 +180,19 @@ const onStart = () => {
   if (isPlaying.value) {
     stop()
     disconnect()
-    displayedImageSrc.value = ''
     playbackMapRef.value?.reset()
     return
   }
 
   if (selectedVideoId.value === null) return
   playbackMapRef.value?.reset()
-  displayedImageSrc.value = ''
   connect()
 
   const videoId = selectedVideoId.value
-  const targetFps = fps.value
   const waitAndStart = setInterval(() => {
     if (wsStatus.value === 'connected') {
       clearInterval(waitAndStart)
-      startPlayback(videoId, targetFps)
+      startPlayback(videoId)
     }
   }, 100)
 
@@ -223,7 +217,6 @@ const onSeek = (val: number | number[]) => {
 
 // --- lifecycle ---
 onMounted(async () => {
-  requestAnimationFrame(checkImageUpdate)
   videosLoading.value = true
   try {
     const resp = await fetch(`${config.public.apiBase}/api/v1/files`)
