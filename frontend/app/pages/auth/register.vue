@@ -110,7 +110,7 @@ const goLogin = async () => {
   const redirect = typeof route.query.redirect === 'string' && route.query.redirect
     ? route.query.redirect
     : '/admin'
-  await navigateTo(`/login?redirect=${encodeURIComponent(redirect)}`)
+  await navigateTo(`/auth/login?redirect=${encodeURIComponent(redirect)}`)
 }
 
 const goHome = async () => {

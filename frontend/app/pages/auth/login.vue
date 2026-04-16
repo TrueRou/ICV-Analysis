@@ -78,7 +78,7 @@ const goRegister = async () => {
   const redirect = typeof route.query.redirect === 'string' && route.query.redirect
     ? route.query.redirect
     : '/admin'
-  await navigateTo(`/register?redirect=${encodeURIComponent(redirect)}`)
+  await navigateTo(`/auth/register?redirect=${encodeURIComponent(redirect)}`)
 }
 </script>
 

@@ -3,8 +3,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   auth.ensureHydrated()
 
   const isAdminRoute = to.path.startsWith('/admin')
-  const isLoginRoute = to.path === '/login'
-  const isRegisterRoute = to.path === '/register'
+  const isLoginRoute = to.path === '/auth/login'
+  const isRegisterRoute = to.path === '/auth/register'
 
   if (!isAdminRoute && !isLoginRoute && !isRegisterRoute)
     return
@@ -12,7 +12,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const isValid = await auth.ensureValidAccessToken()
 
   if (isAdminRoute && !isValid) {
-    return navigateTo(`/login?redirect=${encodeURIComponent(to.fullPath)}`)
+    return navigateTo(`/auth/login?redirect=${encodeURIComponent(to.fullPath)}`)
   }
 
   if ((isLoginRoute || isRegisterRoute) && isValid) {

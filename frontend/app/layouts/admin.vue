@@ -47,7 +47,7 @@
         </el-sub-menu>
 
         <el-menu-item v-if="can('export:create')" index="/admin/export">
-          <span>数据导出</span>
+          <span>导出任务</span>
         </el-menu-item>
       </el-menu>
 
@@ -90,7 +90,7 @@ const can = (permissionCode: string) => {
 const handleLogout = async () => {
   auth.logout()
   ElMessage.success('已退出登录')
-  await navigateTo('/login')
+  await navigateTo('/auth/login')
 }
 
 onMounted(async () => {
@@ -101,7 +101,7 @@ onMounted(async () => {
     }
     catch {
       auth.clearAuth()
-      await navigateTo('/login')
+      await navigateTo('/auth/login')
     }
   }
 })
