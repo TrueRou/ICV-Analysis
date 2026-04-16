@@ -42,6 +42,13 @@
           <el-menu-item index="/admin/mmwave/frames">目标对象</el-menu-item>
         </el-sub-menu>
 
+        <el-sub-menu index="video">
+          <template #title>
+            <span>视频</span>
+          </template>
+          <el-menu-item index="/admin/video/import">视频上传</el-menu-item>
+        </el-sub-menu>
+
         <el-menu-item index="/admin/export">
           <span>数据导出</span>
         </el-menu-item>

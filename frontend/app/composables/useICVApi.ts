@@ -235,6 +235,29 @@ interface VideoFrameRecord {
   imageSize: number
 }
 
+interface VideoProcessResponse {
+  id: number
+  video_file_id: number
+  original_name: string
+  status: string
+  frame_count: number | null
+  extracted_count: number | null
+  fps: number | null
+  duration_seconds: number | null
+  compression_quality: number | null
+  error_message: string | null
+  created_at: string
+  updated_at: string | null
+  completed_at: string | null
+}
+
+interface VideoUploadParams {
+  quality?: number
+  frameInterval?: number
+  targetWidth?: number
+  targetHeight?: number
+}
+
 export const useICVApi = () => {
   const config = useRuntimeConfig()
   const baseURL = config.public.apiBase || 'http://localhost:8100'
@@ -570,6 +593,60 @@ export const useICVApi = () => {
     return response.json()
   }
 
+  // ==================== Video Process API (Python backend) ====================
+
+  const pyApiBase = config.public.pyApiBase || '/py-api'
+
+  const uploadVideoForProcessing = async (file: File, params: VideoUploadParams = {}): Promise<VideoProcessResponse> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('file_mtime_ms', String(file.lastModified))
+    if (params.quality !== undefined) formData.append('quality', String(params.quality))
+    if (params.frameInterval !== undefined) formData.append('frame_interval', String(params.frameInterval))
+    if (params.targetWidth !== undefined) formData.append('target_width', String(params.targetWidth))
+    if (params.targetHeight !== undefined) formData.append('target_height', String(params.targetHeight))
+
+    const response = await fetch(`${pyApiBase}/video/process`, {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    const result: CommonResponse<VideoProcessResponse> = await response.json()
+    if (result.code !== 200) {
+      throw new Error(result.message || '视频上传失败')
+    }
+    return result.data
+  }
+
+  const listVideoProcesses = async (status?: string): Promise<VideoProcessResponse[]> => {
+    const query = status ? `?status=${status}` : ''
+    const response = await fetch(`${pyApiBase}/video/processes${query}`)
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    const result: CommonResponse<VideoProcessResponse[]> = await response.json()
+    if (result.code !== 200) throw new Error(result.message || '查询失败')
+    return result.data
+  }
+
+  const getVideoProcess = async (processId: number): Promise<VideoProcessResponse> => {
+    const response = await fetch(`${pyApiBase}/video/processes/${processId}`)
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    const result: CommonResponse<VideoProcessResponse> = await response.json()
+    if (result.code !== 200) throw new Error(result.message || '查询失败')
+    return result.data
+  }
+
+  const cancelVideoProcess = async (processId: number): Promise<VideoProcessResponse> => {
+    const response = await fetch(`${pyApiBase}/video/processes/${processId}/cancel`, { method: 'POST' })
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    const result: CommonResponse<VideoProcessResponse> = await response.json()
+    if (result.code !== 200) throw new Error(result.message || '取消失败')
+    return result.data
+  }
+
   return {
     // LiDAR
     importLidarPcap,
@@ -600,6 +677,12 @@ export const useICVApi = () => {
     // Video Frames
     listCameraIds,
     countVideoFrames,
+
+    // Video Process (Python)
+    uploadVideoForProcessing,
+    listVideoProcesses,
+    getVideoProcess,
+    cancelVideoProcess,
   }
 }
 
@@ -617,5 +700,7 @@ export type {
   ExportTaskCreateRequest,
   ExportTaskResponse,
   VideoFrameRecord,
+  VideoProcessResponse,
+  VideoUploadParams,
   PageResponse,
 }

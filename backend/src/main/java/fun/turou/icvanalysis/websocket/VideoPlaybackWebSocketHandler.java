@@ -141,14 +141,21 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         );
 
         List<PlaybackFrame> playbackFrames = buildPlaybackFrames(frames, gnssList);
-        int fps = (cmd.fps != null && cmd.fps > 0 && cmd.fps <= 30) ? cmd.fps : 10;
 
         WebSocketSession decoratedSession = new ConcurrentWebSocketSessionDecorator(rawSession, 10_000, 5 * 1024 * 1024);
-        PlaybackSession ps = new PlaybackSession(decoratedSession, playbackFrames, fps);
+        PlaybackSession ps = new PlaybackSession(decoratedSession, playbackFrames);
         sessions.put(sessionId, ps);
 
-        log.info("开始回放: session={}, videoId={}, camera={}, frames={}, gnss={}, fps={}",
-                sessionId, cmd.videoId, cameraId, frames.size(), gnssList.size(), fps);
+        // send ready message with metadata before starting
+        long durationMs = frames.getLast().getTimestamp() - frames.getFirst().getTimestamp();
+        PlaybackReadyMessage readyMsg = new PlaybackReadyMessage(
+                frames.size(), gnssList.size(), !gnssList.isEmpty(), durationMs, cameraId
+        );
+        CommonResponse<PlaybackReadyMessage> readyResp = new CommonResponse<>(200, "ready", readyMsg);
+        decoratedSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(readyResp)));
+
+        log.info("开始回放: session={}, videoId={}, camera={}, frames={}, gnss={}, duration={}ms",
+                sessionId, cmd.videoId, cameraId, frames.size(), gnssList.size(), durationMs);
 
         ps.start();
     }
@@ -273,24 +280,30 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             String state
     ) {}
 
+    private record PlaybackReadyMessage(
+            int totalFrames,
+            int gnssCount,
+            boolean hasGnss,
+            long durationMs,
+            String cameraId
+    ) {}
+
     private class PlaybackSession {
         private final WebSocketSession session;
         private final List<PlaybackFrame> frames;
-        private final int fps;
         private volatile int currentIndex = 0;
         private volatile boolean paused = false;
         private ScheduledExecutorService executor;
         private ScheduledFuture<?> scheduledTask;
 
-        PlaybackSession(WebSocketSession session, List<PlaybackFrame> frames, int fps) {
+        PlaybackSession(WebSocketSession session, List<PlaybackFrame> frames) {
             this.session = session;
             this.frames = frames;
-            this.fps = fps;
         }
 
         void start() {
             executor = Executors.newSingleThreadScheduledExecutor();
-            scheduleNextPush();
+            scheduleFrame(0);
         }
 
         void pause() {
@@ -301,12 +314,14 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
         void resume() {
             paused = false;
-            scheduleNextPush();
+            scheduleFrame(0);
         }
 
         void seek(int frameIndex) {
+            cancelTask();
             currentIndex = Math.max(0, Math.min(frameIndex, frames.size() - 1));
             sendCurrentFrame(paused ? "paused" : "playing");
+            if (!paused) scheduleFrame(delayToNext());
         }
 
         void shutdown() {
@@ -321,11 +336,17 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             }
         }
 
-        private void scheduleNextPush() {
+        private long delayToNext() {
+            if (currentIndex + 1 >= frames.size()) return 0;
+            long gap = frames.get(currentIndex + 1).timestamp() - frames.get(currentIndex).timestamp();
+            // clamp: at least 1ms, at most 2s (avoid stuck on bad data)
+            return Math.max(1, Math.min(gap, 2000));
+        }
+
+        private void scheduleFrame(long delayMs) {
             if (executor == null || executor.isShutdown()) return;
             cancelTask();
-            long intervalMs = 1000L / fps;
-            scheduledTask = executor.scheduleAtFixedRate(this::pushFrame, 0, intervalMs, TimeUnit.MILLISECONDS);
+            scheduledTask = executor.schedule(this::pushFrame, delayMs, TimeUnit.MILLISECONDS);
         }
 
         private void pushFrame() {
@@ -333,12 +354,16 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
             if (currentIndex >= frames.size()) {
                 sendFrameMessage(frames.get(frames.size() - 1), "finished");
-                cancelTask();
                 return;
             }
 
             sendFrameMessage(frames.get(currentIndex), "playing");
+            long delay = delayToNext();
             currentIndex++;
+
+            if (currentIndex < frames.size()) {
+                scheduleFrame(delay);
+            }
         }
 
         private void sendCurrentFrame(String state) {
@@ -349,7 +374,6 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
         private void sendFrameMessage(PlaybackFrame frame, String state) {
             try {
-                // 1. send JSON metadata as text message
                 PlaybackFrameMessage msg = new PlaybackFrameMessage(
                         frame.frameIndex(), frame.totalFrames(), frame.timestamp(),
                         frame.gnss(), state
@@ -358,7 +382,6 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
                 String json = objectMapper.writeValueAsString(resp);
                 session.sendMessage(new TextMessage(json));
 
-                // 2. send image bytes as binary message
                 Path imagePath = imageStorageService.getImagePath(frame.imagePath());
                 if (Files.exists(imagePath)) {
                     byte[] imageBytes = Files.readAllBytes(imagePath);
