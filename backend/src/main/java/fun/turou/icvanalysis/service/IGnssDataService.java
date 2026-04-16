@@ -6,6 +6,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -70,5 +71,12 @@ public interface IGnssDataService {
      * @return 删除的数据条数
      */
     int deleteAll();
+
+    /**
+     * 获取按分钟降采样的GNSS时间戳列表
+     *
+     * @return 每分钟取第一个时间戳
+     */
+    List<LocalDateTime> listDistinctTimestampsByMinute();
 
 }

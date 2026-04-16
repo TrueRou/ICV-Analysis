@@ -1,5 +1,6 @@
 package fun.turou.icvanalysis.service.impl;
 
+import com.mybatisflex.core.query.QueryWrapper;
 import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.mapper.GnssDataMapper;
@@ -17,6 +18,7 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -274,6 +276,26 @@ public class GnssDataService implements IGnssDataService {
     public int deleteAll() {
         log.info("删除所有GNSS数据");
         return gnssDataMapper.deleteByCondition(GNSS_DATA.ID.ge(0));
+    }
+
+    @Override
+    public List<LocalDateTime> listDistinctTimestampsByMinute() {
+        List<GnssData> all = gnssDataMapper.selectListByQuery(
+                QueryWrapper.create()
+                        .select(GNSS_DATA.TIMESTAMP)
+                        .orderBy(GNSS_DATA.TIMESTAMP, true)
+        );
+
+        List<LocalDateTime> result = new ArrayList<>();
+        LocalDateTime lastMinute = null;
+        for (GnssData d : all) {
+            LocalDateTime truncated = d.getTimestamp().truncatedTo(ChronoUnit.MINUTES);
+            if (!truncated.equals(lastMinute)) {
+                result.add(d.getTimestamp());
+                lastMinute = truncated;
+            }
+        }
+        return result;
     }
 
 }
