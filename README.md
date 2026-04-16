@@ -307,3 +307,181 @@ refactor: 调整用户服务层结构
 - 后端改动已完成编译或测试验证。
 - 前端改动已完成构建验证。
 - 配置变更已同步更新示例配置或文档。
+# 激光雷达点云解析与可视化工具
+
+本项目提供一条完整流程：
+
+`PCAP -> CSV -> 单帧可视化 / 多帧回放`
+
+适用于 C32 激光雷达数据，支持批量解析、每文件限行、流式回放大 CSV。
+
+---
+
+## 1. 项目结构与脚本职责
+
+| 路径 | 用途 |
+|---|---|
+| `lidar-parser/parse_lidar_folder.py` | 批量解析 `lidar/*.pcap`，输出到 `lidar/output/*.csv`，支持每文件最大行数限制 |
+| `lidar-parser/parse_c32.py` | 单个 PCAP 解析脚本（历史入口，适合快速实验） |
+| `lidar-parser/extract_head.py` | 提取 CSV 前 N 行（例如前 10 万行） |
+| `visualizer.py` | 单帧 3D 交互可视化 |
+| `player.py` | 多帧流式回放（分块读取 + 后台预加载，适合大文件） |
+| `test/gen_test_data.py` | 生成测试 CSV（单帧 / 多帧） |
+
+---
+
+## 2. 安装依赖
+
+```bash
+pip install open3d numpy pandas matplotlib dpkt
+```
+
+如果你只做可视化，不解析 PCAP，也建议保留 `dpkt`，便于后续一键跑通全流程。
+
+---
+
+## 3. CSV 字段要求
+
+字段名不区分大小写，最少需要：
+
+| 字段 | 是否必须 | 说明 |
+|---|---|---|
+| `x` | 必须 | 空间坐标（米） |
+| `y` | 必须 | 空间坐标（米） |
+| `z` | 必须 | 空间坐标（米） |
+| `distance` | 必须 | 目标距离（米） |
+| `intensity` | 推荐 | 反射强度 |
+| `ring` | 推荐 | 线束编号，影响分帧估算 |
+| `azimuth` | 推荐 | 方位角，优先用于高质量分帧 |
+| `timestamp` | 可选 | 仅用于显示，不作为流式播放器主分帧依据 |
+| `utc` | 可选 | UTC 时间文本 |
+
+---
+
+## 4. 快速开始
+
+### 4.1 批量解析 `lidar` 目录下 PCAP
+
+```bash
+python lidar-parser/parse_lidar_folder.py
+```
+
+默认行为：
+- 输入目录：`lidar/`
+- 输出目录：`lidar/output/`
+- 每个 CSV 最多 `100000` 行，达到后立即切换下一个 PCAP
+
+可选参数：
+
+```bash
+python lidar-parser/parse_lidar_folder.py --input-dir lidar --output-dir lidar/output --max-rows 100000
+```
+
+### 4.2 提取某个 CSV 的前十万行
+
+
+### 4.3 单帧可视化
+
+```bash
+python visualizer.py lidar/output/lidar_162920.csv intensity
+```
+
+### 4.4 多帧回放（流式，适合大文件）
+
+```bash
+python player.py lidar/output/lidar_162920.csv intensity 0.1
+```
+
+---
+
+## 5. `player.py` 流式回放说明
+
+`player.py` 已升级为流式加载模式：
+- 分块读取 CSV（`CHUNK_SIZE`）
+- 后台线程切帧并写入缓冲队列（`FRAME_BUFFER`）
+- 主线程只负责渲染，首帧到达即可开播
+
+核心配置在 `player.py` 的 `PlayerConfig`：
+
+| 参数 | 作用 | 建议 |
+|---|---|---|
+| `CHUNK_SIZE` | 每次读取行数 | 内存 8G: `500000`；16G+: `1000000` |
+| `FRAME_BUFFER` | 预加载帧数 | `3~8` 常见 |
+| `FRAME_INTERVAL` | 帧间隔（秒） | `0.03~0.15` |
+| `MIN_DISTANCE` / `MAX_DISTANCE` | 距离过滤 | 先放宽到 `0.1~120.0` 观察 |
+| `GROUND_Z_THRESHOLD` | 地面过滤阈值 | 先放宽到 `-3.0` 或暂时关闭地面过滤 |
+| `POINTS_PER_FRAME` | azimuth 失败时兜底分帧点数 | C32 常见 `57600` |
+
+---
+
+## 6. 可视化配置（`visualizer.py`）
+
+在 `Config` 中常调参数：
+
+```python
+COLOR_MODE = "intensity"      # intensity | height | distance | ring
+POINT_SIZE = 2.0
+FILTER_GROUND = True
+GROUND_Z_THRESHOLD = -1.5
+MIN_DISTANCE = 0.5
+MAX_DISTANCE = 100.0
+SINGLE_FRAME = True
+MAX_POINTS = 500_000
+```
+
+着色模式含义：
+- `intensity`: 看反射强弱
+- `height`: 看高度结构
+- `distance`: 看远近层次
+- `ring`: 看线束分布
+
+---
+
+## 7. 每帧点数太少的排查（重点）
+
+如果你看到“每帧平均点数很少”，优先按下面顺序排查：
+
+1. **先看过滤是否过严**
+   - 临时放宽：`MIN_DISTANCE=0.1`、`MAX_DISTANCE=120.0`
+   - 临时关闭地面过滤：`FILTER_GROUND=False`
+2. **确认分帧依据不是 `timestamp`**
+   - 流式播放器优先按 `azimuth` 跳变分帧（更可靠）
+   - `timestamp` 很接近（如 `1768208361.961406` 与 `1768208361.962048`）不代表必须是两帧
+3. **检查 `azimuth` 是否连续有效**
+   - 若 `azimuth` 缺失或异常，会退化到 `POINTS_PER_FRAME` 固定切帧
+4. **根据雷达型号校准 `POINTS_PER_FRAME`**
+   - C32 常见值可先用 `57600`，再按实测微调
+5. **检查源数据是否被截断**
+   - 若上游 CSV 已限行（例如 10 万行），回放总帧数会明显减少
+
+提示：你看到某个 `timestamp` 下约 320 点，通常对应“同时间戳采样片段”，而非完整一圈点云。完整帧应优先以 `azimuth` 或设备一圈采样逻辑定义。
+
+---
+
+## 8. 测试数据与验证
+
+```bash
+python test/gen_test_data.py
+python player.py test_lidar_multi.csv intensity 0.1
+```
+
+---
+
+## 9. 常见问题
+
+**Q1: `open3d` 安装失败？**
+
+```bash
+pip install open3d -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+**Q2: 窗口黑屏或一闪而过？**
+- 检查显卡驱动和 OpenGL 支持
+- 先用测试数据排除数据问题
+
+**Q3: 点云位置异常（离原点很远）？**
+- 检查坐标单位是否米
+- 调整 `MIN_DISTANCE` / `MAX_DISTANCE`
+
+**Q4: 想只看前 10 万行做快速调试？**
+- 使用 `lidar-parser/extract_head.py`，避免直接加载超大文件
