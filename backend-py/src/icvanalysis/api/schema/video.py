@@ -11,20 +11,6 @@ class VideoProcessRequest(BaseModel):
     target_height: int | None = Field(default=None, description="目标高度")
 
 
-class VideoFramePublic(BaseModel):
-    id: int
-    camera_id: str
-    frame_number: int
-    timestamp: int
-    frame_datetime: datetime
-    image_format: str
-    width: int
-    height: int
-    image_path: str
-    image_size: int | None = None
-    created_at: datetime
-
-
 class VideoProcessPublic(BaseModel):
     id: int
     video_file_id: int
@@ -39,8 +25,3 @@ class VideoProcessPublic(BaseModel):
     created_at: datetime
     updated_at: datetime | None = None
     completed_at: datetime | None = None
-
-
-class FrameCountResponse(BaseModel):
-    camera_id: str
-    count: int

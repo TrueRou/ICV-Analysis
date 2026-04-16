@@ -13,39 +13,6 @@ from icvanalysis.modules.video.processor import FrameData, VideoFrameProcessor
 from icvanalysis.modules.video.storage import image_storage_service
 
 
-class VideoFrameService:
-    def __init__(self, session: Annotated[AsyncSession, Depends(get_db)]):
-        self.session = session
-
-    async def get_playback_frames(self, camera_id: str, start_time: datetime, end_time: datetime) -> list[VideoFrameRecord]:
-        start_ms = int(start_time.timestamp() * 1000)
-        end_ms = int(end_time.timestamp() * 1000)
-        result = await self.session.exec(
-            select(VideoFrameRecord)
-            .where(VideoFrameRecord.camera_id == camera_id)
-            .where(VideoFrameRecord.timestamp.between(start_ms, end_ms))  # type: ignore
-            .order_by(VideoFrameRecord.timestamp)  # type: ignore
-        )
-        return list(result.all())
-
-    async def count_frames(self, camera_id: str, start_time: datetime | None = None, end_time: datetime | None = None) -> int:
-        stmt = select(VideoFrameRecord).where(VideoFrameRecord.camera_id == camera_id)
-        if start_time and end_time:
-            start_ms = int(start_time.timestamp() * 1000)
-            end_ms = int(end_time.timestamp() * 1000)
-            stmt = stmt.where(VideoFrameRecord.timestamp.between(start_ms, end_ms))  # type: ignore
-        result = await self.session.exec(stmt)
-        return len(result.all())
-
-    async def delete_frame(self, frame_id: int) -> VideoFrameRecord | None:
-        record = await self.session.get(VideoFrameRecord, frame_id)
-        if not record:
-            return None
-        image_storage_service.delete_image(record.image_path)
-        await self.session.delete(record)
-        return record
-
-
 class VideoProcessService:
     def __init__(self, session: Annotated[AsyncSession, Depends(get_db)]):
         self.session = session
