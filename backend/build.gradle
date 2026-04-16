@@ -44,6 +44,11 @@ dependencies {
     implementation 'cn.hutool:hutool-http:5.8.41'
     implementation 'de.mkammerer:argon2-jvm:2.12'
     implementation("me.paulschwarz:spring-dotenv:4.0.0")
+
+    // Sa-Token 权限认证框架
+    implementation 'cn.dev33:sa-token-spring-boot3-starter:1.45.0'
+    // Sa-Token JWT 插件（Simple 模式）
+    implementation 'cn.dev33:sa-token-jwt:1.45.0'
 }
 
 tasks.named('test') {

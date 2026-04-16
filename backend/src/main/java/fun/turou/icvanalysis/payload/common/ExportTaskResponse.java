@@ -4,6 +4,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 导出任务响应
@@ -18,10 +19,16 @@ public class ExportTaskResponse {
     private String taskName;
     /** 数据类型（gnss / lidar / mmwave） */
     private String dataType;
+    /** 数据集（gnss.data / lidar.scan / lidar.frame / lidar.point / mmwave.scan / mmwave.object） */
+    private String dataset;
+    /** 导出模式（summary / detail） */
+    private String mode;
     /** 任务状态（PENDING / RUNNING / COMPLETED / FAILED） */
     private String status;
     /** 导出的字段列表 */
     private List<String> fields;
+    /** 导出筛选条件 */
+    private Map<String, Object> filters;
     /** 数据源表名 */
     private String sourceTable;
     /** 时间列名 */

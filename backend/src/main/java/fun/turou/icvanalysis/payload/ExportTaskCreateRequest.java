@@ -2,11 +2,11 @@ package fun.turou.icvanalysis.payload;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 创建导出任务请求
@@ -21,6 +21,12 @@ public class ExportTaskCreateRequest {
     @NotBlank(message = "数据类型不能为空")
     private String dataType;
 
+    /** 数据集（gnss.data / lidar.scan / lidar.frame / lidar.point / mmwave.scan / mmwave.object） */
+    private String dataset;
+
+    /** 导出模式（summary / detail） */
+    private String mode;
+
     /** 数据源表名，为空时根据 dataType 自动推断 */
     private String sourceTable;
 
@@ -32,12 +38,13 @@ public class ExportTaskCreateRequest {
     private List<String> fields;
 
     /** 导出数据的起始时间 */
-    @NotNull(message = "开始时间不能为空")
     private LocalDateTime startTime;
 
     /** 导出数据的结束时间 */
-    @NotNull(message = "结束时间不能为空")
     private LocalDateTime endTime;
+
+    /** 结构化筛选条件，来自页面当前筛选 */
+    private Map<String, Object> filters;
 
     /** 分批查询大小，默认 1000 */
     private Integer batchSize = 1000;

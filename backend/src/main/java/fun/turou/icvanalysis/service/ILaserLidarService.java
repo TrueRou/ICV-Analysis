@@ -25,11 +25,12 @@ public interface ILaserLidarService {
      * 解析PCAP文件中的MSOP（主数据）和DIFOP（设备信息）数据包，
      * 提取点云数据后按扫描→帧→点三级结构持久化到数据库。
      *
-     * @param pcapFile   上传的PCAP抓包文件
-     * @param maxPackets 最大解析数据包数量限制，为{@code null}时解析全部数据包
+     * @param pcapFile      上传的PCAP抓包文件
+     * @param maxPackets    最大解析数据包数量限制，为{@code null}时解析全部数据包
+     * @param samplingRatio 采样比，如10表示每10个点保留1个，为{@code null}时不采样
      * @return 导入结果摘要，包含扫描ID、导入的数据包/帧/点数量及设备参数
      */
-    LaserLidarImportResponse importFromPcap(MultipartFile pcapFile, Integer maxPackets);
+    LaserLidarImportResponse importFromPcap(MultipartFile pcapFile, Integer maxPackets, Integer samplingRatio);
 
     /**
      * 分页查询扫描记录列表

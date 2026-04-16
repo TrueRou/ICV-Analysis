@@ -1,5 +1,7 @@
 package fun.turou.icvanalysis.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.payload.GnssParseResult;
@@ -25,6 +27,7 @@ import java.util.Map;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/gnss")
+@SaCheckLogin
 public class GnssDataController {
 
     private final IGnssDataService gnssDataService;
@@ -36,6 +39,7 @@ public class GnssDataController {
      * @return 解析结果（包含统计信息）
      */
     @PostMapping("/upload")
+    @SaCheckPermission("gnss:import")
     public CommonResponse<GnssParseResult> uploadGnssFile(@RequestParam("file") MultipartFile file) {
         if (file.isEmpty()) {
             return CommonResponse.error(ICVAnalysisException.BAD_REQUEST.with("文件不能为空"));
@@ -89,8 +93,8 @@ public class GnssDataController {
     /**
      * 根据时间范围查询GNSS数据
      *
-     * @param startTime 开始时间 (格式: yyyy-MM-dd HH:mm:ss)
-     * @param endTime 结束时间 (格式: yyyy-MM-dd HH:mm:ss)
+      * @param startTime 开始时间 (推荐 ISO 8601，如 2026-04-15T10:30:00)
+      * @param endTime 结束时间 (推荐 ISO 8601，如 2026-04-15T11:30:00)
      * @return GNSS数据列表
      */
     @GetMapping("/data/range")
@@ -107,6 +111,7 @@ public class GnssDataController {
      * @return 删除结果
      */
     @DeleteMapping("/data")
+    @SaCheckPermission("gnss:delete")
     public CommonResponse<Map<String, Object>> deleteAll() {
         int count = gnssDataService.deleteAll();
         

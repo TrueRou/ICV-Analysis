@@ -85,7 +85,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     // 导入LIDAR文件，解析数据并保存到数据库
     @Override
     @Transactional
-    public MillimeterWaveLidarImportResponse importData(MultipartFile file, int sensorId) {
+    public MillimeterWaveLidarImportResponse importData(MultipartFile file, int sensorId, int samplingRatio) {
         String filename = file.getOriginalFilename();
         if (filename == null) {
             throw new ICVAnalysisException(HttpStatus.BAD_REQUEST, "File name is required");
@@ -116,14 +116,19 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         lidarScanMapper.insert(scan);
 
         // 处理CAN帧数据并保存到数据库
-        int objectCount = processFrames(frames, scan.getId(), sensorId);
+        int[] result = processFrames(frames, scan.getId(), sensorId, samplingRatio);
+        int objectCount = result[0];
+        int totalObjectsInFile = result[1];
 
         // 更新扫描记录
         scan.setObjectsStored(objectCount);
         scan.setStatus("processed");
         lidarScanMapper.update(scan);
 
-        log.info("File processed: {} frames, {} objects stored", frames.size(), objectCount);
+        log.info("File processed: {} frames, {} objects stored (total in file: {}, samplingRatio: {})",
+                frames.size(), objectCount, totalObjectsInFile, samplingRatio);
+
+        int recommendedRatio = Math.max(1, totalObjectsInFile / 5_000);
 
         MillimeterWaveLidarImportResponse response = new MillimeterWaveLidarImportResponse();
         response.setScanId(scan.getId());
@@ -132,47 +137,63 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         response.setTotalFrames(frames.size());
         response.setObjectsStored(objectCount);
         response.setStatus("processed");
+        response.setTotalObjectsInFile(totalObjectsInFile);
+        response.setSamplingRatio(samplingRatio);
+        response.setRecommendedSamplingRatio(recommendedRatio);
         return response;
     }
 
-    // 处理CAN帧数据并保存到数据库
-    private int processFrames(List<CanFrame> frames, Integer scanId, int sensorId) {
+    // 处理CAN帧数据并保存到数据库，返回 [storedCount, totalObjectsInFile]
+    private int[] processFrames(List<CanFrame> frames, Integer scanId, int sensorId, int samplingRatio) {
         Map<String, LidarObjectBuilder> objectBuilders = new HashMap<>();
         int[] measCounter = new int[1];
         int[] nofObjects = new int[1];
         boolean[] hasStatus = new boolean[1];
         int storedCount = 0;
 
-        log.info("Processing {} frames for session {}, sensorId={}", frames.size(), scanId, sensorId);
+        // 测量周期级别采样
+        Set<Integer> seenMeasCounters = new LinkedHashSet<>();
+        Set<Integer> skipMeasCounters = new HashSet<>();
+        int measCounterSeenCount = 0;
+
+        log.info("Processing {} frames for session {}, sensorId={}, samplingRatio={}",
+                frames.size(), scanId, sensorId, samplingRatio);
 
         for (CanFrame frame : frames) {
             int baseId = getBaseId(frame.canId, sensorId);
             LocalDateTime timestamp = Instant.ofEpochMilli(frame.timestampMs)
                     .atZone(ZoneId.systemDefault()).toLocalDateTime();
 
-            log.debug("Frame: canId=0x{}, baseId=0x{}, dataLen={}", 
+            log.debug("Frame: canId=0x{}, baseId=0x{}, dataLen={}",
                 Integer.toHexString(frame.canId), Integer.toHexString(baseId), frame.data.length);
 
             switch (baseId) {
                 case MSG_OBJ_STATUS -> {
-                    // Object_0_Status (0x60A):
-                    // - Object_NofObjects: bit 0-7, byte 0
-                    // - Object_MeasCounter: bit 16-31, bytes 2-3 (big-endian)
-                    // - Object_InterfaceVersion: bit 28-31, byte 3
                     nofObjects[0] = extractUInt8(frame.data, 0);
                     measCounter[0] = ((frame.data[2] & 0xFF) << 8) | (frame.data[3] & 0xFF);
                     hasStatus[0] = true;
+
+                    // 采样：判断该测量周期是否保留
+                    if (!seenMeasCounters.contains(measCounter[0])) {
+                        seenMeasCounters.add(measCounter[0]);
+                        measCounterSeenCount++;
+                        if (samplingRatio > 1 && measCounterSeenCount % samplingRatio != 1) {
+                            skipMeasCounters.add(measCounter[0]);
+                        }
+                    }
+
                     log.debug("Status: measCounter={}, nofObjects={}", measCounter[0], nofObjects[0]);
                 }
                 case MSG_OBJ_GENERAL -> {
+                    if (skipMeasCounters.contains(measCounter[0])) continue;
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
-                    
+
                     Integer interfaceVersion = hasStatus[0] ? ((frame.data[3] & 0xF0) >> 4) : null;
                     LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k ->
                         new LidarObjectBuilder(scanId, timestamp, hasStatus[0] ? measCounter[0] : null,
                             hasStatus[0] ? nofObjects[0] : null, interfaceVersion, objectId));
-                    
+
                     builder.distLong = extractDistLong(frame.data);
                     builder.distLat = extractDistLat(frame.data);
                     builder.vrelLong = extractVrelLong(frame.data);
@@ -181,9 +202,10 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     builder.rcs = extractRcs(frame.data);
                 }
                 case MSG_OBJ_QUALITY -> {
+                    if (skipMeasCounters.contains(measCounter[0])) continue;
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
-                    
+
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
                         builder.distLongRms = extractUInt8(frame.data, 1) & 0x1F;
@@ -198,9 +220,10 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     }
                 }
                 case MSG_OBJ_EXTENDED -> {
+                    if (skipMeasCounters.contains(measCounter[0])) continue;
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
-                    
+
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
                         builder.arelLong = extractArelLong(frame.data);
@@ -212,9 +235,10 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     }
                 }
                 case MSG_OBJ_WARNING -> {
+                    if (skipMeasCounters.contains(measCounter[0])) continue;
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
-                    
+
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
                         builder.collisionWarning = extractUInt8(frame.data, 2) & 0x03;
@@ -225,6 +249,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
         // 遍历所有对象构建器，检查是否包含完整数据并保存到数据库
         log.info("Found {} object builders, checking for complete data", objectBuilders.size());
+        int totalObjectsInFile = 0;
         for (LidarObjectBuilder builder : objectBuilders.values()) {
             if (builder.hasGeneralData()) {
                 MillimeterWaveLidarObject obj = builder.build();
@@ -236,8 +261,13 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             }
         }
 
-        log.info("Stored {} objects to database", storedCount);
-        return storedCount;
+        // 估算文件中总目标数：已存储的 + 被跳过的周期中的（按比例推算）
+        totalObjectsInFile = samplingRatio > 1
+                ? storedCount * samplingRatio
+                : storedCount;
+
+        log.info("Stored {} objects to database (estimated total in file: {})", storedCount, totalObjectsInFile);
+        return new int[] { storedCount, totalObjectsInFile };
     }
 
     private int getBaseId(int canId, int sensorId) {

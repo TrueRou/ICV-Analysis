@@ -1,5 +1,10 @@
-<script setup lang="ts">
-import { computed } from 'vue'
+﻿<script setup lang="ts">
+import { computed, ref } from 'vue'
+import ControlPanel from './ControlPanel.vue'
+import MonitorInfoPanel from './MonitorInfoPanel.vue'
+import MonitorPlaybackPanel from './MonitorPlaybackPanel.vue'
+import TimelineBar from './TimelineBar.vue'
+import VideoGrid from './VideoGrid.vue'
 import { useMonitorLive } from '../composables/useMonitorLive'
 import type { MonitorMode } from '../types/monitor'
 
@@ -10,6 +15,16 @@ const props = withDefaults(defineProps<{
 })
 
 const monitor = useMonitorLive(props.initialMode)
+const showCamera = ref(false)
+
+type VideoGridRef = {
+  syncToTime?: (time: number) => void
+  seekAll: (time: number) => void
+  playAll: () => void
+  pauseAll: () => void
+}
+
+const videoGrid = ref<VideoGridRef | null>(null)
 
 const modeOptions: { label: string, value: MonitorMode }[] = [
   { label: '实时', value: 'realtime' },
@@ -19,7 +34,7 @@ const modeOptions: { label: string, value: MonitorMode }[] = [
 
 const currentPointLabel = computed(() =>
   monitor.currentPoint.value
-    ? `${monitor.currentPoint.value.roadName} · ${monitor.formatClock(monitor.currentPoint.value.timestamp)}`
+    ? `${monitor.currentPoint.value.roadName} ${monitor.formatClock(monitor.currentPoint.value.timestamp)}`
     : '--'
 )
 
@@ -58,29 +73,36 @@ function onUsernameInput(value: string) {
 function onPasswordInput(value: string) {
   monitor.password.value = value
 }
+
+function toggleCamera() {
+  showCamera.value = !showCamera.value
+}
+
+function onCameraTimeChange(time: number) {
+  if (videoGrid.value?.syncToTime) {
+    videoGrid.value.syncToTime(time)
+    return
+  }
+
+  videoGrid.value?.seekAll(time)
+}
+
+function onCameraPlay() {
+  videoGrid.value?.playAll()
+}
+
+function onCameraPause() {
+  videoGrid.value?.pauseAll()
+}
 </script>
 
 <template>
   <div class="workspace">
     <div class="workspace__frame">
       <aside class="workspace__left">
-        <div class="left-top">
-          <div class="vehicle-card">
-            <div class="vehicle-card__body">
-              <div class="vehicle-card__roof" />
-              <div class="vehicle-card__window vehicle-card__window--front" />
-              <div class="vehicle-card__window vehicle-card__window--rear" />
-            </div>
-            <p>车辆姿态</p>
-          </div>
+        <ControlPanel @open-camera="toggleCamera" />
 
-          <div class="video-placeholder">
-            <div class="video-placeholder__icon">🎥</div>
-            <p>视频区域由前端 B 接入</p>
-          </div>
-        </div>
-
-        <ControlPanel
+        <MonitorInfoPanel
           :current-point="monitor.currentPoint.value"
           :highlighted-events="monitor.highlightedEvents.value"
           :username="monitor.username.value"
@@ -105,8 +127,8 @@ function onPasswordInput(value: string) {
       <main class="workspace__right">
         <header class="map-header">
           <div>
-            <p class="map-header__eyebrow">前端 A / 右侧地图区域</p>
-            <h1>地图监控与轨迹回放</h1>
+            <p class="map-header__eyebrow">Front-end A · 地图监控 / Front-end B · 视频联动</p>
+            <h1>地图监控与轨迹展示工作台</h1>
           </div>
 
           <div class="map-header__actions">
@@ -142,17 +164,32 @@ function onPasswordInput(value: string) {
             @select-point="onMapSelect"
           />
 
-          <div class="map-overlay">
-            <span>地图区域（前端 A）</span>
-          </div>
-
           <div class="legend-card">
             <span><i class="dot dot--blue" /> 当前车辆</span>
             <span><i class="dot dot--orange" /> 分析点位</span>
             <span><i class="line" /> 历史轨迹</span>
           </div>
 
-          <TimelineBar
+          <div v-if="showCamera" class="camera-overlay">
+            <div class="camera-overlay__header">
+              <strong>6 路视频联动区</strong>
+              <button type="button" @click="toggleCamera">关闭视频</button>
+            </div>
+
+            <div class="camera-overlay__body">
+              <VideoGrid ref="videoGrid" />
+            </div>
+
+            <TimelineBar
+              class="camera-overlay__timeline"
+              @time-change="onCameraTimeChange"
+              @play="onCameraPlay"
+              @pause="onCameraPause"
+            />
+          </div>
+
+          <MonitorPlaybackPanel
+            v-else
             :playback-start="monitor.playbackStart.value"
             :playback-end="monitor.playbackEnd.value"
             :playback-index="monitor.playbackIndex.value"
@@ -173,16 +210,18 @@ function onPasswordInput(value: string) {
         <section class="analysis-panel">
           <div class="analysis-panel__header">
             <h2>分析明细</h2>
-            <span>{{ monitor.selectedPoint.value?.roadName }}</span>
+            <span>{{ monitor.selectedPoint.value?.roadName || '未选择点位' }}</span>
           </div>
 
-          <p class="analysis-panel__note">{{ monitor.selectedPoint.value?.note }}</p>
+          <p class="analysis-panel__note">
+            {{ monitor.selectedPoint.value?.note || '点击轨迹点、事件卡片或切换到分析模式后查看详情。' }}
+          </p>
 
           <div class="analysis-panel__targets">
             <article v-for="target in monitor.targetSummary.value" :key="target.id" class="target-card">
               <div>
                 <strong>{{ target.label }}</strong>
-                <p>{{ target.typeLabel }} · {{ target.distance }} m</p>
+                <p>{{ target.typeLabel }} · 距离 {{ target.distance }} m</p>
               </div>
               <span>{{ target.confidenceLabel }}</span>
             </article>
@@ -231,72 +270,7 @@ function onPasswordInput(value: string) {
   padding: 20px;
   background: linear-gradient(180deg, #fffef8, #fbfaf4);
   border-right: 1px solid #e7e5e4;
-}
-
-.left-top {
-  display: grid;
-  gap: 16px;
-}
-
-.vehicle-card,
-.video-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 180px;
-  border-radius: 24px;
-  border: 1px solid #e7e5e4;
-  background: #fff;
-}
-
-.vehicle-card p,
-.video-placeholder p {
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: #78716c;
-}
-
-.vehicle-card__body {
-  position: relative;
-  width: 88px;
-  height: 156px;
-  border: 2px solid #94a3b8;
-  border-radius: 34px;
-  background: linear-gradient(180deg, #fff, #f8fafc);
-}
-
-.vehicle-card__roof {
-  position: absolute;
-  top: 18px;
-  left: 18px;
-  right: 18px;
-  bottom: 18px;
-  border: 2px solid #cbd5e1;
-  border-radius: 28px;
-}
-
-.vehicle-card__window {
-  position: absolute;
-  left: 22px;
-  right: 22px;
-  height: 24px;
-  border: 2px solid #cbd5e1;
-  background: #f8fafc;
-}
-
-.vehicle-card__window--front {
-  top: 18px;
-  border-radius: 14px 14px 6px 6px;
-}
-
-.vehicle-card__window--rear {
-  bottom: 18px;
-  border-radius: 6px 6px 14px 14px;
-}
-
-.video-placeholder__icon {
-  font-size: 38px;
+  overflow-y: auto;
 }
 
 .workspace__right {
@@ -400,19 +374,6 @@ function onPasswordInput(value: string) {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.map-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 255, 255, 0.45);
-  pointer-events: none;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
 .legend-card {
   position: absolute;
   top: 18px;
@@ -454,6 +415,40 @@ function onPasswordInput(value: string) {
   height: 3px;
   border-radius: 999px;
   background: #93c5fd;
+}
+
+.camera-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: rgba(0, 0, 0, 0.92);
+}
+
+.camera-overlay__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.camera-overlay__header button {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.camera-overlay__body {
+  min-height: 0;
+  padding: 10px;
+}
+
+.camera-overlay__timeline {
+  margin-top: 0;
 }
 
 .analysis-panel {
@@ -556,3 +551,4 @@ function onPasswordInput(value: string) {
   }
 }
 </style>
+

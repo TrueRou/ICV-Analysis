@@ -1,5 +1,7 @@
 package fun.turou.icvanalysis.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import fun.turou.icvanalysis.payload.MillimeterWaveLidarImportResponse;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.MillimeterWaveLidarFrameResponse;
@@ -19,6 +21,7 @@ import java.time.LocalDateTime;
 @RestController
 @RequestMapping("/lidar/mw")
 @RequiredArgsConstructor
+@SaCheckLogin
 public class MillimeterWaveLidarController {
 
     private final IMillimeterWaveLidarService millimeterWaveLidarService;
@@ -30,10 +33,12 @@ public class MillimeterWaveLidarController {
      * @param sensorId     传感器ID，如0
      */
     @PostMapping("/import")
+    @SaCheckPermission("mmwave:import")
     public CommonResponse<MillimeterWaveLidarImportResponse> importFile(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "sensorId", defaultValue = "0") int sensorId) {
-        return CommonResponse.success(millimeterWaveLidarService.importData(file, sensorId));
+            @RequestParam(value = "sensorId", defaultValue = "0") int sensorId,
+            @RequestParam(value = "samplingRatio", defaultValue = "1") int samplingRatio) {
+        return CommonResponse.success(millimeterWaveLidarService.importData(file, sensorId, samplingRatio));
     }
 
     /**
