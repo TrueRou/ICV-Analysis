@@ -171,4 +171,9 @@ public class UserService implements IUserService {
         }
         return jwt;
     }
+
+    @Override
+    public User getUserById(int id) {
+        return userMapper.selectOneById(id);
+    }
 }

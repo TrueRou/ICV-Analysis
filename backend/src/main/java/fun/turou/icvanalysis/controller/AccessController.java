@@ -39,7 +39,7 @@ public class AccessController {
     @SaCheckPermission(value = "user:access", orRole = "admin")
     public CommonResponse<UserAccessResponse> getCurrentUserAccess() {
         int userId = StpUtil.getLoginIdAsInt();
-        User currentUser = User.create().setId(userId);
+        User currentUser = userService.getUserById(userId);
         return CommonResponse.success(authorizationService.getUserAccess(currentUser));
     }
 

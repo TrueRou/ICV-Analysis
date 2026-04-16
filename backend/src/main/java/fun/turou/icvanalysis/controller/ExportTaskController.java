@@ -46,9 +46,7 @@ public class ExportTaskController {
     @SaCheckPermission("export:create")
     public CommonResponse<ExportTaskResponse> createTask(
             @RequestBody @Valid ExportTaskCreateRequest request) {
-        int userId = StpUtil.getLoginIdAsInt();
-        User currentUser = User.create().setId(userId);
-        return CommonResponse.success(exportTaskService.createTask(currentUser, request));
+        return CommonResponse.success(exportTaskService.createTask( request));
     }
 
     /**
@@ -58,9 +56,7 @@ public class ExportTaskController {
      */
     @GetMapping("/tasks/{taskId}")
     public CommonResponse<ExportTaskResponse> getTask(@PathVariable Integer taskId) {
-        int userId = StpUtil.getLoginIdAsInt();
-        User currentUser = User.create().setId(userId);
-        return CommonResponse.success(exportTaskService.getTask(taskId, currentUser));
+         return CommonResponse.success(exportTaskService.getTask(taskId));
     }
 
     /**
@@ -71,9 +67,7 @@ public class ExportTaskController {
      */
     @GetMapping("/tasks/{taskId}/download")
     public ResponseEntity<Resource> downloadTaskFile(@PathVariable Integer taskId) throws IOException {
-        int userId = StpUtil.getLoginIdAsInt();
-        User currentUser = User.create().setId(userId);
-        Path path = exportTaskService.getDownloadPath(taskId, currentUser);
+        Path path = exportTaskService.getDownloadPath(taskId);
         Resource resource = new FileSystemResource(path);
 
         return ResponseEntity.ok()

@@ -96,4 +96,12 @@ public interface IUserService {
      * @return 刷新令牌字符串
      */
     String generateRefreshToken(User user);
+
+    /**
+     * 根据用户ID获取用户信息
+     *
+     * @param userId 用户ID
+     * @return 用户实体对象
+     */
+    User getUserById(int userId);
 }
