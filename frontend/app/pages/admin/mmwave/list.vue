@@ -22,6 +22,8 @@
         <ElSpace>
           <ElButton type="primary" @click="onSearch">查询</ElButton>
           <ElButton @click="resetFilters">重置</ElButton>
+          <ElButton :loading="exportingMode === 'summary'" @click="exportByMode('summary')">导出数据</ElButton>
+          <ElButton type="success" plain :loading="exportingMode === 'detail'" @click="exportByMode('detail')">导出整表</ElButton>
         </ElSpace>
       </ElFormItem>
     </ElForm>
@@ -59,13 +61,14 @@
 import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useICVApi, type MillimeterWaveLidarScanResponse } from '~/composables/useICVApi'
+import { useICVApi, type ExportMode, type MillimeterWaveLidarScanResponse } from '~/composables/useICVApi'
 
 const api = useICVApi()
 const router = useRouter()
 
 const loading = ref(false)
 const records = ref<MillimeterWaveLidarScanResponse[]>([])
+const exportingMode = ref<ExportMode | null>(null)
 const query = reactive({
   fileName: '',
   startTime: '',
@@ -76,6 +79,11 @@ const pager = reactive({
   pageSize: 20,
   total: 0,
 })
+
+const MMWAVE_SCAN_FIELDS: Record<ExportMode, string[]> = {
+  summary: ['id', 'file_name', 'sensor_id', 'total_frames', 'objects_stored', 'status', 'created_at'],
+  detail: ['id', 'file_name', 'sensor_id', 'total_frames', 'objects_stored', 'status', 'created_at']
+}
 
 const loadData = async () => {
   if ((query.startTime && !query.endTime) || (!query.startTime && query.endTime)) {
@@ -114,6 +122,68 @@ const resetFilters = async () => {
   query.endTime = ''
   pager.page = 1
   await loadData()
+}
+
+const waitForTaskCompletion = async (taskId: number) => {
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const current = await api.getExportTask(taskId)
+    if (current.status === 'COMPLETED') {
+      return current
+    }
+    if (current.status === 'FAILED') {
+      throw new Error(current.errorMessage || '导出任务失败')
+    }
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+  throw new Error('导出任务超时，请稍后重试')
+}
+
+const triggerDownload = async (taskId: number, fallbackName: string) => {
+  const blob = await api.downloadExportTask(taskId)
+  const objectUrl = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = objectUrl
+  anchor.download = fallbackName
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(objectUrl)
+}
+
+const exportByMode = async (mode: ExportMode) => {
+  if ((query.startTime && !query.endTime) || (!query.startTime && query.endTime)) {
+    ElMessage.warning('导出前请同时填写开始和结束时间')
+    return
+  }
+
+  exportingMode.value = mode
+  try {
+    const created = await api.createExportTask({
+      taskName: `mmwave-scan-${mode}-${new Date().toISOString()}`,
+      dataType: 'mmwave',
+      dataset: 'mmwave.scan',
+      mode,
+      fields: MMWAVE_SCAN_FIELDS[mode],
+      startTime: query.startTime || undefined,
+      endTime: query.endTime || undefined,
+      filters: {
+        fileName: query.fileName || undefined,
+        startTime: query.startTime || undefined,
+        endTime: query.endTime || undefined,
+      },
+    })
+
+    ElMessage.success(`导出任务已创建（#${created.id}），正在后台处理...`)
+    const completed = await waitForTaskCompletion(created.id)
+    await triggerDownload(completed.id, completed.fileName || `mmwave-scan-${mode}.csv`)
+    ElMessage.success('导出完成，已开始下载')
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '导出失败')
+  }
+  finally {
+    exportingMode.value = null
+  }
 }
 
 onMounted(loadData)

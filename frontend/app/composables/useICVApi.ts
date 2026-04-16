@@ -192,14 +192,27 @@ interface MillimeterWaveLidarFrameResponse {
   createdAt: string
 }
 
+type ExportDataset =
+  | 'gnss.data'
+  | 'lidar.scan'
+  | 'lidar.frame'
+  | 'lidar.point'
+  | 'mmwave.scan'
+  | 'mmwave.object'
+
+type ExportMode = 'summary' | 'detail'
+
 interface ExportTaskCreateRequest {
   taskName: string
   dataType: 'gnss' | 'lidar' | 'mmwave'
+  dataset?: ExportDataset
+  mode?: ExportMode
   sourceTable?: string
   timeColumn?: string
+  filters?: Record<string, unknown>
   fields: string[]
-  startTime: string
-  endTime: string
+  startTime?: string
+  endTime?: string
   batchSize?: number
 }
 
@@ -208,12 +221,15 @@ interface ExportTaskResponse {
   userId: number
   taskName: string
   dataType: string
+  dataset?: ExportDataset
+  mode?: ExportMode
   status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
   fields: string[]
+  filters?: Record<string, unknown>
   sourceTable: string
   timeColumn: string
-  startTime: string
-  endTime: string
+  startTime?: string
+  endTime?: string
   fileName?: string
   downloadUrl?: string
   errorMessage?: string
@@ -512,6 +528,23 @@ export const useICVApi = () => {
   }
 
   /**
+   * 分页查询导出任务
+   */
+  const listExportTasks = async (params: {
+    page?: number
+    pageSize?: number
+    status?: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | ''
+    taskName?: string
+  }): Promise<PageResponse<ExportTaskResponse>> => {
+    const query = new URLSearchParams()
+    query.append('page', String(params.page || 1))
+    query.append('size', String(params.pageSize || 20))
+    if (params.status) query.append('status', params.status)
+    if (params.taskName) query.append('taskName', params.taskName)
+    return request<PageResponse<ExportTaskResponse>>(`/exports/tasks?${query}`)
+  }
+
+  /**
    * 查询导出任务详情
    */
   const getExportTask = async (taskId: number): Promise<ExportTaskResponse> => {
@@ -553,6 +586,7 @@ export const useICVApi = () => {
 
     // Export
     createExportTask,
+    listExportTasks,
     getExportTask,
     downloadExportTask,
   }
@@ -571,5 +605,7 @@ export type {
   MillimeterWaveLidarFrameResponse,
   ExportTaskCreateRequest,
   ExportTaskResponse,
+  ExportDataset,
+  ExportMode,
   PageResponse,
 }

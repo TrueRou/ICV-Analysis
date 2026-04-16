@@ -3,12 +3,11 @@ package fun.turou.icvanalysis.controller;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.stp.StpUtil;
-import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.payload.ExportTaskCreateRequest;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.ExportTaskResponse;
+import fun.turou.icvanalysis.payload.common.PageResponse;
 import fun.turou.icvanalysis.service.ExportTaskService;
-import fun.turou.icvanalysis.service.IUserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
@@ -20,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -46,7 +46,20 @@ public class ExportTaskController {
     @SaCheckPermission("export:create")
     public CommonResponse<ExportTaskResponse> createTask(
             @RequestBody @Valid ExportTaskCreateRequest request) {
-        return CommonResponse.success(exportTaskService.createTask( request));
+        Integer userId = StpUtil.getLoginIdAsInt();
+        return CommonResponse.success(exportTaskService.createTask(userId, request));
+    }
+
+    /**
+     * 分页查询导出任务列表
+     */
+    @GetMapping("/tasks")
+    public CommonResponse<PageResponse<ExportTaskResponse>> listTasks(
+            @RequestParam(value = "page", defaultValue = "1") Integer page,
+            @RequestParam(value = "size", defaultValue = "20") Integer size,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "taskName", required = false) String taskName) {
+        return CommonResponse.success(exportTaskService.listTasks(page, size, status, taskName));
     }
 
     /**
