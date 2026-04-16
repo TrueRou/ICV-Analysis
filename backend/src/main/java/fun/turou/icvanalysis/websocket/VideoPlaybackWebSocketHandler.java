@@ -132,32 +132,57 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         // derive time range from frame timestamps for GNSS query
         long firstMs = frames.getFirst().getTimestamp();
         long lastMs = frames.getLast().getTimestamp();
-        LocalDateTime startTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(firstMs), ZoneId.systemDefault());
-        LocalDateTime endTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(lastMs), ZoneId.systemDefault());
+        long videoDurationMs = lastMs - firstMs;
 
-        // query GNSS data for the same time range
-        List<GnssData> gnssList = gnssDataMapper.selectListByQuery(
-                QueryWrapper.create()
-                        .between("timestamp", startTime, endTime)
-                        .orderBy("timestamp", true)
-        );
+        List<GnssData> gnssList;
+        List<PlaybackFrame> playbackFrames;
 
-        List<PlaybackFrame> playbackFrames = buildPlaybackFrames(frames, gnssList);
+        if (cmd.gnssStartTime() != null && !cmd.gnssStartTime().isBlank()) {
+            // manual GNSS mode: offset-based alignment
+            LocalDateTime gnssStart;
+            try {
+                gnssStart = LocalDateTime.parse(cmd.gnssStartTime(), DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            } catch (Exception e) {
+                sendError(rawSession, "gnssStartTime 格式错误，请使用 ISO 8601: " + e.getMessage());
+                return;
+            }
+            LocalDateTime gnssEnd = gnssStart.plus(videoDurationMs, ChronoUnit.MILLIS);
+
+            gnssList = gnssDataMapper.selectListByQuery(
+                    QueryWrapper.create()
+                            .between("timestamp", gnssStart, gnssEnd)
+                            .orderBy("timestamp", true)
+            );
+
+            long gnssStartMs = toEpochMs(gnssStart);
+            playbackFrames = buildPlaybackFramesWithOffset(frames, gnssList, gnssStartMs, firstMs);
+        } else {
+            // automatic mode: match by absolute timestamp
+            LocalDateTime startTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(firstMs), ZoneId.systemDefault());
+            LocalDateTime endTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(lastMs), ZoneId.systemDefault());
+
+            gnssList = gnssDataMapper.selectListByQuery(
+                    QueryWrapper.create()
+                            .between("timestamp", startTime, endTime)
+                            .orderBy("timestamp", true)
+            );
+
+            playbackFrames = buildPlaybackFrames(frames, gnssList);
+        }
 
         WebSocketSession decoratedSession = new ConcurrentWebSocketSessionDecorator(rawSession, 10_000, 5 * 1024 * 1024);
         PlaybackSession ps = new PlaybackSession(decoratedSession, playbackFrames);
         sessions.put(sessionId, ps);
 
         // send ready message with metadata before starting
-        long durationMs = frames.getLast().getTimestamp() - frames.getFirst().getTimestamp();
         PlaybackReadyMessage readyMsg = new PlaybackReadyMessage(
-                frames.size(), gnssList.size(), !gnssList.isEmpty(), durationMs, cameraId
+                frames.size(), gnssList.size(), !gnssList.isEmpty(), videoDurationMs, cameraId
         );
         CommonResponse<PlaybackReadyMessage> readyResp = new CommonResponse<>(200, "ready", readyMsg);
         decoratedSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(readyResp)));
 
         log.info("开始回放: session={}, videoId={}, camera={}, frames={}, gnss={}, duration={}ms",
-                sessionId, cmd.videoId, cameraId, frames.size(), gnssList.size(), durationMs);
+                sessionId, cmd.videoId, cameraId, frames.size(), gnssList.size(), videoDurationMs);
 
         ps.start();
     }
@@ -218,6 +243,43 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
     private long toEpochMs(LocalDateTime ldt) {
         return ldt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+    }
+
+    /**
+     * 偏移对齐模式：frame0 对应 gnssStartMs，后续帧按偏移量匹配最近 GNSS 点
+     */
+    private List<PlaybackFrame> buildPlaybackFramesWithOffset(
+            List<VideoFrameRecord> frames, List<GnssData> gnssList, long gnssStartMs, long firstFrameMs) {
+        List<PlaybackFrame> result = new ArrayList<>(frames.size());
+        int gnssIdx = 0;
+        int totalFrames = frames.size();
+
+        for (int i = 0; i < totalFrames; i++) {
+            VideoFrameRecord frame = frames.get(i);
+            long frameOffset = frame.getTimestamp() - firstFrameMs;
+            long gnssQueryTimeMs = gnssStartMs + frameOffset;
+
+            GnssPoint gnssPoint = null;
+            if (!gnssList.isEmpty()) {
+                while (gnssIdx < gnssList.size() - 1) {
+                    long currentDiff = Math.abs(toEpochMs(gnssList.get(gnssIdx).getTimestamp()) - gnssQueryTimeMs);
+                    long nextDiff = Math.abs(toEpochMs(gnssList.get(gnssIdx + 1).getTimestamp()) - gnssQueryTimeMs);
+                    if (nextDiff < currentDiff) {
+                        gnssIdx++;
+                    } else {
+                        break;
+                    }
+                }
+                GnssData matched = gnssList.get(gnssIdx);
+                gnssPoint = new GnssPoint(
+                        matched.getLatitude(), matched.getLongitude(),
+                        matched.getAltitude(), matched.getHeading(), matched.getV()
+                );
+            }
+
+            result.add(new PlaybackFrame(i, totalFrames, frame.getTimestamp(), frame.getImagePath(), gnssPoint));
+        }
+        return result;
     }
 
     // --- session management ---

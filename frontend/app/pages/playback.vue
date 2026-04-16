@@ -97,11 +97,46 @@
       <span class="min-w-24 text-right text-xs text-gray-300">{{ progressText }}</span>
       <span class="min-w-20 text-right text-xs text-gray-400">{{ timestampText }}</span>
     </footer>
+
+    <!-- GNSS start time selector dialog -->
+    <el-dialog
+      v-model="showGnssSelector"
+      title="未匹配到 GNSS 数据"
+      width="480px"
+      :close-on-click-modal="false"
+    >
+      <p class="mb-4 text-sm text-gray-400">
+        自动匹配未找到对应时间段的 GNSS 数据，请手动选择 GNSS 起始时间。
+      </p>
+      <el-select
+        v-model="selectedGnssStartTime"
+        placeholder="选择 GNSS 起始时间"
+        filterable
+        class="w-full"
+        :loading="gnssTimestampsLoading"
+      >
+        <el-option
+          v-for="ts in gnssTimestamps"
+          :key="ts"
+          :label="ts.replace('T', ' ')"
+          :value="ts"
+        />
+      </el-select>
+      <template v-if="gnssTimestamps.length === 0 && !gnssTimestampsLoading">
+        <p class="mt-2 text-xs text-red-400">暂无可用的 GNSS 数据</p>
+      </template>
+      <template #footer>
+        <el-button @click="showGnssSelector = false">取消</el-button>
+        <el-button type="primary" :disabled="!selectedGnssStartTime" @click="onGnssStartTimeConfirm">
+          使用此时间开始回放
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PlaybackMap from '~/components/PlaybackMap.vue'
 
 definePageMeta({ layout: false })
@@ -134,6 +169,13 @@ const selectedVideoId = ref<number | null>(null)
 const videoFiles = ref<VideoFile[]>([])
 const videosLoading = ref(false)
 const playbackMapRef = ref<InstanceType<typeof PlaybackMap> | null>(null)
+
+const showGnssSelector = ref(false)
+const gnssTimestamps = ref<string[]>([])
+const selectedGnssStartTime = ref<string | null>(null)
+const gnssTimestampsLoading = ref(false)
+
+const { listGnssTimestamps } = useICVApi()
 
 const isPlaying = computed(() =>
   currentFrame.value?.state === 'playing' || currentFrame.value?.state === 'paused',
@@ -185,6 +227,8 @@ const onStart = () => {
   }
 
   if (selectedVideoId.value === null) return
+  selectedGnssStartTime.value = null
+  showGnssSelector.value = false
   playbackMapRef.value?.reset()
   connect()
 
@@ -197,6 +241,30 @@ const onStart = () => {
   }, 100)
 
   setTimeout(() => clearInterval(waitAndStart), 5000)
+}
+
+// when playback starts and no GNSS matched, show the selector
+watch(playbackInfo, async (info) => {
+  if (info && !info.hasGnss) {
+    showGnssSelector.value = true
+    gnssTimestampsLoading.value = true
+    try {
+      gnssTimestamps.value = await listGnssTimestamps()
+    } catch {
+      gnssTimestamps.value = []
+    } finally {
+      gnssTimestampsLoading.value = false
+    }
+  } else {
+    showGnssSelector.value = false
+  }
+})
+
+const onGnssStartTimeConfirm = () => {
+  if (!selectedVideoId.value || !selectedGnssStartTime.value) return
+  showGnssSelector.value = false
+  playbackMapRef.value?.reset()
+  startPlayback(selectedVideoId.value, 10, selectedGnssStartTime.value)
 }
 
 const formatFileSize = (bytes: number) => {
@@ -219,7 +287,7 @@ const onSeek = (val: number | number[]) => {
 onMounted(async () => {
   videosLoading.value = true
   try {
-    const resp = await fetch(`${config.public.apiBase}/api/v1/files`)
+    const resp = await fetch(`${config.public.apiBase}/video/files`)
     const json = await resp.json()
     if (json.success && Array.isArray(json.data)) {
       videoFiles.value = json.data

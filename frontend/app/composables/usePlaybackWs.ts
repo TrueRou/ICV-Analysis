@@ -37,6 +37,7 @@ interface PlaybackCommand {
   videoId?: number
   fps?: number
   seekFrame?: number
+  gnssStartTime?: string
 }
 
 export const usePlaybackWs = () => {
@@ -186,13 +187,13 @@ export const usePlaybackWs = () => {
     }
   }
 
-  const startPlayback = (videoId: number, fps = 10) => {
+  const startPlayback = (videoId: number, fps = 10, gnssStartTime?: string) => {
     gnssTrail.value = []
     currentFrame.value = null
     currentImageUrl.value = ''
     playbackInfo.value = null
     pendingMeta = null
-    sendCommand({ action: 'start', videoId, fps })
+    sendCommand({ action: 'start', videoId, fps, gnssStartTime })
   }
 
   const pause = () => sendCommand({ action: 'pause' })
