@@ -102,26 +102,28 @@ function onCameraPause() {
       <aside class="workspace__left">
         <ControlPanel @open-camera="toggleCamera" />
 
-        <MonitorInfoPanel
-          :current-point="monitor.currentPoint.value"
-          :highlighted-events="monitor.highlightedEvents.value"
-          :username="monitor.username.value"
-          :password="monitor.password.value"
-          :auth-loading="monitor.authLoading.value"
-          :auth-error="monitor.authError.value"
-          :current-user="monitor.currentUser.value"
-          :current-access="monitor.currentAccess.value"
-          :backend-connected="monitor.backendConnected.value"
-          :loading="monitor.loading.value"
-          :error-message="monitor.errorMessage.value"
-          :source-summary="monitor.sourceSummary.value"
-          @select-event="onMapSelect"
-          @update-username="onUsernameInput"
-          @update-password="onPasswordInput"
-          @login="monitor.login()"
-          @logout="monitor.logout()"
-          @refresh-gnss="monitor.loadAllGnssData()"
-        />
+        <div class="workspace__left-scroll">
+          <MonitorInfoPanel
+            :current-point="monitor.currentPoint.value"
+            :highlighted-events="monitor.highlightedEvents.value"
+            :username="monitor.username.value"
+            :password="monitor.password.value"
+            :auth-loading="monitor.authLoading.value"
+            :auth-error="monitor.authError.value"
+            :current-user="monitor.currentUser.value"
+            :current-access="monitor.currentAccess.value"
+            :backend-connected="monitor.backendConnected.value"
+            :loading="monitor.loading.value"
+            :error-message="monitor.errorMessage.value"
+            :source-summary="monitor.sourceSummary.value"
+            @select-event="onMapSelect"
+            @update-username="onUsernameInput"
+            @update-password="onPasswordInput"
+            @login="monitor.login()"
+            @logout="monitor.logout()"
+            @refresh-gnss="monitor.loadAllGnssData()"
+          />
+        </div>
       </aside>
 
       <main class="workspace__right">
@@ -189,7 +191,7 @@ function onCameraPause() {
           </div>
 
           <MonitorPlaybackPanel
-            v-else
+            v-else-if="monitor.mode.value === 'playback'"
             :playback-start="monitor.playbackStart.value"
             :playback-end="monitor.playbackEnd.value"
             :playback-index="monitor.playbackIndex.value"
@@ -205,6 +207,15 @@ function onCameraPause() {
             @toggle="monitor.togglePlayback()"
             @next="monitor.stepPlayback(1)"
           />
+
+          <div v-else class="mode-tip-card">
+            <strong>{{ monitor.mode.value === 'realtime' ? '实时监控模式' : '分析模式' }}</strong>
+            <p>
+              {{ monitor.mode.value === 'realtime'
+                ? '当前展示实时监控视图。切换到“回放”后可使用时间轴、起止点和倍速控制。'
+                : '当前展示分析视图。点击轨迹点或关键事件卡片可查看该时刻的目标信息。' }}
+            </p>
+          </div>
         </section>
 
         <section class="analysis-panel">
@@ -245,8 +256,9 @@ function onCameraPause() {
 }
 
 .workspace {
-  min-height: 100vh;
-  padding: 16px;
+  height: 100vh;
+  padding: 8px;
+  overflow: hidden;
   background:
     radial-gradient(circle at top left, rgba(15, 23, 42, 0.04), transparent 18%),
     #f3f4ef;
@@ -255,7 +267,7 @@ function onCameraPause() {
 .workspace__frame {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
-  min-height: calc(100vh - 32px);
+  height: calc(100vh - 16px);
   border-radius: 24px;
   overflow: hidden;
   border: 1px solid #d6d3d1;
@@ -266,19 +278,28 @@ function onCameraPause() {
 .workspace__left {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
+  gap: 12px;
+  padding: 12px;
   background: linear-gradient(180deg, #fffef8, #fbfaf4);
   border-right: 1px solid #e7e5e4;
+  overflow: hidden;
+}
+
+.workspace__left-scroll {
+  min-height: 0;
+  flex: 1;
   overflow-y: auto;
+  padding-right: 2px;
 }
 
 .workspace__right {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 14px;
-  padding: 18px;
+  grid-template-rows: auto auto minmax(0, 1fr) 132px;
+  gap: 10px;
+  padding: 14px;
   background: #0a0a0a;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .map-header {
@@ -291,7 +312,7 @@ function onCameraPause() {
 
 .map-header h1 {
   margin: 0;
-  font-size: 30px;
+  font-size: 26px;
   font-weight: 700;
 }
 
@@ -344,17 +365,18 @@ function onCameraPause() {
 .map-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .map-stat {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  border-radius: 18px;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, 0.08);
   color: #fafaf9;
+  min-height: 76px;
 }
 
 .map-stat span {
@@ -363,12 +385,13 @@ function onCameraPause() {
 }
 
 .map-stat strong {
-  font-size: 22px;
+  font-size: 20px;
 }
 
 .map-stage {
   position: relative;
-  min-height: 620px;
+  min-height: 0;
+  height: 100%;
   border-radius: 24px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -451,11 +474,38 @@ function onCameraPause() {
   margin-top: 0;
 }
 
+.mode-tip-card {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  width: min(360px, calc(100% - 36px));
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+  backdrop-filter: blur(12px);
+  z-index: 3;
+}
+
+.mode-tip-card strong,
+.mode-tip-card p {
+  margin: 0;
+}
+
+.mode-tip-card p {
+  margin-top: 8px;
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
 .analysis-panel {
-  padding: 18px;
-  border-radius: 20px;
+  padding: 14px 16px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.08);
   color: #fafaf9;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .analysis-panel__header {
@@ -479,16 +529,17 @@ function onCameraPause() {
 }
 
 .analysis-panel__note {
-  margin-top: 10px;
+  margin-top: 8px;
   color: #cbd5e1;
-  line-height: 1.8;
+  line-height: 1.6;
+  font-size: 13px;
 }
 
 .analysis-panel__targets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 14px;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .target-card {
@@ -496,8 +547,8 @@ function onCameraPause() {
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  padding: 14px;
-  border-radius: 16px;
+  padding: 10px 12px;
+  border-radius: 14px;
   background: rgba(248, 250, 252, 0.92);
   color: #0f172a;
 }
@@ -509,13 +560,13 @@ function onCameraPause() {
 }
 
 .target-card p {
-  margin-top: 6px;
+  margin-top: 4px;
   color: #64748b;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .target-card span {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   color: #ea580c;
 }
@@ -533,6 +584,7 @@ function onCameraPause() {
 @media (max-width: 1080px) {
   .workspace__frame {
     grid-template-columns: 1fr;
+    height: auto;
   }
 
   .workspace__left {
@@ -548,6 +600,11 @@ function onCameraPause() {
   .map-stats,
   .analysis-panel__targets {
     grid-template-columns: 1fr;
+  }
+
+  .workspace {
+    height: auto;
+    overflow: auto;
   }
 }
 </style>

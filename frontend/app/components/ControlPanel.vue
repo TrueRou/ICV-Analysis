@@ -1,33 +1,31 @@
 <template>
-  <div class="flex h-screen w-[30vw] min-w-65 shrink-0 flex-col bg-[#F9FBF6] p-[1.5vw] text-[#222] max-md:w-[40vw] select-none cursor-default [&_*:focus]:outline-none">
-    <div class="basis-[12%]">
+  <div class="control-shell">
+    <div class="control-shell__top">
       <button
-        class="flex h-[4.5vw] w-[4.5vw] min-h-15 min-w-15 max-h-20 max-w-20 cursor-pointer items-center justify-center overflow-hidden rounded-full border-0 bg-[#F9FBF6] transition-all duration-200 hover:scale-110 hover:bg-[#e0e0e0] active:scale-95"
+        class="control-button"
         @click="openAdmin"
       >
         <img
           src="../assets/images/setting_transparent.png"
           alt="setting"
-          class="h-[70%] w-[70%] object-contain"
+          class="control-button__icon control-button__icon--setting"
           draggable="false"
         />
       </button>
     </div>
 
-    <div class="flex basis-[48%] items-center justify-center">
-      <img src="../assets/images/car_transparent.png" alt="car" class="max-h-[80%] max-w-[80%] object-contain" draggable="false" />
+    <div class="control-shell__vehicle">
+      <img src="../assets/images/car_transparent.png" alt="car" class="control-shell__vehicle-image" draggable="false" />
     </div>
 
-    <div class="flex basis-[15%] items-center justify-center">
+    <div class="control-shell__camera">
       <button
-        class="mt-[6vh] flex h-[4.5vw] w-[4.5vw] min-h-15 min-w-15 max-h-20 max-w-20 cursor-pointer items-center justify-center overflow-hidden rounded-full border-0 bg-[#F9FBF6] transition-all duration-200 hover:scale-110 hover:bg-[#e0e0e0] active:scale-95"
+        class="control-button"
         @click="openCamera"
       >
-        <img src="../assets/images/camera_transparent.png" alt="camera" class="h-[120%] w-[120%] object-contain" draggable="false" />
+        <img src="../assets/images/camera_transparent.png" alt="camera" class="control-button__icon control-button__icon--camera" draggable="false" />
       </button>
     </div>
-
-    <div class="basis-[25%]"></div>
   </div>
 </template>
 
@@ -48,3 +46,73 @@ const openAdmin = () => {
 }
 
 </script>
+
+<style scoped>
+.control-shell {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  min-height: 300px;
+  height: 300px;
+  padding: 14px 8px;
+  border-radius: 26px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(180deg, #fdfcf7, #f8f7f0);
+}
+
+.control-shell__top,
+.control-shell__camera {
+  display: flex;
+  justify-content: center;
+}
+
+.control-shell__vehicle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.control-shell__vehicle-image {
+  max-height: 180px;
+  max-width: 85%;
+  object-fit: contain;
+}
+
+.control-button {
+  display: flex;
+  width: 60px;
+  height: 60px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: #f9fbf6;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.control-button:hover {
+  transform: scale(1.08);
+  background: #ecebe2;
+}
+
+.control-button:active {
+  transform: scale(0.96);
+}
+
+.control-button__icon {
+  object-fit: contain;
+}
+
+.control-button__icon--setting {
+  width: 70%;
+  height: 70%;
+}
+
+.control-button__icon--camera {
+  width: 112%;
+  height: 112%;
+}
+</style>
