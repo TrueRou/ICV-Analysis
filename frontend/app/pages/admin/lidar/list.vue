@@ -21,8 +21,8 @@
           <ElSpace>
             <ElButton type="primary" @click="onSearch">查询</ElButton>
             <ElButton @click="resetFilters">重置</ElButton>
-            <ElButton :loading="exportingMode === 'summary'" @click="exportByMode('summary')">导出汇总</ElButton>
-            <ElButton type="success" plain :loading="exportingMode === 'detail'" @click="exportByMode('detail')">导出明细</ElButton>
+            <ElButton :loading="exportingMode === 'summary'" @click="exportByMode('summary')">导出数据</ElButton>
+            <ElButton type="success" plain :loading="exportingMode === 'detail'" @click="exportByMode('detail')">导出整表</ElButton>
           </ElSpace>
         </ElFormItem>
       </ElForm>

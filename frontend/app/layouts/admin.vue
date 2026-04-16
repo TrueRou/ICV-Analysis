@@ -43,7 +43,7 @@
         </el-sub-menu>
 
         <el-menu-item index="/admin/export">
-          <span>数据导出</span>
+          <span>导出任务</span>
         </el-menu-item>
       </el-menu>
     </aside>

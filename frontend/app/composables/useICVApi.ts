@@ -528,6 +528,23 @@ export const useICVApi = () => {
   }
 
   /**
+   * 分页查询导出任务
+   */
+  const listExportTasks = async (params: {
+    page?: number
+    pageSize?: number
+    status?: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | ''
+    taskName?: string
+  }): Promise<PageResponse<ExportTaskResponse>> => {
+    const query = new URLSearchParams()
+    query.append('page', String(params.page || 1))
+    query.append('size', String(params.pageSize || 20))
+    if (params.status) query.append('status', params.status)
+    if (params.taskName) query.append('taskName', params.taskName)
+    return request<PageResponse<ExportTaskResponse>>(`/exports/tasks?${query}`)
+  }
+
+  /**
    * 查询导出任务详情
    */
   const getExportTask = async (taskId: number): Promise<ExportTaskResponse> => {
@@ -569,6 +586,7 @@ export const useICVApi = () => {
 
     // Export
     createExportTask,
+    listExportTasks,
     getExportTask,
     downloadExportTask,
   }

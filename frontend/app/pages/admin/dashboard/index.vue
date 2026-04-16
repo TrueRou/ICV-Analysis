@@ -28,7 +28,6 @@
       <ElButton @click="go('/admin/gnss/list')">GNSS 数据列表</ElButton>
       <ElButton @click="go('/admin/mmwave/import')">毫米波数据导入</ElButton>
       <ElButton @click="go('/admin/mmwave/list')">毫米波数据列表</ElButton>
-      <ElButton @click="go('/admin/export')">数据导出</ElButton>
       <ElButton :loading="loading" @click="loadDashboard">刷新统计</ElButton>
     </ElSpace>
   </ElCard>

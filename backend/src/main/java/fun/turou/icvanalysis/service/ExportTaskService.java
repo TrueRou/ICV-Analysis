@@ -7,6 +7,7 @@ import fun.turou.icvanalysis.entity.ExportTask;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.payload.ExportTaskCreateRequest;
 import fun.turou.icvanalysis.payload.common.ExportTaskResponse;
+import fun.turou.icvanalysis.payload.common.PageResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -19,6 +20,7 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -89,6 +91,56 @@ public class ExportTaskService {
     }
 
     /**
+     * 分页查询导出任务列表
+     */
+    public PageResponse<ExportTaskResponse> listTasks(Integer page, Integer size, String status, String taskName) {
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : Math.min(size, 200);
+        int offset = (safePage - 1) * safeSize;
+
+        StringBuilder whereSql = new StringBuilder(" where 1 = 1 ");
+        List<Object> whereArgs = new ArrayList<>();
+        if (status != null && !status.isBlank()) {
+            whereSql.append(" and status = ?");
+            whereArgs.add(status.trim().toUpperCase(Locale.ROOT));
+        }
+        if (taskName != null && !taskName.isBlank()) {
+            whereSql.append(" and task_name like ?");
+            whereArgs.add("%" + taskName.trim() + "%");
+        }
+
+        String countSql = "select count(*) from tbl_export_task" + whereSql;
+        Long total = jdbcTemplate.query(
+            countSql,
+            rs -> rs.next() ? rs.getLong(1) : 0L,
+            whereArgs.toArray());
+
+        String querySql = "select id, user_id, data_type, dataset, export_mode, task_name, status, source_table, time_column, requested_fields, filters_json, start_time, end_time, file_name, file_path, error_message, created_at, updated_at, finished_at "
+                + "from tbl_export_task"
+                + whereSql
+                + " order by created_at desc, id desc limit ? offset ?";
+
+        List<Object> queryArgs = new ArrayList<>(whereArgs);
+        queryArgs.add(safeSize);
+        queryArgs.add(offset);
+
+        List<ExportTaskResponse> items = jdbcTemplate.query(querySql, rs -> {
+            List<ExportTaskResponse> rows = new ArrayList<>();
+            while (rs.next()) {
+                rows.add(toResponse(fromResultSet(rs)));
+            }
+            return rows;
+        }, queryArgs.toArray());
+
+        PageResponse<ExportTaskResponse> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal(total == null ? 0L : total);
+        response.setItems(items);
+        return response;
+    }
+
+    /**
      * 获取导出文件的下载路径
       * <p>校验任务状态，确保文件存在后返回路径</p>
      */
@@ -136,33 +188,36 @@ public class ExportTaskService {
     private ExportTask findTask(Integer taskId) {
         ExportTask task = jdbcTemplate.query(
             "select id, user_id, data_type, dataset, export_mode, task_name, status, source_table, time_column, requested_fields, filters_json, start_time, end_time, file_name, file_path, error_message, created_at, updated_at, finished_at from tbl_export_task where id = ? limit 1",
-                rs -> rs.next() ? ExportTask.create()
-                        .setId(rs.getInt("id"))
-                        .setUserId(rs.getInt("user_id"))
-                        .setDataType(rs.getString("data_type"))
-                .setDataset(rs.getString("dataset"))
-                .setExportMode(rs.getString("export_mode"))
-                        .setTaskName(rs.getString("task_name"))
-                        .setStatus(rs.getString("status"))
-                        .setSourceTable(rs.getString("source_table"))
-                        .setTimeColumn(rs.getString("time_column"))
-                        .setRequestedFields(rs.getString("requested_fields"))
-                .setFiltersJson(rs.getString("filters_json"))
-                        .setStartTime(toLocalDateTime(rs.getTimestamp("start_time")))
-                        .setEndTime(toLocalDateTime(rs.getTimestamp("end_time")))
-                        .setFileName(rs.getString("file_name"))
-                        .setFilePath(rs.getString("file_path"))
-                        .setErrorMessage(rs.getString("error_message"))
-                        .setCreatedAt(toLocalDateTime(rs.getTimestamp("created_at")))
-                        .setUpdatedAt(toLocalDateTime(rs.getTimestamp("updated_at")))
-                        .setFinishedAt(toLocalDateTime(rs.getTimestamp("finished_at")))
-                        : null,
+            rs -> rs.next() ? fromResultSet(rs) : null,
                 taskId);
         if (task == null) {
             throw ICVAnalysisException.NOT_FOUND.with("导出任务不存在");
         }
         return task;
     }
+
+        private ExportTask fromResultSet(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return ExportTask.create()
+            .setId(rs.getInt("id"))
+            .setUserId(rs.getInt("user_id"))
+            .setDataType(rs.getString("data_type"))
+            .setDataset(rs.getString("dataset"))
+            .setExportMode(rs.getString("export_mode"))
+            .setTaskName(rs.getString("task_name"))
+            .setStatus(rs.getString("status"))
+            .setSourceTable(rs.getString("source_table"))
+            .setTimeColumn(rs.getString("time_column"))
+            .setRequestedFields(rs.getString("requested_fields"))
+            .setFiltersJson(rs.getString("filters_json"))
+            .setStartTime(toLocalDateTime(rs.getTimestamp("start_time")))
+            .setEndTime(toLocalDateTime(rs.getTimestamp("end_time")))
+            .setFileName(rs.getString("file_name"))
+            .setFilePath(rs.getString("file_path"))
+            .setErrorMessage(rs.getString("error_message"))
+            .setCreatedAt(toLocalDateTime(rs.getTimestamp("created_at")))
+            .setUpdatedAt(toLocalDateTime(rs.getTimestamp("updated_at")))
+                .setFinishedAt(toLocalDateTime(rs.getTimestamp("finished_at")));
+        }
 
     /** 将导出任务实体转换为响应 DTO */
     private ExportTaskResponse toResponse(ExportTask task) {
