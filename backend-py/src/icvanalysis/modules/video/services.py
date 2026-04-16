@@ -1,12 +1,15 @@
 import asyncio
+import uuid
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, UploadFile
 from loguru import logger
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from icvanalysis.infra import settings
 from icvanalysis.infra.engine import get_db
 from icvanalysis.infra.models import ProcessStatus, VideoFileRecord, VideoFrameRecord, VideoProcessRecord
 from icvanalysis.modules.video.processor import FrameData, VideoFrameProcessor
@@ -17,7 +20,6 @@ class VideoProcessService:
     def __init__(self, session: Annotated[AsyncSession, Depends(get_db)]):
         self.session = session
 
-    # 跟踪运行中的 processor 实例，用于取消
     _active_processors: dict[int, VideoFrameProcessor] = {}
 
     async def get_process(self, process_id: int) -> VideoProcessRecord | None:
@@ -30,43 +32,55 @@ class VideoProcessService:
         result = await self.session.exec(stmt)
         return list(result.all())
 
-    async def start_processing(
+    async def upload_and_process(
         self,
-        video_file_id: int,
+        file: UploadFile,
+        file_mtime_ms: int,
         quality: int = 70,
         frame_interval: int = 1,
         target_width: int | None = None,
         target_height: int | None = None,
     ) -> VideoProcessRecord:
-        video = await self.session.get(VideoFileRecord, video_file_id)
-        if not video:
-            raise ValueError("视频文件不存在")
+        # 保存视频文件到磁盘
+        video_dir = Path(settings.video_storage_path)
+        video_dir.mkdir(parents=True, exist_ok=True)
 
-        # 检查是否有正在处理的任务
-        result = await self.session.exec(
-            select(VideoProcessRecord)
-            .where(VideoProcessRecord.video_file_id == video_file_id)
-            .where(VideoProcessRecord.status == ProcessStatus.PROCESSING)
+        original_name = file.filename or "unknown.mp4"
+        stored_name = f"{uuid.uuid4()}{Path(original_name).suffix}"
+        file_path = video_dir / stored_name
+
+        content = await file.read()
+        file_path.write_bytes(content)
+
+        # 创建视频文件记录
+        video_record = VideoFileRecord(
+            original_name=original_name,
+            stored_name=stored_name,
+            file_path=str(file_path),
+            file_size=len(content),
+            file_type=file.content_type,
         )
-        existing = result.first()
-        if existing:
-            raise ValueError("该视频正在处理中")
+        self.session.add(video_record)
+        await self.session.flush()
 
-        record = VideoProcessRecord(
-            video_file_id=video_file_id,
-            original_name=video.original_name,
-            stored_name=video.stored_name,
-            video_path=video.file_path,
+        # 创建处理记录
+        process_record = VideoProcessRecord(
+            video_file_id=video_record.id,
+            original_name=original_name,
+            stored_name=stored_name,
+            video_path=str(file_path),
             compression_quality=quality,
             target_width=target_width,
             target_height=target_height,
             status=ProcessStatus.PENDING,
         )
-        self.session.add(record)
+        self.session.add(process_record)
         await self.session.flush()
 
-        asyncio.create_task(self._run_processing(record.id, video.file_path, video.original_name, quality, frame_interval, target_width, target_height))
-        return record
+        asyncio.create_task(
+            self._run_processing(process_record.id, str(file_path), original_name, file_mtime_ms, quality, frame_interval, target_width, target_height)
+        )
+        return process_record
 
     async def cancel_processing(self, process_id: int) -> VideoProcessRecord | None:
         record = await self.session.get(VideoProcessRecord, process_id)
@@ -85,6 +99,7 @@ class VideoProcessService:
         process_id: int,
         video_path: str,
         original_name: str,
+        file_mtime_ms: int,
         quality: int,
         frame_interval: int,
         target_width: int | None,
@@ -103,10 +118,10 @@ class VideoProcessService:
             compression_quality=quality,
             target_resolution=target_resolution,
             frame_interval=frame_interval,
+            file_mtime_ms=file_mtime_ms,
         )
         self._active_processors[process_id] = processor
 
-        # 批量缓冲
         frame_buffer: list[FrameData] = []
         batch_size = 100
 
@@ -115,7 +130,6 @@ class VideoProcessService:
 
         try:
             async with db_session() as session:
-                # 标记为处理中
                 record = await session.get(VideoProcessRecord, process_id)
                 if not record:
                     return
@@ -124,10 +138,8 @@ class VideoProcessService:
                 session.add(record)
                 await session.commit()
 
-                # 同步处理视频（在线程中运行）
                 stats = await asyncio.to_thread(processor.process_video, video_path, on_frame)
 
-                # 批量写入所有帧
                 for i in range(0, len(frame_buffer), batch_size):
                     batch = frame_buffer[i : i + batch_size]
                     for fd in batch:
@@ -148,7 +160,6 @@ class VideoProcessService:
                     await session.commit()
                     logger.debug("批量写入 {} 条帧记录", len(batch))
 
-                # 更新处理记录
                 record = await session.get(VideoProcessRecord, process_id)
                 if record and record.status != ProcessStatus.CANCELLED:
                     record.status = ProcessStatus.COMPLETED

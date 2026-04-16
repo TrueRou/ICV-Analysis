@@ -1,6 +1,5 @@
 package fun.turou.icvanalysis.config;
 
-import fun.turou.icvanalysis.service.IVideoFrameService;
 import fun.turou.icvanalysis.service.impl.GnssMqttService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -28,13 +27,10 @@ public class MqttConfig {
     @Value("${mqtt.broker.url:tcp://localhost:1883}")
     private String brokerUrl;
 
-    @Value("${mqtt.client.id:java-video-consumer-${random.uuid}}")
+    @Value("${mqtt.client.id:java-consumer-${random.uuid}}")
     private String clientId;
 
-    @Value("${mqtt.topics:icv/video/+/frame}")
-    private String[] topics;
-
-    @Value("${mqtt.gnss.topics:icv/gnss/+/data}")
+    @Value("${mqtt.gnss.topics:swu/vehicle/+/gnss}")
     private String[] gnssTopics;
 
     @Value("${mqtt.qos:1}")
@@ -46,10 +42,10 @@ public class MqttConfig {
     @Value("${mqtt.password:}")
     private String password;
 
-    @Value("${mqtt.connection.timeout:30}")
+    @Value("${mqtt.connection.timeout:10}")
     private int connectionTimeout;
 
-    @Value("${mqtt.keepalive.interval:60}")
+    @Value("${mqtt.keepalive.interval:20}")
     private int keepAliveInterval;
 
     @Bean
@@ -77,37 +73,6 @@ public class MqttConfig {
 
         factory.setConnectionOptions(options);
         return factory;
-    }
-
-    // ==================== 视频帧通道 ====================
-
-    @Bean
-    public MessageChannel videoMqttChannel() {
-        return new DirectChannel();
-    }
-
-    @Bean
-    public MessageProducer videoInbound() {
-        MqttPahoMessageDrivenChannelAdapter adapter = new MqttPahoMessageDrivenChannelAdapter(
-                clientId + "-video",
-                mqttClientFactory(),
-                topics
-        );
-
-        adapter.setCompletionTimeout(5000);
-        adapter.setConverter(new DefaultPahoMessageConverter());
-        adapter.setQos(qos);
-        adapter.setOutputChannel(videoMqttChannel());
-
-        log.info("MQTT Video Inbound 已配置，订阅 topics: {}", Arrays.toString(topics));
-
-        return adapter;
-    }
-
-    @Bean
-    @ServiceActivator(inputChannel = "videoMqttChannel")
-    public MessageHandler videoHandler(IVideoFrameService videoFrameService) {
-        return videoFrameService;
     }
 
     // ==================== GNSS 数据通道 ====================

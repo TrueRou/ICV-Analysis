@@ -1,6 +1,6 @@
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Tuple
 
@@ -59,11 +59,13 @@ class VideoFrameProcessor:
         compression_quality: int | None = None,
         target_resolution: Tuple[int, int] | None = None,
         frame_interval: int | None = None,
+        file_mtime_ms: int | None = None,
     ):
         self.camera_id = camera_id
         self.compression_quality = compression_quality or settings.video_compression_quality
         self.target_resolution = target_resolution
         self.frame_interval = frame_interval or settings.video_frame_interval
+        self.file_mtime_ms = file_mtime_ms
         self._cancelled = False
 
     def cancel(self):
@@ -109,6 +111,13 @@ class VideoFrameProcessor:
         )
         self._cancelled = False
 
+        # 文件修改时间即视频录制结束时间，反推每帧的实际时间
+        if self.file_mtime_ms is not None:
+            file_mtime = datetime.fromtimestamp(self.file_mtime_ms / 1000.0)
+        else:
+            file_mtime = datetime.fromtimestamp(path.stat().st_mtime)
+        video_start_time = file_mtime - timedelta(seconds=duration)
+
         logger.info("开始处理视频: {} ({:.2f}MB, {} 帧, {:.1f}fps)", path.name, path.stat().st_size / 1024 / 1024, total_frames, fps)
 
         frame_count = 0
@@ -125,6 +134,8 @@ class VideoFrameProcessor:
                     continue
 
                 timestamp_ms = int((frame_count / fps) * 1000) if fps > 0 else int(time.time() * 1000)
+                frame_seconds = frame_count / fps if fps > 0 else 0
+                frame_dt = video_start_time + timedelta(seconds=frame_seconds)
 
                 try:
                     image_bytes, w, h = self._compress_frame(frame)
@@ -132,7 +143,7 @@ class VideoFrameProcessor:
                         camera_id=self.camera_id,
                         frame_number=frame_count,
                         timestamp_ms=timestamp_ms,
-                        frame_datetime=datetime.now(),
+                        frame_datetime=frame_dt,
                         image_format="jpg",
                         width=w,
                         height=h,

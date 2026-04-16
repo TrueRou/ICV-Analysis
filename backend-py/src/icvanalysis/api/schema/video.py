@@ -3,14 +3,6 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
-class VideoProcessRequest(BaseModel):
-    video_file_id: int = Field(description="视频文件记录 ID")
-    quality: int = Field(default=70, ge=1, le=100, description="JPEG 压缩质量")
-    frame_interval: int = Field(default=1, ge=1, description="抽帧间隔")
-    target_width: int | None = Field(default=None, description="目标宽度")
-    target_height: int | None = Field(default=None, description="目标高度")
-
-
 class VideoProcessPublic(BaseModel):
     id: int
     video_file_id: int

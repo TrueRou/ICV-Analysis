@@ -32,7 +32,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/video")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 /**
  * 视频处理流程控制器。
  * <p>
@@ -44,6 +43,21 @@ public class VideoController {
     private final VideoFrameRecordMapper videoFrameMapper;
     private final VideoProcessRecordMapper processRecordMapper;
     private final ImageStorageService imageStorageService;
+
+    /**
+     * 获取所有已有帧数据的摄像头标识列表。
+     *
+     * @return 去重后的 cameraId 列表
+     */
+    @GetMapping("/frames/cameras")
+    public ResponseEntity<List<String>> listCameraIds() {
+        List<String> cameraIds = videoFrameMapper.selectListByQuery(QueryWrapper.create())
+                .stream()
+                .map(VideoFrameRecord::getCameraId)
+                .distinct()
+                .toList();
+        return ResponseEntity.ok(cameraIds);
+    }
 
     /**
      * 按摄像头与时间范围查询回放帧列表。

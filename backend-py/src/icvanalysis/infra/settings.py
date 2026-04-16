@@ -11,6 +11,7 @@ app_debug = os.environ.get("ICV_DEBUG", "false").lower() == "true"
 log_level = os.environ.get("ICV_LOG_LEVEL", "INFO")
 storage_path = os.environ.get("ICV_STORAGE_PATH", "./.data")
 image_storage_path = os.environ.get("ICV_IMAGE_STORAGE_PATH", "./uploads/images")
+video_storage_path = os.environ.get("ICV_VIDEO_STORAGE_PATH", "./uploads/videos")
 
 # database
 database_url = os.environ.get("ICV_DATABASE_URL", "mysql+asyncmy://root@localhost:3306/icvanalysis")
