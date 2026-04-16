@@ -148,18 +148,32 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             }
             LocalDateTime gnssEnd = gnssStart.plus(videoDurationMs, ChronoUnit.MILLIS);
 
+            // add tolerance: 30 seconds before and after
+            LocalDateTime queryStart = gnssStart.minus(30, ChronoUnit.SECONDS);
+            LocalDateTime queryEnd = gnssEnd.plus(30, ChronoUnit.SECONDS);
+
             gnssList = gnssDataMapper.selectListByQuery(
                     QueryWrapper.create()
-                            .between("timestamp", gnssStart, gnssEnd)
+                            .between("timestamp", queryStart, queryEnd)
                             .orderBy("timestamp", true)
             );
 
             long gnssStartMs = toEpochMs(gnssStart);
             playbackFrames = buildPlaybackFramesWithOffset(frames, gnssList, gnssStartMs, firstMs);
         } else {
-            // automatic mode: match by absolute timestamp
-            LocalDateTime startTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(firstMs), ZoneId.systemDefault());
-            LocalDateTime endTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(lastMs), ZoneId.systemDefault());
+            // automatic mode: use frame datetime (wall-clock time) with tolerance
+            LocalDateTime firstDatetime = frames.getFirst().getDatetime();
+            LocalDateTime lastDatetime = frames.getLast().getDatetime();
+
+            if (firstDatetime == null || lastDatetime == null) {
+                // fallback: treat timestamp as epoch ms (legacy data)
+                firstDatetime = LocalDateTime.ofInstant(Instant.ofEpochMilli(firstMs), ZoneId.systemDefault());
+                lastDatetime = LocalDateTime.ofInstant(Instant.ofEpochMilli(lastMs), ZoneId.systemDefault());
+            }
+
+            // add tolerance: 30 seconds before and after to allow for clock drift
+            LocalDateTime startTime = firstDatetime.minus(30, ChronoUnit.SECONDS);
+            LocalDateTime endTime = lastDatetime.plus(30, ChronoUnit.SECONDS);
 
             gnssList = gnssDataMapper.selectListByQuery(
                     QueryWrapper.create()
@@ -167,7 +181,9 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
                             .orderBy("timestamp", true)
             );
 
-            playbackFrames = buildPlaybackFrames(frames, gnssList);
+            // use offset-based alignment with the actual datetime range
+            long gnssStartMs = toEpochMs(firstDatetime);
+            playbackFrames = buildPlaybackFramesWithOffset(frames, gnssList, gnssStartMs, firstMs);
         }
 
         WebSocketSession decoratedSession = new ConcurrentWebSocketSessionDecorator(rawSession, 10_000, 5 * 1024 * 1024);
@@ -179,7 +195,13 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
                 frames.size(), gnssList.size(), !gnssList.isEmpty(), videoDurationMs, cameraId
         );
         CommonResponse<PlaybackReadyMessage> readyResp = new CommonResponse<>(200, "ready", readyMsg);
-        decoratedSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(readyResp)));
+        try {
+            decoratedSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(readyResp)));
+        } catch (IOException | IllegalStateException e) {
+            log.warn("发送 ready 消息失败，会话已关闭: {}", e.getMessage());
+            cleanupSession(sessionId);
+            return;
+        }
 
         log.info("开始回放: session={}, videoId={}, camera={}, frames={}, gnss={}, duration={}ms",
                 sessionId, cmd.videoId, cameraId, frames.size(), gnssList.size(), videoDurationMs);
@@ -438,6 +460,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         }
 
         private void sendFrameMessage(PlaybackFrame frame, String state) {
+            if (!session.isOpen()) return;
             try {
                 PlaybackFrameMessage msg = new PlaybackFrameMessage(
                         frame.frameIndex(), frame.totalFrames(), frame.timestamp(),
@@ -452,8 +475,9 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
                     byte[] imageBytes = Files.readAllBytes(imagePath);
                     session.sendMessage(new BinaryMessage(imageBytes));
                 }
-            } catch (IOException e) {
+            } catch (IOException | IllegalStateException e) {
                 log.warn("发送回放帧失败: {}", e.getMessage());
+                shutdown();
             }
         }
     }
