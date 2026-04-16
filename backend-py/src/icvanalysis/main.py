@@ -6,7 +6,7 @@ from loguru import logger
 
 from icvanalysis.api.middleware import cors, error
 from icvanalysis.api.router import router as api_router
-from icvanalysis.infra import logging, settings
+from icvanalysis.infra import engine, logging, settings
 
 logging.init_logger()
 
@@ -14,7 +14,9 @@ logging.init_logger()
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator:
     logger.patch(logging.source("", "")).info(f"Listening at http://{settings.app_host}:{settings.app_port}")
+    await engine.init_db()
     yield
+    await engine.db_engine.dispose()
 
 
 def create_app() -> FastAPI:
