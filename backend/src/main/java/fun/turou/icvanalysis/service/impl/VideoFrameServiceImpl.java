@@ -1,33 +1,44 @@
-package fun.turou.icvanalysis.service;
+package fun.turou.icvanalysis.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import fun.turou.icvanalysis.entity.VideoFrameRecord;
 import fun.turou.icvanalysis.mapper.VideoFrameRecordMapper;
+import fun.turou.icvanalysis.payload.VideoFrameMessage;
+import fun.turou.icvanalysis.service.IVideoFrameService;
+import fun.turou.icvanalysis.service.ImageStorageService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessagingException;
+import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.*;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 视频帧批量处理器
- * 使用生产者-消费者模式，批量写入数据库以提高性能
+ * 视频帧服务实现
+ * <p>
+ * 集成 MQTT 消息消费、内存队列缓冲与多线程批量落库能力。
  */
 @Slf4j
-@Component
+@Service
 @RequiredArgsConstructor
-public class VideoFrameBatchProcessor {
+public class VideoFrameServiceImpl implements IVideoFrameService {
 
     private final VideoFrameRecordMapper videoFrameRepository;
     private final ImageStorageService imageStorageService;
+    private final ObjectMapper objectMapper;
 
     @Value("${video.frame.batch.size:100}")
     private int batchSize;
@@ -56,7 +67,7 @@ public class VideoFrameBatchProcessor {
     /**
      * 帧数据内部类
      */
-    public record FrameData(
+    private record FrameData(
             String cameraId,
             Long frameNumber,
             Double timestamp,
@@ -69,6 +80,9 @@ public class VideoFrameBatchProcessor {
             long enqueueTime
     ) {}
 
+    /**
+     * 初始化批量处理队列与消费者线程池。
+     */
     @PostConstruct
     public void init() {
         frameQueue = new LinkedBlockingQueue<>(queueSize);
@@ -84,6 +98,9 @@ public class VideoFrameBatchProcessor {
                 batchSize, batchTimeoutMs, queueSize, consumerThreads);
     }
 
+    /**
+     * 优雅关闭批量处理器，等待队列尽量清空后终止线程池。
+     */
     @PreDestroy
     public void shutdown() {
         log.info("正在关闭视频帧批量处理器...");
@@ -106,6 +123,7 @@ public class VideoFrameBatchProcessor {
             }
         } catch (InterruptedException e) {
             consumerExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
         }
 
         log.info("视频帧批量处理器已关闭. 总计处理: {} 帧, {} 批次, 平均队列等待: {} ms",
@@ -114,9 +132,83 @@ public class VideoFrameBatchProcessor {
     }
 
     /**
-     * 提交帧数据到队列
+     * 统一入口：处理 Spring Messaging 消息。
+     *
+     * @param message Spring 消息对象
+     * @throws MessagingException 当消息解析或处理失败时抛出
      */
-    public boolean submit(FrameData frameData) {
+    @Override
+    public void handleMessage(Message<?> message) throws MessagingException {
+        String topic = message.getHeaders().get("mqtt_receivedTopic", String.class);
+        String payload = message.getPayload().toString();
+
+        log.debug("收到 MQTT 消息 - Topic: {}, Payload 长度: {}", topic, payload.length());
+
+        try {
+            processFrameMessage(payload, topic);
+            log.debug("消息处理成功: {}", topic);
+        } catch (Exception e) {
+            log.error("处理 MQTT 消息失败 - Topic: {}, Error: {}", topic, e.getMessage(), e);
+            throw new MessagingException("处理视频帧消息失败", e);
+        }
+    }
+
+    /**
+     * 解析单条视频帧消息并提交至批量队列。
+     *
+     * @param payload 消息载荷（JSON）
+     * @param sourceTopic 源 MQTT 主题
+     */
+    @Override
+    public void processFrameMessage(String payload, String sourceTopic) {
+        try {
+            VideoFrameMessage message = objectMapper.readValue(payload, VideoFrameMessage.class);
+            log.debug("收到视频帧消息: camera={}, frame={}, topic={}",
+                    message.getCameraId(), message.getFrameNumber(), sourceTopic);
+
+            byte[] imageBytes = message.getImageBytes();
+            if (imageBytes == null || imageBytes.length == 0) {
+                log.error("图片数据为空: camera={}, frame={}",
+                        message.getCameraId(), message.getFrameNumber());
+                return;
+            }
+
+            // 创建帧数据并提交到批量处理器
+            FrameData frameData = new FrameData(
+                    message.getCameraId(),
+                    message.getFrameNumber(),
+                    message.getTimestamp(),
+                    message.getDatetime(),
+                    message.getImageFormat(),
+                    message.getWidth(),
+                    message.getHeight(),
+                    imageBytes,
+                    sourceTopic,
+                    System.currentTimeMillis()
+            );
+
+            boolean submitted = submit(frameData);
+            if (!submitted) {
+                log.warn("帧数据提交失败，队列已满: camera={}, frame={}",
+                        message.getCameraId(), message.getFrameNumber());
+            } else {
+                log.debug("帧数据已提交到批量处理器: camera={}, frame={}",
+                        message.getCameraId(), message.getFrameNumber());
+            }
+
+        } catch (Exception e) {
+            log.error("处理视频帧消息失败: {}", e.getMessage(), e);
+            throw new RuntimeException("处理视频帧失败", e);
+        }
+    }
+
+    /**
+     * 提交帧数据到队列
+        *
+        * @param frameData 帧数据
+        * @return 提交成功返回 {@code true}，否则返回 {@code false}
+     */
+    private boolean submit(FrameData frameData) {
         if (!running) {
             log.warn("处理器已关闭，无法提交帧数据");
             return false;
@@ -148,6 +240,9 @@ public class VideoFrameBatchProcessor {
             this.consumerId = id;
         }
 
+        /**
+         * 消费循环：拉取队列数据并按阈值触发批量刷新。
+         */
         @Override
         public void run() {
             log.info("批量消费者 {} 已启动", consumerId);
@@ -215,6 +310,8 @@ public class VideoFrameBatchProcessor {
 
         /**
          * 处理一批数据
+         *
+         * @param batch 待处理帧数据列表
          */
         private void processBatch(List<FrameData> batch) {
             List<VideoFrameRecord> records = new ArrayList<>(batch.size());
@@ -262,6 +359,8 @@ public class VideoFrameBatchProcessor {
 
         /**
          * 批量插入数据库 - 使用真正的批量 SQL 插入
+         *
+         * @param records 待写入的帧记录
          */
         private void batchInsert(List<VideoFrameRecord> records) {
             if (records.isEmpty()) return;
@@ -293,8 +392,11 @@ public class VideoFrameBatchProcessor {
 
     /**
      * 获取统计信息
+        *
+        * @return 队列长度、处理总量、批次数与平均排队耗时
      */
-    public String getStats() {
+    @Override
+    public String getProcessorStats() {
         return String.format(
                 "Queue: %d/%d, Processed: %d, Batches: %d, AvgQueueTime: %d ms",
                 frameQueue.size(), queueSize,

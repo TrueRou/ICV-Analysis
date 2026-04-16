@@ -14,6 +14,11 @@ import java.util.UUID;
 
 @Slf4j
 @Service
+/**
+ * 图片存储服务。
+ * <p>
+ * 当前支持文件系统存储，并预留 MinIO 扩展入口。
+ */
 public class ImageStorageService {
 
     @Value("${storage.type:filesystem}")
@@ -30,6 +35,14 @@ public class ImageStorageService {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy/MM/dd");
 
+    /**
+     * 存储图片内容并返回可持久化的相对路径。
+     *
+     * @param cameraId 摄像头标识
+     * @param imageBytes 图片字节数组
+     * @param format 图片格式（如 jpg、png）
+     * @return 存储后的相对路径
+     */
     public String storeImage(String cameraId, byte[] imageBytes, String format) {
         if ("minio".equalsIgnoreCase(storageType)) {
             return storeToMinIO(cameraId, imageBytes, format);
@@ -38,6 +51,14 @@ public class ImageStorageService {
         }
     }
 
+    /**
+     * 将图片写入本地文件系统。
+     *
+     * @param cameraId 摄像头标识
+     * @param imageBytes 图片字节数组
+     * @param format 图片格式
+     * @return 图片相对路径
+     */
     private String storeToFilesystem(String cameraId, byte[] imageBytes, String format) {
         try {
             String datePath = LocalDate.now().format(DATE_FORMATTER);
@@ -60,15 +81,35 @@ public class ImageStorageService {
         }
     }
 
+    /**
+     * MinIO 存储占位实现。
+     *
+     * @param cameraId 摄像头标识
+     * @param imageBytes 图片字节数组
+     * @param format 图片格式
+     * @return 当前回退为文件系统存储后的相对路径
+     */
     private String storeToMinIO(String cameraId, byte[] imageBytes, String format) {
         log.warn("MinIO 存储尚未实现，使用文件系统存储");
         return storeToFilesystem(cameraId, imageBytes, format);
     }
 
+    /**
+     * 将业务相对路径解析为本地绝对路径对象。
+     *
+     * @param relativePath 图片相对路径
+     * @return 本地路径对象
+     */
     public Path getImagePath(String relativePath) {
         return Paths.get(filesystemPath, relativePath);
     }
 
+    /**
+     * 删除指定图片。
+     *
+     * @param relativePath 图片相对路径
+     * @return 删除成功返回 {@code true}，否则返回 {@code false}
+     */
     public boolean deleteImage(String relativePath) {
         if ("minio".equalsIgnoreCase(storageType)) {
             return false;
