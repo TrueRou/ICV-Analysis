@@ -44,6 +44,13 @@ dependencies {
     implementation 'cn.hutool:hutool-http:5.8.41'
     implementation 'de.mkammerer:argon2-jvm:2.12'
     implementation("me.paulschwarz:spring-dotenv:4.0.0")
+
+    // MQTT & Storage
+    implementation 'org.springframework.integration:spring-integration-mqtt'
+    implementation 'org.springframework.integration:spring-integration-core'
+    implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'
+    implementation 'io.minio:minio:8.5.7'
+    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
 }
 
 tasks.named('test') {
