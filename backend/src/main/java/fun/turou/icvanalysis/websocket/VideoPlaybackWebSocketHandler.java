@@ -26,6 +26,8 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.*;
@@ -251,7 +253,8 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             String action,
             Long videoId,
             Integer fps,
-            Integer seekFrame
+            Integer seekFrame,
+            String gnssStartTime
     ) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

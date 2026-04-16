@@ -36,13 +36,6 @@ storage:
   filesystem:
     path: ${STORAGE_FS_PATH:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/uploads/images}
     videos: ${STORAGE_FS_VIDEOS:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/uploads/videos}
-video:
-  frame:
-    batch:
-      size: 100              # 每批处理帧数
-      timeoutMs: 1000        # 批量超时时间（毫秒）
-      queueSize: 1000        # 队列容量
-      consumerThreads: 4     # 消费者线程数
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
 websocket:
