@@ -192,14 +192,27 @@ interface MillimeterWaveLidarFrameResponse {
   createdAt: string
 }
 
+type ExportDataset =
+  | 'gnss.data'
+  | 'lidar.scan'
+  | 'lidar.frame'
+  | 'lidar.point'
+  | 'mmwave.scan'
+  | 'mmwave.object'
+
+type ExportMode = 'summary' | 'detail'
+
 interface ExportTaskCreateRequest {
   taskName: string
   dataType: 'gnss' | 'lidar' | 'mmwave'
+  dataset?: ExportDataset
+  mode?: ExportMode
   sourceTable?: string
   timeColumn?: string
+  filters?: Record<string, unknown>
   fields: string[]
-  startTime: string
-  endTime: string
+  startTime?: string
+  endTime?: string
   batchSize?: number
 }
 
@@ -208,12 +221,15 @@ interface ExportTaskResponse {
   userId: number
   taskName: string
   dataType: string
+  dataset?: ExportDataset
+  mode?: ExportMode
   status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
   fields: string[]
+  filters?: Record<string, unknown>
   sourceTable: string
   timeColumn: string
-  startTime: string
-  endTime: string
+  startTime?: string
+  endTime?: string
   fileName?: string
   downloadUrl?: string
   errorMessage?: string
@@ -571,5 +587,7 @@ export type {
   MillimeterWaveLidarFrameResponse,
   ExportTaskCreateRequest,
   ExportTaskResponse,
+  ExportDataset,
+  ExportMode,
   PageResponse,
 }

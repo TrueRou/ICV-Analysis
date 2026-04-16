@@ -21,6 +21,8 @@
         <ElSpace>
           <ElButton type="primary" @click="onSearch">查询</ElButton>
           <ElButton @click="resetFilters">重置</ElButton>
+          <ElButton :loading="exportingMode === 'summary'" @click="exportByMode('summary')">导出汇总</ElButton>
+          <ElButton type="success" plain :loading="exportingMode === 'detail'" @click="exportByMode('detail')">导出明细</ElButton>
         </ElSpace>
       </ElFormItem>
     </ElForm>
@@ -54,7 +56,7 @@
 import { ElMessage } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useICVApi } from '~/composables/useICVApi'
+import { useICVApi, type ExportMode } from '~/composables/useICVApi'
 
 definePageMeta({
   layout: 'admin'
@@ -67,6 +69,12 @@ const router = useRouter()
 const loading = ref(false)
 const records = ref<any[]>([])
 const total = ref(0)
+const exportingMode = ref<ExportMode | null>(null)
+
+const LIDAR_FRAME_FIELDS: Record<ExportMode, string[]> = {
+  summary: ['id', 'scan_id', 'frame_index', 'point_count', 'pcap_timestamp'],
+  detail: ['id', 'scan_id', 'frame_index', 'packet_index', 'point_count', 'pcap_timestamp', 'azimuth_start_deg', 'azimuth_end_deg']
+}
 
 const query = reactive<any>({
   scanId: route.query.scanId ? Number(route.query.scanId) : undefined,
@@ -117,6 +125,66 @@ const resetFilters = async () => {
   query.frameIndexEnd = undefined
   query.page = 1
   await loadData()
+}
+
+const waitForTaskCompletion = async (taskId: number) => {
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const current = await api.getExportTask(taskId)
+    if (current.status === 'COMPLETED') {
+      return current
+    }
+    if (current.status === 'FAILED') {
+      throw new Error(current.errorMessage || '导出任务失败')
+    }
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+  throw new Error('导出任务超时，请稍后重试')
+}
+
+const triggerDownload = async (taskId: number, fallbackName: string) => {
+  const blob = await api.downloadExportTask(taskId)
+  const objectUrl = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = objectUrl
+  anchor.download = fallbackName
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(objectUrl)
+}
+
+const exportByMode = async (mode: ExportMode) => {
+  if (!query.scanId) {
+    ElMessage.warning('请先填写 ScanID')
+    return
+  }
+
+  exportingMode.value = mode
+  try {
+    const created = await api.createExportTask({
+      taskName: `lidar-frame-${mode}-${new Date().toISOString()}`,
+      dataType: 'lidar',
+      dataset: 'lidar.frame',
+      mode,
+      fields: LIDAR_FRAME_FIELDS[mode],
+      filters: {
+        scanId: Number(query.scanId),
+        frameIndexStart: query.frameIndexStart ?? undefined,
+        frameIndexEnd: query.frameIndexEnd ?? undefined,
+      },
+    })
+
+    ElMessage.success(`导出任务已创建（#${created.id}），正在后台处理...`)
+    const completed = await waitForTaskCompletion(created.id)
+    await triggerDownload(completed.id, completed.fileName || `lidar-frame-${mode}.csv`)
+    ElMessage.success('导出完成，已开始下载')
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '导出失败')
+  }
+  finally {
+    exportingMode.value = null
+  }
 }
 </script>
 

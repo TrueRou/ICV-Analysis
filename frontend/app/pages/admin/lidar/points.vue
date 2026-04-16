@@ -27,6 +27,8 @@
         <ElSpace>
           <ElButton type="primary" @click="onSearch">查询</ElButton>
           <ElButton @click="resetFilters">重置</ElButton>
+          <ElButton :loading="exportingMode === 'summary'" @click="exportByMode('summary')">导出汇总</ElButton>
+          <ElButton type="success" plain :loading="exportingMode === 'detail'" @click="exportByMode('detail')">导出明细</ElButton>
         </ElSpace>
       </ElFormItem>
     </ElForm>
@@ -64,7 +66,7 @@
 import { ElMessage } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useICVApi } from '~/composables/useICVApi'
+import { useICVApi, type ExportMode } from '~/composables/useICVApi'
 
 definePageMeta({
   layout: 'admin'
@@ -77,6 +79,12 @@ const router = useRouter()
 const loading = ref(false)
 const records = ref<any[]>([])
 const total = ref(0)
+const exportingMode = ref<ExportMode | null>(null)
+
+const LIDAR_POINT_FIELDS: Record<ExportMode, string[]> = {
+  summary: ['id', 'scan_id', 'frame_id', 'real_timestamp_us', 'distance_meters', 'intensity', 'x_meters', 'y_meters', 'z_meters'],
+  detail: ['id', 'scan_id', 'frame_id', 'packet_index', 'block_index', 'channel_index', 'return_index', 'device_timestamp_us', 'channel_firing_offset_us', 'real_timestamp_us', 'raw_distance', 'distance_meters', 'intensity', 'relative_azimuth_deg', 'horizontal_correction_deg', 'corrected_azimuth_deg', 'vertical_angle_deg', 'x_meters', 'y_meters', 'z_meters']
+}
 
 const query = reactive<any>({
   scanId: route.query.scanId ? Number(route.query.scanId) : undefined,
@@ -142,6 +150,75 @@ const resetFilters = async () => {
   query.endTime = ''
   query.page = 1
   await loadData()
+}
+
+const waitForTaskCompletion = async (taskId: number) => {
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const current = await api.getExportTask(taskId)
+    if (current.status === 'COMPLETED') {
+      return current
+    }
+    if (current.status === 'FAILED') {
+      throw new Error(current.errorMessage || '导出任务失败')
+    }
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+  throw new Error('导出任务超时，请稍后重试')
+}
+
+const triggerDownload = async (taskId: number, fallbackName: string) => {
+  const blob = await api.downloadExportTask(taskId)
+  const objectUrl = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = objectUrl
+  anchor.download = fallbackName
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(objectUrl)
+}
+
+const exportByMode = async (mode: ExportMode) => {
+  if (!query.scanId) {
+    ElMessage.warning('请先填写 ScanID')
+    return
+  }
+
+  if ((query.startTime && !query.endTime) || (!query.startTime && query.endTime)) {
+    ElMessage.warning('导出前请同时填写开始和结束时间')
+    return
+  }
+
+  exportingMode.value = mode
+  try {
+    const created = await api.createExportTask({
+      taskName: `lidar-point-${mode}-${new Date().toISOString()}`,
+      dataType: 'lidar',
+      dataset: 'lidar.point',
+      mode,
+      fields: LIDAR_POINT_FIELDS[mode],
+      startTime: query.startTime || undefined,
+      endTime: query.endTime || undefined,
+      filters: {
+        scanId: Number(query.scanId),
+        frameId: query.frameId ? Number(query.frameId) : undefined,
+        channelIndex: query.channelIndex ?? undefined,
+        startTime: query.startTime || undefined,
+        endTime: query.endTime || undefined,
+      },
+    })
+
+    ElMessage.success(`导出任务已创建（#${created.id}），正在后台处理...`)
+    const completed = await waitForTaskCompletion(created.id)
+    await triggerDownload(completed.id, completed.fileName || `lidar-point-${mode}.csv`)
+    ElMessage.success('导出完成，已开始下载')
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '导出失败')
+  }
+  finally {
+    exportingMode.value = null
+  }
 }
 </script>
 

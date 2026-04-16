@@ -37,6 +37,8 @@
         <ElSpace>
           <ElButton type="primary" :loading="loading" @click="onSearch">查询</ElButton>
           <ElButton @click="resetFilters">重置</ElButton>
+          <ElButton :loading="exportingMode === 'summary'" @click="exportByMode('summary')">导出汇总</ElButton>
+          <ElButton type="success" plain :loading="exportingMode === 'detail'" @click="exportByMode('detail')">导出明细</ElButton>
         </ElSpace>
       </ElFormItem>
     </ElForm>
@@ -94,7 +96,7 @@
 import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useICVApi, type GnssData } from '~/composables/useICVApi'
+import { useICVApi, type ExportMode, type GnssData } from '~/composables/useICVApi'
 
 definePageMeta({
   layout: 'admin'
@@ -116,6 +118,12 @@ const query = reactive({
 
 const detailVisible = ref(false)
 const detail = ref<GnssData | null>(null)
+const exportingMode = ref<ExportMode | null>(null)
+
+const GNSS_FIELDS: Record<ExportMode, string[]> = {
+  summary: ['id', 'timestamp', 'latitude', 'longitude', 'altitude', 'heading', 'pitch', 'roll', 'created_at'],
+  detail: ['id', 'timestamp', 'header', 'gps_week', 'gps_time', 'heading', 'pitch', 'roll', 'gyro_x', 'gyro_y', 'gyro_z', 'acc_x', 'acc_y', 'acc_z', 'latitude', 'longitude', 'altitude', 've', 'vn', 'vu', 'v', 'nsv1', 'nsv2', 'status', 'age', 'warning', 'cs', 'raw_data', 'created_at']
+}
 
 const refreshPage = () => {
   const start = (query.page - 1) * query.pageSize
@@ -181,6 +189,67 @@ const clearAll = async () => {
   }
   finally {
     clearing.value = false
+  }
+}
+
+const waitForTaskCompletion = async (taskId: number) => {
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const current = await api.getExportTask(taskId)
+    if (current.status === 'COMPLETED') {
+      return current
+    }
+    if (current.status === 'FAILED') {
+      throw new Error(current.errorMessage || '导出任务失败')
+    }
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+  throw new Error('导出任务超时，请稍后在导出页查看状态')
+}
+
+const triggerDownload = async (taskId: number, fallbackName: string) => {
+  const blob = await api.downloadExportTask(taskId)
+  const objectUrl = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = objectUrl
+  anchor.download = fallbackName
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(objectUrl)
+}
+
+const exportByMode = async (mode: ExportMode) => {
+  if ((query.startTime && !query.endTime) || (!query.startTime && query.endTime)) {
+    ElMessage.warning('导出前请同时填写开始和结束时间')
+    return
+  }
+
+  exportingMode.value = mode
+  try {
+    const created = await api.createExportTask({
+      taskName: `gnss-${mode}-${new Date().toISOString()}`,
+      dataType: 'gnss',
+      dataset: 'gnss.data',
+      mode,
+      fields: GNSS_FIELDS[mode],
+      startTime: query.startTime || undefined,
+      endTime: query.endTime || undefined,
+      filters: {
+        startTime: query.startTime || undefined,
+        endTime: query.endTime || undefined,
+      },
+    })
+
+    ElMessage.success(`导出任务已创建（#${created.id}），正在后台处理...`)
+    const completed = await waitForTaskCompletion(created.id)
+    await triggerDownload(completed.id, completed.fileName || `gnss-${mode}.csv`)
+    ElMessage.success('导出完成，已开始下载')
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '导出失败')
+  }
+  finally {
+    exportingMode.value = null
   }
 }
 

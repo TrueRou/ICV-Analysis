@@ -34,6 +34,10 @@ public class ExportTask extends Model<ExportTask> {
 
     private String dataType;
 
+    private String dataset;
+
+    private String exportMode;
+
     private String taskName;
 
     private String status;
@@ -43,6 +47,8 @@ public class ExportTask extends Model<ExportTask> {
     private String timeColumn;
 
     private String requestedFields;
+
+    private String filtersJson;
 
     private LocalDateTime startTime;
 
