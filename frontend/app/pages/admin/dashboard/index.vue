@@ -22,12 +22,13 @@
       <div class="card-title">快速操作</div>
     </template>
     <ElSpace wrap>
-      <ElButton type="primary" @click="go('/admin/lidar/import')">激光雷达数据导入</ElButton>
+      <ElButton v-if="can('laser:import')" type="primary" @click="go('/admin/lidar/import')">激光雷达数据导入</ElButton>
       <ElButton @click="go('/admin/lidar/list')">激光雷达数据列表</ElButton>
-      <ElButton @click="go('/admin/gnss/import')">GNSS 数据导入</ElButton>
+      <ElButton v-if="can('gnss:import')" @click="go('/admin/gnss/import')">GNSS 数据导入</ElButton>
       <ElButton @click="go('/admin/gnss/list')">GNSS 数据列表</ElButton>
-      <ElButton @click="go('/admin/mmwave/import')">毫米波数据导入</ElButton>
+      <ElButton v-if="can('mmwave:import')" @click="go('/admin/mmwave/import')">毫米波数据导入</ElButton>
       <ElButton @click="go('/admin/mmwave/list')">毫米波数据列表</ElButton>
+      <ElButton v-if="can('export:create')" @click="go('/admin/export')">数据导出</ElButton>
       <ElButton :loading="loading" @click="loadDashboard">刷新统计</ElButton>
     </ElSpace>
   </ElCard>
@@ -45,6 +46,7 @@ definePageMeta({
 
 const api = useICVApi()
 const router = useRouter()
+const auth = useAuth()
 const loading = ref(false)
 const stats = reactive({
   scanTotal: 0,
@@ -80,6 +82,12 @@ const loadDashboard = async () => {
 onMounted(loadDashboard)
 
 const go = (path: string) => router.push(path)
+
+const can = (permissionCode: string) => {
+  if (!auth.access.value)
+    return true
+  return auth.hasPermission(permissionCode)
+}
 </script>
 
 <style scoped>

@@ -3,7 +3,7 @@
     <template #header>
       <div class="card-header">
         <div class="card-title">激光雷达数据列表</div>
-        <ElButton @click="router.push('/admin/lidar/import')">前往数据导入</ElButton>
+        <ElButton v-if="canImport" @click="router.push('/admin/lidar/import')">前往数据导入</ElButton>
       </div>
     </template>
 
@@ -79,7 +79,7 @@
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi, type ExportMode } from '~/composables/useICVApi'
 
@@ -89,6 +89,12 @@ definePageMeta({
 
 const api = useICVApi()
 const router = useRouter()
+const auth = useAuth()
+const canImport = computed(() => {
+  if (!auth.access.value)
+    return true
+  return auth.hasPermission('laser:import')
+})
 
 // Sessions list section
 const loading = ref(false)

@@ -38,7 +38,7 @@
 
           <ElFormItem>
             <ElSpace>
-              <ElButton type="primary" :loading="loading" @click="submit">开始导入</ElButton>
+              <ElButton type="primary" :disabled="!canImport" :loading="loading" @click="submit">开始导入</ElButton>
               <ElButton @click="resetForm">重置</ElButton>
             </ElSpace>
           </ElFormItem>
@@ -65,7 +65,7 @@
 <script setup lang="ts">
 import { UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage, type UploadInstance, type UploadProps } from 'element-plus'
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi, type MillimeterWaveLidarImportResponse } from '~/composables/useICVApi'
 
@@ -76,6 +76,13 @@ definePageMeta({
 const api = useICVApi()
 const router = useRouter()
 const uploadRef = ref<UploadInstance>()
+const auth = useAuth()
+
+const canImport = computed(() => {
+  if (!auth.access.value)
+    return true
+  return auth.hasPermission('mmwave:import')
+})
 
 const loading = ref(false)
 const selectedFile = ref<File | null>(null)
@@ -95,6 +102,11 @@ const handleFileRemove: UploadProps['onRemove'] = () => {
 }
 
 const submit = async () => {
+  if (!canImport.value) {
+    ElMessage.warning('当前账号没有毫米波导入权限')
+    return
+  }
+
   if (!selectedFile.value) {
     ElMessage.warning('请先选择要导入的文件')
     return

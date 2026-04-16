@@ -70,6 +70,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useICVApi, type ExportTaskResponse } from '~/composables/useICVApi'
 
 const api = useICVApi()
+const auth = useAuth()
 
 const loading = ref(false)
 const downloadingTaskId = ref<number | null>(null)

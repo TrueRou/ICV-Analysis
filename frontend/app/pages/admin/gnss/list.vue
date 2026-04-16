@@ -4,8 +4,8 @@
       <div class="card-header">
         <div class="card-title">GNSS 数据列表</div>
         <ElSpace>
-          <ElButton @click="router.push('/admin/gnss/import')">前往数据导入</ElButton>
-          <ElPopconfirm title="确认清空全部 GNSS 数据？" @confirm="clearAll">
+          <ElButton v-if="canImport" @click="router.push('/admin/gnss/import')">前往数据导入</ElButton>
+          <ElPopconfirm v-if="canDelete" title="确认清空全部 GNSS 数据？" @confirm="clearAll">
             <template #reference>
               <ElButton type="danger" plain :loading="clearing">清空全部</ElButton>
             </template>
@@ -94,7 +94,7 @@
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi, type ExportMode, type GnssData } from '~/composables/useICVApi'
 
@@ -104,6 +104,7 @@ definePageMeta({
 
 const api = useICVApi()
 const router = useRouter()
+const auth = useAuth()
 const loading = ref(false)
 const clearing = ref(false)
 const records = ref<GnssData[]>([])
@@ -124,6 +125,18 @@ const GNSS_FIELDS: Record<ExportMode, string[]> = {
   summary: ['id', 'timestamp', 'latitude', 'longitude', 'altitude', 'heading', 'pitch', 'roll', 'created_at'],
   detail: ['id', 'timestamp', 'header', 'gps_week', 'gps_time', 'heading', 'pitch', 'roll', 'gyro_x', 'gyro_y', 'gyro_z', 'acc_x', 'acc_y', 'acc_z', 'latitude', 'longitude', 'altitude', 've', 'vn', 'vu', 'v', 'nsv1', 'nsv2', 'status', 'age', 'warning', 'cs', 'raw_data', 'created_at']
 }
+
+const canImport = computed(() => {
+  if (!auth.access.value)
+    return true
+  return auth.hasPermission('gnss:import')
+})
+
+const canDelete = computed(() => {
+  if (!auth.access.value)
+    return true
+  return auth.hasPermission('gnss:delete')
+})
 
 const refreshPage = () => {
   const start = (query.page - 1) * query.pageSize
@@ -177,6 +190,11 @@ const showDetail = async (id: number) => {
 }
 
 const clearAll = async () => {
+  if (!canDelete.value) {
+    ElMessage.warning('当前账号没有清空 GNSS 数据权限')
+    return
+  }
+
   clearing.value = true
   try {
     const result = await api.deleteAllGnssData()
