@@ -42,7 +42,7 @@ public class ExportTaskService {
      * 创建导出任务
       * <p>插入任务记录，并异步触发数据导出</p>
      */
-    public ExportTaskResponse createTask(ExportTaskCreateRequest request) {
+    public ExportTaskResponse createTask(Integer userId, ExportTaskCreateRequest request) {
 
         String dataset = normalizeDataset(request);
         String mode = normalizeMode(request.getMode());

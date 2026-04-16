@@ -3,13 +3,11 @@ package fun.turou.icvanalysis.controller;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.stp.StpUtil;
-import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.payload.ExportTaskCreateRequest;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.ExportTaskResponse;
 import fun.turou.icvanalysis.payload.common.PageResponse;
 import fun.turou.icvanalysis.service.ExportTaskService;
-import fun.turou.icvanalysis.service.IUserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
@@ -48,7 +46,8 @@ public class ExportTaskController {
     @SaCheckPermission("export:create")
     public CommonResponse<ExportTaskResponse> createTask(
             @RequestBody @Valid ExportTaskCreateRequest request) {
-        return CommonResponse.success(exportTaskService.createTask( request));
+        Integer userId = StpUtil.getLoginIdAsInt();
+        return CommonResponse.success(exportTaskService.createTask(userId, request));
     }
 
     /**
