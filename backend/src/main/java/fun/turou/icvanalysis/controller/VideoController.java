@@ -2,32 +2,160 @@ package fun.turou.icvanalysis.controller;
 
 import com.mybatisflex.core.query.QueryWrapper;
 import fun.turou.icvanalysis.entity.VideoFileRecord;
+import fun.turou.icvanalysis.entity.VideoFrameRecord;
 import fun.turou.icvanalysis.entity.VideoProcessRecord;
 import fun.turou.icvanalysis.mapper.VideoFileRecordMapper;
+import fun.turou.icvanalysis.mapper.VideoFrameRecordMapper;
 import fun.turou.icvanalysis.mapper.VideoProcessRecordMapper;
+import fun.turou.icvanalysis.service.ImageStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/v1/video")
+@RequestMapping("/video")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
-public class VideoProcessController {
+/**
+ * 视频处理流程控制器。
+ * <p>
+ * 负责视频处理任务管理，以及视频帧查询与资源访问。
+ */
+public class VideoController {
 
     private final VideoFileRecordMapper videoFileMapper;
+    private final VideoFrameRecordMapper videoFrameMapper;
     private final VideoProcessRecordMapper processRecordMapper;
+    private final ImageStorageService imageStorageService;
 
+    /**
+     * 按摄像头与时间范围查询回放帧列表。
+     *
+     * @param cameraId 摄像头标识
+     * @param startTime 查询起始时间（ISO-8601）
+     * @param endTime 查询结束时间（ISO-8601）
+     * @return 按时间升序返回的视频帧记录列表
+     */
+    @GetMapping("/frames/{cameraId}/playback")
+    public ResponseEntity<List<VideoFrameRecord>> getPlayback(
+            @PathVariable String cameraId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime) {
+
+        long start = startTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long end = endTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+
+        List<VideoFrameRecord> frames = videoFrameMapper.selectListByQuery(
+                QueryWrapper.create().eq("camera_id", cameraId)
+                        .between("timestamp", start, end)
+                        .orderBy("timestamp", true)
+        );
+        return ResponseEntity.ok(frames);
+    }
+
+    /**
+     * 根据相对路径读取并返回图片资源。
+     *
+     * @param relativePath 图片相对路径
+     * @return 图片存在时返回内联资源响应，不存在时返回 404
+     */
+    @GetMapping("/frames/image/{relativePath:.+}")
+    public ResponseEntity<Resource> getImage(@PathVariable String relativePath) {
+        Path imagePath = imageStorageService.getImagePath(relativePath);
+
+        if (!imagePath.toFile().exists()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Resource resource = new FileSystemResource(imagePath.toFile());
+
+        String contentType = relativePath.endsWith(".png") ? MediaType.IMAGE_PNG_VALUE : MediaType.IMAGE_JPEG_VALUE;
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(contentType))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + imagePath.getFileName() + "\"")
+                .body(resource);
+    }
+
+    /**
+     * 统计指定摄像头帧数量。
+     * <p>
+     * 当提供起止时间时统计时间窗口内的帧数量；否则统计该摄像头全部帧数量。
+     *
+     * @param cameraId 摄像头标识
+     * @param startTime 起始时间（可选）
+     * @param endTime 结束时间（可选）
+     * @return 包含摄像头标识与计数结果的响应体
+     */
+    @GetMapping("/frames/{cameraId}/count")
+    public ResponseEntity<Map<String, Object>> countFrames(
+            @PathVariable String cameraId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime) {
+
+        long count;
+        if (startTime != null && endTime != null) {
+            long start = startTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            long end = endTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            count = videoFrameMapper.selectCountByQuery(
+                    QueryWrapper.create().eq("camera_id", cameraId).between("timestamp", start, end)
+            );
+        } else {
+            count = videoFrameMapper.selectCountByQuery(QueryWrapper.create().eq("camera_id", cameraId));
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("cameraId", cameraId);
+        result.put("count", count);
+        return ResponseEntity.ok(result);
+    }
+
+    /**
+     * 删除单条视频帧记录及其对应图片文件。
+     *
+     * @param id 视频帧记录主键
+     * @return 删除成功返回 200，不存在返回 404
+     */
+    @DeleteMapping("/frames/{id}")
+    public ResponseEntity<Void> deleteFrame(@PathVariable Long id) {
+        VideoFrameRecord record = videoFrameMapper.selectOneById(id);
+        if (record != null) {
+            imageStorageService.deleteImage(record.getImagePath());
+            videoFrameMapper.deleteById(id);
+            return ResponseEntity.ok().build();
+        }
+        return ResponseEntity.notFound().build();
+    }
+
+    /**
+     * 启动指定视频文件的处理流程。
+     * <p>
+     * 若存在同视频且状态为 PROCESSING 的最新任务，则返回该任务信息并拒绝重复启动。
+     *
+     * @param videoId 视频文件主键
+     * @param quality 压缩质量，默认 70
+     * @param frameInterval 抽帧间隔，默认 1
+     * @param targetWidth 目标宽度（可选）
+     * @param targetHeight 目标高度（可选）
+     * @return 启动结果与任务标识信息
+     */
     @PostMapping("/{videoId}/process")
     public ResponseEntity<?> processVideo(
             @PathVariable Long videoId,
@@ -82,6 +210,16 @@ public class VideoProcessController {
         }
     }
 
+    /**
+     * 在后台线程中执行 Python 视频处理脚本，并持久化处理状态。
+     *
+     * @param processId 处理任务主键
+     * @param video 视频文件记录
+     * @param quality 压缩质量
+     * @param frameInterval 抽帧间隔
+     * @param targetWidth 目标宽度
+     * @param targetHeight 目标高度
+     */
     private void executeVideoProcessor(
             Long processId, VideoFileRecord video, Integer quality, Integer frameInterval, Integer targetWidth, Integer targetHeight) {
         try {
@@ -151,6 +289,12 @@ public class VideoProcessController {
         }
     }
 
+    /**
+     * 查询指定视频最近一次处理任务状态。
+     *
+     * @param videoId 视频文件主键
+     * @return 最近一次任务状态；若无记录则返回 NOT_PROCESSED
+     */
     @GetMapping("/{videoId}/status")
     public ResponseEntity<?> getProcessStatus(@PathVariable Long videoId) {
         try {
@@ -173,6 +317,12 @@ public class VideoProcessController {
         }
     }
 
+    /**
+     * 获取视频处理任务列表。
+     *
+     * @param status 任务状态过滤条件（可选，忽略大小写）
+     * @return 处理任务列表
+     */
     @GetMapping("/processes")
     public ResponseEntity<?> getProcessList(@RequestParam(required = false) String status) {
         try {
@@ -187,6 +337,14 @@ public class VideoProcessController {
         }
     }
 
+    /**
+     * 从文件名中提取摄像头方位标识。
+     * <p>
+     * 优先匹配预定义中文方位关键词；若未匹配则尝试按下划线分段提取。
+     *
+     * @param filename 原始文件名
+     * @return 摄像头方位或回退后的推断值
+     */
     private String extractCameraPosition(String filename) {
         String[] cameraPositions = {"右前", "右后", "左前", "左后", "正前", "正后"};
         for (String position : cameraPositions) {

@@ -1,6 +1,6 @@
 package fun.turou.icvanalysis.config;
 
-import fun.turou.icvanalysis.service.VideoFrameHandler;
+import fun.turou.icvanalysis.service.IVideoFrameService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.extern.slf4j.Slf4j;
@@ -100,7 +100,7 @@ public class MqttConfig {
 
     @Bean
     @ServiceActivator(inputChannel = "mqttInputChannel")
-    public MessageHandler handler(VideoFrameHandler videoFrameHandler) {
-        return videoFrameHandler;
+    public MessageHandler handler(IVideoFrameService videoFrameService) {
+        return videoFrameService;
     }
 }
