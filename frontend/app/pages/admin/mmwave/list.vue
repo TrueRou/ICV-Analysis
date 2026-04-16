@@ -4,7 +4,7 @@
     <template #header>
       <div class="card-header">
         <div class="card-title">毫米波扫描记录</div>
-        <ElButton @click="router.push('/admin/mmwave/import')">前往数据导入</ElButton>
+        <ElButton v-if="canImport" @click="router.push('/admin/mmwave/import')">前往数据导入</ElButton>
       </div>
     </template>
 
@@ -59,12 +59,19 @@
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi, type ExportMode, type MillimeterWaveLidarScanResponse } from '~/composables/useICVApi'
 
 const api = useICVApi()
 const router = useRouter()
+const auth = useAuth()
+
+const canImport = computed(() => {
+  if (!auth.access.value)
+    return true
+  return auth.hasPermission('mmwave:import')
+})
 
 const loading = ref(false)
 const records = ref<MillimeterWaveLidarScanResponse[]>([])

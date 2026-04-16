@@ -10,6 +10,52 @@ interface CommonResponse<T> {
   data: T
 }
 
+interface AuthStorageData {
+  accessToken: string
+  refreshToken: string
+  expiresAt: number
+}
+
+interface UserAuthTokenRawResponse {
+  access_token: string
+  refresh_token: string
+  token_type: string
+  expires_in: number
+}
+
+interface UserAuthTokenResponse {
+  accessToken: string
+  refreshToken: string
+  tokenType: string
+  expiresIn: number
+}
+
+interface UserRegisterRequest {
+  username: string
+  password: string
+  email: string
+}
+
+interface UserResponse {
+  id: number
+  username: string
+  email: string
+}
+
+interface RoleResponse {
+  id: number
+  code: string
+  name: string
+  description?: string
+}
+
+interface UserAccessResponse {
+  userId: number
+  username: string
+  roles: RoleResponse[]
+  permissions: string[]
+}
+
 interface PageResponse<T> {
   page: number
   size: number
@@ -241,10 +287,115 @@ interface ExportTaskResponse {
 export const useICVApi = () => {
   const config = useRuntimeConfig()
   const baseURL = config.public.apiBase || 'http://localhost:8100'
+  const authStorageKey = 'icv.auth'
+
+  const accessToken = useState<string | null>('auth.accessToken', () => null)
+  const refreshTokenState = useState<string | null>('auth.refreshToken', () => null)
+  const expiresAt = useState<number>('auth.expiresAt', () => 0)
+
+  const getAuthorizationHeader = (): Record<string, string> => {
+    if (!accessToken.value)
+      return {}
+    return {
+      Authorization: `Bearer ${accessToken.value}`,
+    }
+  }
+
+  const setTokenData = (payload: UserAuthTokenResponse) => {
+    accessToken.value = payload.accessToken
+    refreshTokenState.value = payload.refreshToken
+    expiresAt.value = Date.now() + payload.expiresIn * 1000
+
+    if (import.meta.client) {
+      const authStoragePayload: AuthStorageData = {
+        accessToken: payload.accessToken,
+        refreshToken: payload.refreshToken,
+        expiresAt: expiresAt.value,
+      }
+      localStorage.setItem(authStorageKey, JSON.stringify(authStoragePayload))
+    }
+  }
+
+  const clearTokenData = () => {
+    accessToken.value = null
+    refreshTokenState.value = null
+    expiresAt.value = 0
+    if (import.meta.client) {
+      localStorage.removeItem(authStorageKey)
+    }
+  }
+
+  const mapErrorMessage = (status: number, backendMessage?: string, fallback = '请求失败') => {
+    if (backendMessage)
+      return backendMessage
+
+    if (status === 401)
+      return '用户名或密码错误'
+    if (status === 403)
+      return '当前账号没有权限执行该操作'
+    if (status >= 500)
+      return '服务器繁忙，请稍后重试'
+    return fallback
+  }
+
+  const extractErrorMessage = async (response: Response) => {
+    const contentType = response.headers.get('content-type') || ''
+    if (!contentType.includes('application/json'))
+      return undefined
+
+    try {
+      const payload = await response.clone().json() as Partial<CommonResponse<unknown>> & { error?: string }
+      return payload.message || payload.error
+    }
+    catch {
+      return undefined
+    }
+  }
+
+  const throwResponseError = async (response: Response, fallback: string) => {
+    const backendMessage = await extractErrorMessage(response)
+    throw new Error(mapErrorMessage(response.status, backendMessage, fallback))
+  }
+
+  const authorizedFetch = async (url: string, options: RequestInit = {}, retry = true) => {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        ...getAuthorizationHeader(),
+        ...(options.headers || {}),
+      },
+    })
+
+    if (response.status !== 401 || !retry)
+      return response
+
+    if (!refreshTokenState.value)
+      return response
+
+    try {
+      const refreshed = await requestAuthToken({
+        grantType: 'refresh_token',
+        refreshToken: refreshTokenState.value,
+      })
+      setTokenData(refreshed)
+    }
+    catch {
+      clearTokenData()
+      return response
+    }
+
+    return fetch(url, {
+      ...options,
+      headers: {
+        ...getAuthorizationHeader(),
+        ...(options.headers || {}),
+      },
+    })
+  }
 
   // 通用请求封装
   const request = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
-    const response = await fetch(`${baseURL}${url}`, {
+    const response = await authorizedFetch(`${baseURL}${url}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -253,7 +404,7 @@ export const useICVApi = () => {
     })
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      await throwResponseError(response, '请求失败')
     }
 
     const result: CommonResponse<T> = await response.json()
@@ -263,6 +414,74 @@ export const useICVApi = () => {
     }
 
     return result.data
+  }
+
+  const requestAuthToken = async (params: {
+    grantType: 'password' | 'refresh_token'
+    username?: string
+    password?: string
+    refreshToken?: string
+  }): Promise<UserAuthTokenResponse> => {
+    const body = new URLSearchParams()
+    body.append('grant_type', params.grantType)
+    if (params.username)
+      body.append('username', params.username)
+    if (params.password)
+      body.append('password', params.password)
+    if (params.refreshToken)
+      body.append('refresh_token', params.refreshToken)
+
+    const response = await fetch(`${baseURL}/auth/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body,
+    })
+
+    if (!response.ok) {
+      await throwResponseError(response, '登录失败')
+    }
+
+    const raw = await response.json() as UserAuthTokenRawResponse
+    return {
+      accessToken: raw.access_token,
+      refreshToken: raw.refresh_token,
+      tokenType: raw.token_type,
+      expiresIn: raw.expires_in,
+    }
+  }
+
+  // ==================== Auth API ====================
+
+  const loginByPassword = async (username: string, password: string): Promise<UserAuthTokenResponse> => {
+    return requestAuthToken({
+      grantType: 'password',
+      username,
+      password,
+    })
+  }
+
+  const refreshToken = async (refreshTokenValue: string): Promise<UserAuthTokenResponse> => {
+    return requestAuthToken({
+      grantType: 'refresh_token',
+      refreshToken: refreshTokenValue,
+    })
+  }
+
+  const getCurrentUser = async (): Promise<UserResponse> => {
+    return request<UserResponse>('/users/me')
+  }
+
+  const getCurrentUserAccess = async (): Promise<UserAccessResponse> => {
+    return request<UserAccessResponse>('/users/me/access')
+  }
+
+  const registerUser = async (payload: UserRegisterRequest): Promise<UserResponse> => {
+    return request<UserResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
   }
 
   // ==================== LiDAR API ====================
@@ -277,13 +496,13 @@ export const useICVApi = () => {
       formData.append('maxPackets', String(maxPackets))
     }
 
-    const response = await fetch(`${baseURL}/lidar/laser/import`, {
+    const response = await authorizedFetch(`${baseURL}/lidar/laser/import`, {
       method: 'POST',
       body: formData,
     })
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      await throwResponseError(response, '导入失败')
     }
 
     const result: CommonResponse<LaserLidarImportResponse> = await response.json()
@@ -375,13 +594,13 @@ export const useICVApi = () => {
     const formData = new FormData()
     formData.append('file', file)
 
-    const response = await fetch(`${baseURL}/gnss/upload`, {
+    const response = await authorizedFetch(`${baseURL}/gnss/upload`, {
       method: 'POST',
       body: formData,
     })
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      await throwResponseError(response, '上传失败')
     }
 
     const result: CommonResponse<GnssParseResult> = await response.json()
@@ -457,13 +676,13 @@ export const useICVApi = () => {
     formData.append('sensorId', String(sensorId))
     formData.append('samplingRatio', String(samplingRatio))
 
-    const response = await fetch(`${baseURL}/lidar/mw/import`, {
+    const response = await authorizedFetch(`${baseURL}/lidar/mw/import`, {
       method: 'POST',
       body: formData,
     })
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      await throwResponseError(response, '导入失败')
     }
 
     const result: CommonResponse<MillimeterWaveLidarImportResponse> = await response.json()
@@ -555,14 +774,21 @@ export const useICVApi = () => {
    * 下载导出任务文件
    */
   const downloadExportTask = async (taskId: number): Promise<Blob> => {
-    const response = await fetch(`${baseURL}/exports/tasks/${taskId}/download`)
+    const response = await authorizedFetch(`${baseURL}/exports/tasks/${taskId}/download`)
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      await throwResponseError(response, '下载失败')
     }
     return response.blob()
   }
 
   return {
+    // Auth
+    loginByPassword,
+    refreshToken,
+    registerUser,
+    getCurrentUser,
+    getCurrentUserAccess,
+
     // LiDAR
     importLidarPcap,
     getLidarScan,
@@ -604,8 +830,13 @@ export type {
   MillimeterWaveLidarScanResponse,
   MillimeterWaveLidarFrameResponse,
   ExportTaskCreateRequest,
+  UserRegisterRequest,
   ExportTaskResponse,
   ExportDataset,
   ExportMode,
+  UserAuthTokenResponse,
+  UserResponse,
+  RoleResponse,
+  UserAccessResponse,
   PageResponse,
 }

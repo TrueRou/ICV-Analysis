@@ -26,7 +26,7 @@
 
           <ElFormItem>
             <ElSpace>
-              <ElButton type="primary" :loading="loading" @click="submitUpload">开始导入</ElButton>
+              <ElButton type="primary" :disabled="!canImport" :loading="loading" @click="submitUpload">开始导入</ElButton>
               <ElButton @click="resetForm">重置</ElButton>
             </ElSpace>
           </ElFormItem>
@@ -53,7 +53,7 @@
 <script setup lang="ts">
 import { UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { UploadInstance, UploadProps } from 'element-plus'
 import { useICVApi, type GnssParseResult } from '~/composables/useICVApi'
@@ -65,6 +65,13 @@ definePageMeta({
 const api = useICVApi()
 const router = useRouter()
 const uploadRef = ref<UploadInstance>()
+const auth = useAuth()
+
+const canImport = computed(() => {
+  if (!auth.access.value)
+    return true
+  return auth.hasPermission('gnss:import')
+})
 
 const loading = ref(false)
 const file = ref<File | null>(null)
@@ -79,6 +86,11 @@ const handleFileRemove: UploadProps['onRemove'] = () => {
 }
 
 const submitUpload = async () => {
+  if (!canImport.value) {
+    ElMessage.warning('当前账号没有 GNSS 导入权限')
+    return
+  }
+
   if (!file.value) {
     ElMessage.warning('请先选择 GNSS 文件')
     return
