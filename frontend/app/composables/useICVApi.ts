@@ -817,7 +817,7 @@ export const useICVApi = () => {
 
   // ==================== Video Process API (Python backend) ====================
 
-  const pyApiBase = config.public.pyApiBase || '/py-api'
+  const pyApiBase = '/py-api'
 
   const toUnixSeconds = (value?: number) => {
     if (value === undefined || Number.isNaN(value)) {
