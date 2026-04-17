@@ -231,8 +231,8 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
 
   const sourceSummary = computed(() => [
     { label: 'GNSS轨迹', value: allPoints.value.length ? `${allPoints.value.length} 条` : '未加载' },
-    { label: '激光雷达批次', value: lidarScanCount.value == null ? '未查询' : `${lidarScanCount.value} 条` },
-    { label: '毫米波批次', value: mwScanCount.value == null ? '未查询' : `${mwScanCount.value} 条` }
+    { label: '激光雷达数据', value: lidarScanCount.value == null ? '未查询' : `${lidarScanCount.value} 条` },
+    { label: '毫米波雷达数据', value: mwScanCount.value == null ? '未查询' : `${mwScanCount.value} 条` }
   ])
 
   async function loadSourceSummary() {

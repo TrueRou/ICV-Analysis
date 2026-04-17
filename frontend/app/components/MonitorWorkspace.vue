@@ -129,7 +129,6 @@ function onCameraPause() {
       <main class="workspace__right">
         <header class="map-header">
           <div>
-            <p class="map-header__eyebrow">Front-end A · 地图监控 / Front-end B · 视频联动</p>
             <h1>地图监控与轨迹展示工作台</h1>
           </div>
 
