@@ -1,7 +1,7 @@
-<template>
+﻿<template>
   <div class="box-border flex h-15 w-full shrink-0 items-center gap-2.5 bg-[#111] p-2.5 text-white">
     <button class="cursor-pointer rounded-md border-0 bg-white/10 px-2.5 py-1.25 text-white" @click="togglePlay">
-      {{ playing ? '⏸' : '▶' }}
+      {{ playing ? '暂停' : '播放' }}
     </button>
 
     <input
@@ -36,10 +36,12 @@ const onChange = () => {
 const togglePlay = () => {
   playing.value = !playing.value
 
-  if (playing.value)
+  if (playing.value) {
     emit('play')
-  else
-    emit('pause')
+    return
+  }
+
+  emit('pause')
 }
 </script>
-  gap: 10px;
+

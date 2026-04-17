@@ -1,75 +1,49 @@
-# Nuxt Minimal Starter
+# ICV Analysis Frontend
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+## Current scope
+
+This frontend now includes a demo-ready monitoring dashboard for Front-end A:
+
+- AMap loading and proxy configuration
+- Real-time vehicle position display
+- Historical trajectory playback
+- Timeline-based analysis mode for key moments
+
+The current data source is local mock data in `app/composables/useMonitorDemo.ts`, so the UI can be demonstrated before backend GNSS and replay APIs are ready.
 
 ## Setup
 
-Make sure to install dependencies:
+1. Install dependencies:
 
 ```bash
-# npm
-npm install
-
-# pnpm
 pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
 ```
 
-## Development Server
-
-Start the development server on `http://localhost:3000`:
+2. Create a local env file from the example:
 
 ```bash
-# npm
-npm run dev
+cp .env.example .env
+```
 
-# pnpm
+3. Fill in your AMap credentials in `.env`:
+
+```env
+NUXT_PUBLIC_AMAP_KEY=your_amap_web_key
+NUXT_PUBLIC_AMAP_SECURITY_JS_CODE=your_amap_security_js_code
+NUXT_PUBLIC_AMAP_SERVICE_HOST=/api/amap-service
+```
+
+## Development
+
+Run the local dev server on `http://localhost:3000`:
+
+```bash
 pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
 ```
 
-## Production
-
-Build the application for production:
+## Production build
 
 ```bash
-# npm
-npm run build
-
-# pnpm
 pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
 pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
 ```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
