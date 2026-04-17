@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useBackendApi } from './useBackendApi'
-import type { GnssDataItem, UserAccessInfo, UserInfo } from '../types/api'
+import { useICVApi, type GnssData } from './useICVApi'
+import { useAuth } from './useAuth'
 import type { MonitorMode, TargetDetection, TrackPoint } from '../types/monitor'
 
 const demoTargetPool: Omit<TargetDetection, 'id' | 'confidence' | 'distance'>[] = [
@@ -53,10 +53,10 @@ function resolveVehicleStatus(speed: number) {
   return '巡航中' as const
 }
 
-function createTargets(source: GnssDataItem, index: number) {
+function createTargets(source: GnssData, index: number) {
   const poolSize = (index % 3) + 1
   return Array.from({ length: poolSize }, (_, offset) => {
-    const seed = demoTargetPool[(index + offset) % demoTargetPool.length]
+    const seed = demoTargetPool[(index + offset) % demoTargetPool.length]!
     return {
       id: `${source.id}-target-${offset}`,
       label: seed.label,
@@ -67,7 +67,7 @@ function createTargets(source: GnssDataItem, index: number) {
   })
 }
 
-function toTrackPoint(source: GnssDataItem, index: number): TrackPoint | null {
+function toTrackPoint(source: GnssData, index: number): TrackPoint | null {
   if (typeof source.latitude !== 'number' || typeof source.longitude !== 'number') {
     return null
   }
@@ -111,7 +111,8 @@ function targetTypeLabel(target: TargetDetection) {
 }
 
 export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
-  const api = useBackendApi()
+  const api = useICVApi()
+  const auth = useAuth()
 
   const mode = ref<MonitorMode>(initialMode)
   const allPoints = ref<TrackPoint[]>([])
@@ -131,10 +132,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   const password = ref('12345678')
   const authLoading = ref(false)
   const authError = ref('')
-  const accessToken = ref('')
-  const refreshToken = ref('')
-  const currentUser = ref<UserInfo | null>(null)
-  const currentAccess = ref<UserAccessInfo | null>(null)
   const lidarScanCount = ref<number | null>(null)
   const mwScanCount = ref<number | null>(null)
 
@@ -148,25 +145,25 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     { label: '4x', value: 4 }
   ]
 
-  const currentPoint = computed(() => {
+  const currentPoint = computed((): TrackPoint | null => {
     if (!displayedTrack.value.length) {
       return null
     }
 
     if (mode.value === 'realtime') {
-      return displayedTrack.value[Math.min(realtimeIndex.value, displayedTrack.value.length - 1)] ?? displayedTrack.value[0]
+      return displayedTrack.value[Math.min(realtimeIndex.value, displayedTrack.value.length - 1)] ?? null
     }
 
     if (mode.value === 'playback') {
-      return displayedTrack.value[Math.min(playbackIndex.value, displayedTrack.value.length - 1)] ?? displayedTrack.value[0]
+      return displayedTrack.value[Math.min(playbackIndex.value, displayedTrack.value.length - 1)] ?? null
     }
 
-    return displayedTrack.value[Math.min(analysisIndex.value, displayedTrack.value.length - 1)] ?? displayedTrack.value[0]
+    return displayedTrack.value[Math.min(analysisIndex.value, displayedTrack.value.length - 1)] ?? null
   })
 
-  const selectedPoint = computed(() =>
+  const selectedPoint = computed((): TrackPoint | null =>
     mode.value === 'analysis' && displayedTrack.value.length
-      ? displayedTrack.value[Math.min(analysisIndex.value, displayedTrack.value.length - 1)]
+      ? displayedTrack.value[Math.min(analysisIndex.value, displayedTrack.value.length - 1)] ?? null
       : currentPoint.value
   )
 
@@ -238,16 +235,16 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   async function loadSourceSummary() {
     try {
       const [laser, mw] = await Promise.allSettled([
-        api.getLaserScans(),
-        api.getMillimeterWaveScans()
+        api.listLidarScans({ page: 1, pageSize: 5 }),
+        api.listMillimeterWaveScans({ page: 1, pageSize: 5 })
       ])
 
       if (laser.status === 'fulfilled') {
-        lidarScanCount.value = laser.value.data.total
+        lidarScanCount.value = laser.value.total
       }
 
       if (mw.status === 'fulfilled') {
-        mwScanCount.value = mw.value.data.total
+        mwScanCount.value = mw.value.total
       }
     }
     catch {
@@ -270,8 +267,8 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     errorMessage.value = ''
 
     try {
-      const response = await api.getAllGnssData()
-      const points = response.data
+      const gnssData = await api.listAllGnssData()
+      const points = gnssData
         .map(toTrackPoint)
         .filter((point): point is TrackPoint => point !== null)
         .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
@@ -306,12 +303,12 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     }
 
     try {
-      const response = await api.getGnssDataRange(
+      const gnssData = await api.listGnssDataByTimeRange(
         formatQueryDate(startPoint.timestamp),
         formatQueryDate(endPoint.timestamp)
       )
 
-      const points = response.data
+      const points = gnssData
         .map(toTrackPoint)
         .filter((point): point is TrackPoint => point !== null)
         .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
@@ -332,23 +329,9 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     authError.value = ''
 
     try {
-      const authResponse = await api.createToken(username.value, password.value)
-      accessToken.value = authResponse.access_token
-      refreshToken.value = authResponse.refresh_token
-
-      const [userResponse, accessResponse] = await Promise.all([
-        api.getCurrentUser(accessToken.value),
-        api.getCurrentUserAccess(accessToken.value)
-      ])
-
-      currentUser.value = userResponse.data
-      currentAccess.value = accessResponse.data
+      await auth.login(username.value, password.value)
     }
     catch (error) {
-      currentUser.value = null
-      currentAccess.value = null
-      accessToken.value = ''
-      refreshToken.value = ''
       authError.value = error instanceof Error ? error.message : '登录失败，请检查用户名和密码。'
     }
     finally {
@@ -357,10 +340,7 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   }
 
   function logout() {
-    accessToken.value = ''
-    refreshToken.value = ''
-    currentUser.value = null
-    currentAccess.value = null
+    auth.logout()
   }
 
   function stopRealtime() {
@@ -504,11 +484,9 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     password,
     authLoading,
     authError,
-    currentUser,
-    currentAccess,
+    currentUser: auth.user,
+    currentAccess: auth.access,
     sourceSummary,
-    accessToken,
-    refreshToken,
     login,
     logout,
     loadAllGnssData,

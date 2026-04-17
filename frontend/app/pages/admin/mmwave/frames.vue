@@ -1,6 +1,5 @@
 <template>
-  <NuxtLayout name="admin">
-    <ElCard shadow="never">
+  <ElCard shadow="never">
     <template #header>
       <div class="card-header">
         <div class="card-title">毫米波目标对象列表</div>
@@ -53,7 +52,6 @@
       />
     </div>
     </ElCard>
-  </NuxtLayout>
 </template>
 
 <script setup lang="ts">
@@ -61,6 +59,10 @@ import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useICVApi, type ExportMode, type MillimeterWaveLidarFrameResponse } from '~/composables/useICVApi'
+
+definePageMeta({
+  layout: 'admin',
+})
 
 const api = useICVApi()
 const route = useRoute()

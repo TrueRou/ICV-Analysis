@@ -99,9 +99,7 @@ function onPlaybackSeek(event: Event) {
 
     <section class="content-grid">
       <ControlPanel
-        :current-point="monitor.currentPoint.value"
-        :highlighted-events="monitor.highlightedEvents.value"
-        @select-event="onMapSelect"
+        @open-camera="() => {}"
       />
 
       <main class="map-stage">

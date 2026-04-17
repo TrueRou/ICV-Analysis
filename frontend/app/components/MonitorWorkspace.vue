@@ -66,14 +66,6 @@ function onPlaybackSeek(event: Event) {
   monitor.seekPlayback(value)
 }
 
-function onUsernameInput(value: string) {
-  monitor.username.value = value
-}
-
-function onPasswordInput(value: string) {
-  monitor.password.value = value
-}
-
 function toggleCamera() {
   showCamera.value = !showCamera.value
 }
@@ -106,22 +98,8 @@ function onCameraPause() {
           <MonitorInfoPanel
             :current-point="monitor.currentPoint.value"
             :highlighted-events="monitor.highlightedEvents.value"
-            :username="monitor.username.value"
-            :password="monitor.password.value"
-            :auth-loading="monitor.authLoading.value"
-            :auth-error="monitor.authError.value"
-            :current-user="monitor.currentUser.value"
-            :current-access="monitor.currentAccess.value"
-            :backend-connected="monitor.backendConnected.value"
-            :loading="monitor.loading.value"
-            :error-message="monitor.errorMessage.value"
             :source-summary="monitor.sourceSummary.value"
             @select-event="onMapSelect"
-            @update-username="onUsernameInput"
-            @update-password="onPasswordInput"
-            @login="monitor.login()"
-            @logout="monitor.logout()"
-            @refresh-gnss="monitor.loadAllGnssData()"
           />
         </div>
       </aside>

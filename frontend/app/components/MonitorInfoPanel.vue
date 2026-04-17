@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { TrackPoint } from '../types/monitor'
-import type { UserAccessInfo, UserInfo } from '../types/api'
 
 defineProps<{
   currentPoint: TrackPoint | null
@@ -10,15 +9,6 @@ defineProps<{
     detail: string
     status: string
   }>
-  username: string
-  password: string
-  authLoading: boolean
-  authError: string
-  currentUser: UserInfo | null
-  currentAccess: UserAccessInfo | null
-  backendConnected: boolean
-  loading: boolean
-  errorMessage: string
   sourceSummary: Array<{
     label: string
     value: string
@@ -27,11 +17,6 @@ defineProps<{
 
 const emit = defineEmits<{
   selectEvent: [eventId: string]
-  updateUsername: [value: string]
-  updatePassword: [value: string]
-  login: []
-  logout: []
-  refreshGnss: []
 }>()
 </script>
 

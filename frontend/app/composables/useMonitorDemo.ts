@@ -252,20 +252,20 @@ export function useMonitorDemo(initialMode: MonitorMode = 'realtime') {
     demoTrack.slice(playbackStart.value, playbackEnd.value + 1)
   )
 
-  const currentPoint = computed(() => {
+  const currentPoint = computed((): TrackPoint => {
     if (mode.value === 'realtime') {
-      return demoTrack[realtimeIndex.value]
+      return demoTrack[realtimeIndex.value] ?? demoTrack[0]!
     }
 
     if (mode.value === 'playback') {
-      return demoTrack[playbackIndex.value]
+      return demoTrack[playbackIndex.value] ?? demoTrack[0]!
     }
 
-    return demoTrack[analysisIndex.value]
+    return demoTrack[analysisIndex.value] ?? demoTrack[0]!
   })
 
-  const selectedPoint = computed(() =>
-    mode.value === 'analysis' ? demoTrack[analysisIndex.value] : currentPoint.value
+  const selectedPoint = computed((): TrackPoint =>
+    mode.value === 'analysis' ? demoTrack[analysisIndex.value] ?? demoTrack[0]! : currentPoint.value
   )
 
   const displayedTrack = computed(() => {
@@ -303,7 +303,7 @@ export function useMonitorDemo(initialMode: MonitorMode = 'realtime') {
   )
 
   const targetSummary = computed(() =>
-    selectedPoint.value.targets.map(target => ({
+    (selectedPoint.value?.targets ?? []).map(target => ({
       ...target,
       typeLabel: targetTypeLabel(target),
       confidenceLabel: `${Math.round(target.confidence * 100)}%`
@@ -411,7 +411,7 @@ export function useMonitorDemo(initialMode: MonitorMode = 'realtime') {
     }
 
     stopPlayback()
-    analysisIndex.value = currentPoint.value ? demoTrack.findIndex(point => point.id === currentPoint.value.id) : 0
+    analysisIndex.value = currentPoint.value ? demoTrack.findIndex(point => point.id === currentPoint.value?.id) : 0
   }, { immediate: true })
 
   watch([playbackStart, playbackEnd], ([start, end]) => {

@@ -1,6 +1,5 @@
 <template>
-  <NuxtLayout name="admin">
-    <ElCard shadow="never">
+  <ElCard shadow="never">
       <template #header>
         <div class="card-header">
           <div class="card-title">导出任务查询</div>
@@ -61,13 +60,16 @@
         />
       </div>
     </ElCard>
-  </NuxtLayout>
 </template>
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 import { useICVApi, type ExportTaskResponse } from '~/composables/useICVApi'
+
+definePageMeta({
+  layout: 'admin',
+})
 
 const api = useICVApi()
 

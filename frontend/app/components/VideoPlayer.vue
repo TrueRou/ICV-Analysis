@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({
   src: String
@@ -75,19 +75,22 @@ const drawRadar = () => {
 
   ctx.clearRect(0, 0, canvas.value.width, canvas.value.height)
 
+  const c = ctx
   radarData.forEach((obj) => {
-    ctx.strokeStyle = 'red'
-    ctx.lineWidth = 2
-    ctx.strokeRect(obj.x, obj.y, obj.w, obj.h)
+    c.strokeStyle = 'red'
+    c.lineWidth = 2
+    c.strokeRect(obj.x, obj.y, obj.w, obj.h)
 
-    ctx.fillStyle = 'red'
-    ctx.fillText(obj.type, obj.x, obj.y - 5)
+    c.fillStyle = 'red'
+    c.fillText(obj.type, obj.x, obj.y - 5)
   })
 }
 
+let rafId: number | null = null
+
 const loop = () => {
   drawRadar()
-  requestAnimationFrame(loop)
+  rafId = requestAnimationFrame(loop)
 }
 
 onMounted(() => {
@@ -103,6 +106,13 @@ onMounted(() => {
   canvas.value.height = video.value.clientHeight
 
   loop()
+})
+
+onBeforeUnmount(() => {
+  if (rafId != null) {
+    cancelAnimationFrame(rafId)
+    rafId = null
+  }
 })
 
 defineExpose({ seek, play, pause, sync })
