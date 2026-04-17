@@ -1,7 +1,6 @@
 /**
  * 统一 ICV API 接口封装
- * 集中管理 LiDAR 和 GNSS 所有请求
- * 直接使用后端返回的数据结构，不做额外映射
+ * 集中管理 LiDAR、GNSS、RBAC 和导出任务请求
  */
 
 interface CommonResponse<T> {
@@ -30,813 +29,136 @@ interface UserAuthTokenResponse {
   expiresIn: number
 }
 
-interface UserRegisterRequest {
-  username: string
-  password: string
-  email: string
-}
+interface UserRegisterRequest { username: string; password: string; email: string }
+interface UserResponse { id: number; username: string; email: string }
+interface RoleResponse { id: number; code: string; name: string; description?: string }
+interface PermissionResponse { id: number; code: string; name: string; description?: string }
+interface UserAccessResponse { userId: number; username: string; roles: RoleResponse[]; permissions: string[] }
+interface PageResponse<T> { page: number; size: number; total: number; items: T[] }
 
-interface UserResponse {
-  id: number
-  username: string
-  email: string
-}
+interface LaserLidarImportResponse { scanId: number; captureFile: string; importedPackets: number; importedPoints: number; importedFrames: number; observedDifopPackets: number; motorRpm: number; horizontalCorrectionA1Deg: number; horizontalCorrectionA2Deg: number; horizontalCorrectionA3Deg: number; horizontalCorrectionA4Deg: number; echoMode: string }
+interface LaserLidarScanResponse { id: number; captureFile: string; motorRpm: number; echoMode: string; horizontalCorrectionA1Deg: number; horizontalCorrectionA2Deg: number; horizontalCorrectionA3Deg: number; horizontalCorrectionA4Deg: number; importedPackets: number; importedPoints: number; importedFrames: number; observedDifopPackets: number; startedAt: string; endedAt: string; createdAt: string }
+interface LaserLidarFrameResponse { id: number; scanId: number; frameIndex: number; packetIndex: number; pointCount: number; packetUtcTime: string; pcapTimestamp: string; azimuthStartDeg: number; azimuthEndDeg: number; createdAt: string }
+interface LaserLidarPointResponse { id: number; scanId: number; frameId: number; packetIndex: number; blockIndex: number; channelIndex: number; returnIndex: number; echoMode: string; deviceTimestampUs: number; packetUtcTime: string; firingTimeUtc: string; realTimestampUs: number; rawDistance: number; distanceMeters: number; intensity: number; relativeAzimuthDeg: number; horizontalCorrectionDeg: number; correctedAzimuthDeg: number; verticalAngleDeg: number; xxMeters: number; yyMeters: number; zzMeters: number }
+interface GnssData { id: number; timestamp: string; header: string; gpsWeek: number; gpsTime: number; heading: number; pitch: number; roll: number; gyroX: number; gyroY: number; gyroZ: number; accX: number; accY: number; accZ: number; latitude: number; longitude: number; altitude: number; ve: number; vn: number; vu: number; v: number; nsv1: number; nsv2: number; status: number; age: number; warning: number; cs: string; crlf: string; rawData: string; createdAt: string }
+interface GnssParseResult { filename: string; totalLines: number; successCount: number; failedCount: number; duplicateCount: number; savedCount: number; errors?: Array<{ lineNumber: number; lineContent: string; errorMessage: string }> }
+interface MillimeterWaveLidarImportResponse { scanId: number; fileName: string; sensorId: number; totalFrames: number; objectsStored: number; status: string; totalObjectsInFile: number; samplingRatio: number; recommendedSamplingRatio: number }
+interface MillimeterWaveLidarScanResponse { id: number; fileName: string; sensorId: number; totalFrames: number; objectsStored: number; status: string; createdAt: string }
+interface MillimeterWaveLidarFrameResponse { id: number; scanId: number; timestamp: string; measCounter: number; nofObjects: number; interfaceVersion: number; objectId: number; distLong: number; distLat: number; vrelLong: number; vrelLat: number; rcs: number; dynProp: number; distLongRms: number; distLatRms: number; vrelLongRms: number; vrelLatRms: number; arelLongRms: number; arelLatRms: number; orientationRms: number; probOfExist: number; measState: number; arelLong: number; arelLat: number; orientationAngle: number; objectLength: number; objectWidth: number; objectClass: number; collisionWarning: number; createdAt: string }
 
-interface RoleResponse {
-  id: number
-  code: string
-  name: string
-  description?: string
-}
-
-interface UserAccessResponse {
-  userId: number
-  username: string
-  roles: RoleResponse[]
-  permissions: string[]
-}
-
-interface PageResponse<T> {
-  page: number
-  size: number
-  total: number
-  items: T[]
-}
-
-// LiDAR 类型定义 - 直接对应后端 Response
-interface LaserLidarImportResponse {
-  scanId: number
-  captureFile: string
-  importedPackets: number
-  importedPoints: number
-  importedFrames: number
-  observedDifopPackets: number
-  motorRpm: number
-  horizontalCorrectionA1Deg: number
-  horizontalCorrectionA2Deg: number
-  horizontalCorrectionA3Deg: number
-  horizontalCorrectionA4Deg: number
-  echoMode: string
-}
-
-interface LaserLidarScanResponse {
-  id: number
-  captureFile: string
-  motorRpm: number
-  echoMode: string
-  horizontalCorrectionA1Deg: number
-  horizontalCorrectionA2Deg: number
-  horizontalCorrectionA3Deg: number
-  horizontalCorrectionA4Deg: number
-  importedPackets: number
-  importedPoints: number
-  importedFrames: number
-  observedDifopPackets: number
-  startedAt: string
-  endedAt: string
-  createdAt: string
-}
-
-interface LaserLidarFrameResponse {
-  id: number
-  scanId: number
-  frameIndex: number
-  packetIndex: number
-  pointCount: number
-  packetUtcTime: string
-  pcapTimestamp: string
-  azimuthStartDeg: number
-  azimuthEndDeg: number
-  createdAt: string
-}
-
-interface LaserLidarPointResponse {
-  id: number
-  scanId: number
-  frameId: number
-  packetIndex: number
-  blockIndex: number
-  channelIndex: number
-  returnIndex: number
-  echoMode: string
-  deviceTimestampUs: number
-  packetUtcTime: string
-  firingTimeUtc: string
-  realTimestampUs: number
-  rawDistance: number
-  distanceMeters: number
-  intensity: number
-  relativeAzimuthDeg: number
-  horizontalCorrectionDeg: number
-  correctedAzimuthDeg: number
-  verticalAngleDeg: number
-  xxMeters: number
-  yyMeters: number
-  zzMeters: number
-}
-
-// GNSS 类型定义 - 直接对应后端 Entity
-interface GnssData {
-  id: number
-  timestamp: string
-  header: string
-  gpsWeek: number
-  gpsTime: number
-  heading: number
-  pitch: number
-  roll: number
-  gyroX: number
-  gyroY: number
-  gyroZ: number
-  accX: number
-  accY: number
-  accZ: number
-  latitude: number
-  longitude: number
-  altitude: number
-  ve: number
-  vn: number
-  vu: number
-  v: number
-  nsv1: number
-  nsv2: number
-  status: number
-  age: number
-  warning: number
-  cs: string
-  crlf: string
-  rawData: string
-  createdAt: string
-}
-
-interface GnssParseResult {
-  filename: string
-  totalLines: number
-  successCount: number
-  failedCount: number
-  duplicateCount: number
-  savedCount: number
-  errors?: Array<{
-    lineNumber: number
-    lineContent: string
-    errorMessage: string
-  }>
-}
-
-interface MillimeterWaveLidarImportResponse {
-  scanId: number
-  fileName: string
-  sensorId: number
-  totalFrames: number
-  objectsStored: number
-  status: string
-  totalObjectsInFile: number
-  samplingRatio: number
-  recommendedSamplingRatio: number
-}
-
-interface MillimeterWaveLidarScanResponse {
-  id: number
-  fileName: string
-  sensorId: number
-  totalFrames: number
-  objectsStored: number
-  status: string
-  createdAt: string
-}
-
-interface MillimeterWaveLidarFrameResponse {
-  id: number
-  scanId: number
-  timestamp: string
-  measCounter: number
-  nofObjects: number
-  interfaceVersion: number
-  objectId: number
-  distLong: number
-  distLat: number
-  vrelLong: number
-  vrelLat: number
-  rcs: number
-  dynProp: number
-  distLongRms: number
-  distLatRms: number
-  vrelLongRms: number
-  vrelLatRms: number
-  arelLongRms: number
-  arelLatRms: number
-  orientationRms: number
-  probOfExist: number
-  measState: number
-  arelLong: number
-  arelLat: number
-  orientationAngle: number
-  objectLength: number
-  objectWidth: number
-  objectClass: number
-  collisionWarning: number
-  createdAt: string
-}
-
-type ExportDataset =
-  | 'gnss.data'
-  | 'lidar.scan'
-  | 'lidar.frame'
-  | 'lidar.point'
-  | 'mmwave.scan'
-  | 'mmwave.object'
-
+type ExportDataset = 'gnss.data' | 'lidar.scan' | 'lidar.frame' | 'lidar.point' | 'mmwave.scan' | 'mmwave.object'
 type ExportMode = 'summary' | 'detail'
-
-interface ExportTaskCreateRequest {
-  taskName: string
-  dataType: 'gnss' | 'lidar' | 'mmwave'
-  dataset?: ExportDataset
-  mode?: ExportMode
-  sourceTable?: string
-  timeColumn?: string
-  filters?: Record<string, unknown>
-  fields: string[]
-  startTime?: string
-  endTime?: string
-  batchSize?: number
-}
-
-interface ExportTaskResponse {
-  id: number
-  userId: number
-  taskName: string
-  dataType: string
-  dataset?: ExportDataset
-  mode?: ExportMode
-  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
-  fields: string[]
-  filters?: Record<string, unknown>
-  sourceTable: string
-  timeColumn: string
-  startTime?: string
-  endTime?: string
-  fileName?: string
-  downloadUrl?: string
-  errorMessage?: string
-  createdAt: string
-  updatedAt: string
-  finishedAt?: string
-}
+interface ExportTaskCreateRequest { taskName: string; dataType: 'gnss' | 'lidar' | 'mmwave'; dataset?: ExportDataset; mode?: ExportMode; sourceTable?: string; timeColumn?: string; filters?: Record<string, unknown>; fields: string[]; startTime?: string; endTime?: string; batchSize?: number }
+interface ExportTaskResponse { id: number; userId: number; taskName: string; dataType: string; dataset?: ExportDataset; mode?: ExportMode; status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'; fields: string[]; filters?: Record<string, unknown>; sourceTable: string; timeColumn: string; startTime?: string; endTime?: string; fileName?: string; downloadUrl?: string; errorMessage?: string; createdAt: string; updatedAt: string; finishedAt?: string }
 
 export const useICVApi = () => {
   const config = useRuntimeConfig()
   const baseURL = config.public.apiBase || 'http://localhost:8100'
   const authStorageKey = 'icv.auth'
-
   const accessToken = useState<string | null>('auth.accessToken', () => null)
   const refreshTokenState = useState<string | null>('auth.refreshToken', () => null)
   const expiresAt = useState<number>('auth.expiresAt', () => 0)
 
-  const getAuthorizationHeader = (): Record<string, string> => {
-    if (!accessToken.value)
-      return {}
-    return {
-      Authorization: `Bearer ${accessToken.value}`,
-    }
-  }
+  const getAuthorizationHeader = () => accessToken.value ? { Authorization: `Bearer ${accessToken.value}` } : {}
 
   const setTokenData = (payload: UserAuthTokenResponse) => {
     accessToken.value = payload.accessToken
     refreshTokenState.value = payload.refreshToken
     expiresAt.value = Date.now() + payload.expiresIn * 1000
-
-    if (import.meta.client) {
-      const authStoragePayload: AuthStorageData = {
-        accessToken: payload.accessToken,
-        refreshToken: payload.refreshToken,
-        expiresAt: expiresAt.value,
-      }
-      localStorage.setItem(authStorageKey, JSON.stringify(authStoragePayload))
-    }
+    if (import.meta.client) localStorage.setItem(authStorageKey, JSON.stringify({ accessToken: payload.accessToken, refreshToken: payload.refreshToken, expiresAt: expiresAt.value }))
   }
 
   const clearTokenData = () => {
     accessToken.value = null
     refreshTokenState.value = null
     expiresAt.value = 0
-    if (import.meta.client) {
-      localStorage.removeItem(authStorageKey)
-    }
-  }
-
-  const mapErrorMessage = (status: number, backendMessage?: string, fallback = '请求失败') => {
-    if (backendMessage)
-      return backendMessage
-
-    if (status === 401)
-      return '用户名或密码错误'
-    if (status === 403)
-      return '当前账号没有权限执行该操作'
-    if (status >= 500)
-      return '服务器繁忙，请稍后重试'
-    return fallback
+    if (import.meta.client) localStorage.removeItem(authStorageKey)
   }
 
   const extractErrorMessage = async (response: Response) => {
     const contentType = response.headers.get('content-type') || ''
-    if (!contentType.includes('application/json'))
-      return undefined
-
-    try {
-      const payload = await response.clone().json() as Partial<CommonResponse<unknown>> & { error?: string }
-      return payload.message || payload.error
-    }
-    catch {
-      return undefined
-    }
+    if (!contentType.includes('application/json')) return undefined
+    try { const payload = await response.clone().json() as Partial<CommonResponse<unknown>> & { error?: string }; return payload.message || payload.error } catch { return undefined }
   }
 
   const throwResponseError = async (response: Response, fallback: string) => {
     const backendMessage = await extractErrorMessage(response)
-    throw new Error(mapErrorMessage(response.status, backendMessage, fallback))
+    throw new Error(backendMessage || (response.status === 401 ? '用户名或密码错误' : response.status === 403 ? '当前账号没有权限执行该操作' : response.status >= 500 ? '服务器繁忙，请稍后重试' : fallback))
+  }
+
+  const requestAuthToken = async (params: { grantType: 'password' | 'refresh_token'; username?: string; password?: string; refreshToken?: string }): Promise<UserAuthTokenResponse> => {
+    const body = new URLSearchParams(); body.append('grant_type', params.grantType); if (params.username) body.append('username', params.username); if (params.password) body.append('password', params.password); if (params.refreshToken) body.append('refresh_token', params.refreshToken)
+    const response = await fetch(`${baseURL}/auth/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body })
+    if (!response.ok) await throwResponseError(response, '登录失败')
+    const raw = await response.json() as UserAuthTokenRawResponse
+    return { accessToken: raw.access_token, refreshToken: raw.refresh_token, tokenType: raw.token_type, expiresIn: raw.expires_in }
   }
 
   const authorizedFetch = async (url: string, options: RequestInit = {}, retry = true) => {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        ...getAuthorizationHeader(),
-        ...(options.headers || {}),
-      },
-    })
-
-    if (response.status !== 401 || !retry)
-      return response
-
-    if (!refreshTokenState.value)
-      return response
-
-    try {
-      const refreshed = await requestAuthToken({
-        grantType: 'refresh_token',
-        refreshToken: refreshTokenState.value,
-      })
-      setTokenData(refreshed)
-    }
-    catch {
-      clearTokenData()
-      return response
-    }
-
-    return fetch(url, {
-      ...options,
-      headers: {
-        ...getAuthorizationHeader(),
-        ...(options.headers || {}),
-      },
-    })
+    const response = await fetch(url, { ...options, headers: { ...getAuthorizationHeader(), ...(options.headers || {}) } })
+    if (response.status !== 401 || !retry || !refreshTokenState.value) return response
+    try { setTokenData(await requestAuthToken({ grantType: 'refresh_token', refreshToken: refreshTokenState.value })) } catch { clearTokenData(); return response }
+    return fetch(url, { ...options, headers: { ...getAuthorizationHeader(), ...(options.headers || {}) } })
   }
 
-  // 通用请求封装
   const request = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
-    const response = await authorizedFetch(`${baseURL}${url}`, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
-    })
-
-    if (!response.ok) {
-      await throwResponseError(response, '请求失败')
-    }
-
-    const result: CommonResponse<T> = await response.json()
-
-    if (result.code !== 200) {
-      throw new Error(result.message || '请求失败')
-    }
-
+    const response = await authorizedFetch(`${baseURL}${url}`, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } })
+    if (!response.ok) await throwResponseError(response, '请求失败')
+    const result = await response.json() as CommonResponse<T>
+    if (result.code !== 200) throw new Error(result.message || '请求失败')
     return result.data
   }
 
-  const requestAuthToken = async (params: {
-    grantType: 'password' | 'refresh_token'
-    username?: string
-    password?: string
-    refreshToken?: string
-  }): Promise<UserAuthTokenResponse> => {
-    const body = new URLSearchParams()
-    body.append('grant_type', params.grantType)
-    if (params.username)
-      body.append('username', params.username)
-    if (params.password)
-      body.append('password', params.password)
-    if (params.refreshToken)
-      body.append('refresh_token', params.refreshToken)
+  const loginByPassword = (username: string, password: string) => requestAuthToken({ grantType: 'password', username, password })
+  const refreshToken = (refreshTokenValue: string) => requestAuthToken({ grantType: 'refresh_token', refreshToken: refreshTokenValue })
+  const getCurrentUser = () => request<UserResponse>('/users/me')
+  const getCurrentUserAccess = () => request<UserAccessResponse>('/users/me/access')
+  const pageUsers = (params: { page?: number; size?: number; keyword?: string }) => { const q = new URLSearchParams(); q.append('page', String(params.page || 1)); q.append('size', String(params.size || 20)); if (params.keyword) q.append('keyword', params.keyword); return request<PageResponse<UserResponse>>(`/admin/users?${q}`) }
+  const getUserAccess = (userId: number) => request<UserAccessResponse>(`/admin/users/${userId}/access`)
+  const getUserAccessById = getUserAccess
+  const registerUser = (payload: UserRegisterRequest) => request<UserResponse>('/auth/register', { method: 'POST', body: JSON.stringify(payload) })
 
-    const response = await fetch(`${baseURL}/auth/token`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body,
-    })
+  const listRoles = () => request<RoleResponse[]>('/admin/roles')
+  const pageRoles = (params: { page?: number; size?: number; keyword?: string }) => { const q = new URLSearchParams(); q.append('page', String(params.page || 1)); q.append('size', String(params.size || 20)); if (params.keyword) q.append('keyword', params.keyword); return request<PageResponse<RoleResponse>>(`/admin/roles/page?${q}`) }
+  const getRoleDetail = (roleId: number) => request<RoleResponse>(`/admin/roles/${roleId}`)
+  const createRole = (payload: { code: string; name: string; description?: string }) => request<RoleResponse>('/admin/roles', { method: 'POST', body: JSON.stringify(payload) })
+  const updateRole = (roleId: number, payload: { code: string; name: string; description?: string }) => request<RoleResponse>(`/admin/roles/${roleId}`, { method: 'PUT', body: JSON.stringify(payload) })
+  const deleteRole = (roleId: number) => request<void>(`/admin/roles/${roleId}`, { method: 'DELETE' })
+  const listRolePermissions = (roleId: number) => request<PermissionResponse[]>(`/admin/roles/${roleId}/permissions`)
+  const replaceRolePermissions = (roleId: number, permissionIds: number[]) => request<PermissionResponse[]>(`/admin/roles/${roleId}/permissions`, { method: 'PUT', body: JSON.stringify({ permissionIds }) })
+  const bindRolePermission = (roleId: number, permissionId: number) => request<PermissionResponse[]>(`/admin/roles/${roleId}/permissions/${permissionId}`, { method: 'POST' })
+  const unbindRolePermission = (roleId: number, permissionId: number) => request<PermissionResponse[]>(`/admin/roles/${roleId}/permissions/${permissionId}`, { method: 'DELETE' })
 
-    if (!response.ok) {
-      await throwResponseError(response, '登录失败')
-    }
+  const listPermissions = () => request<PermissionResponse[]>('/admin/permissions')
+  const pagePermissions = (params: { page?: number; size?: number; keyword?: string }) => { const q = new URLSearchParams(); q.append('page', String(params.page || 1)); q.append('size', String(params.size || 20)); if (params.keyword) q.append('keyword', params.keyword); return request<PageResponse<PermissionResponse>>(`/admin/permissions/page?${q}`) }
+  const getPermissionDetail = (permissionId: number) => request<PermissionResponse>(`/admin/permissions/${permissionId}`)
+  const createPermission = (payload: { code: string; name: string; description?: string }) => request<PermissionResponse>('/admin/permissions', { method: 'POST', body: JSON.stringify(payload) })
+  const updatePermission = (permissionId: number, payload: { code: string; name: string; description?: string }) => request<PermissionResponse>(`/admin/permissions/${permissionId}`, { method: 'PUT', body: JSON.stringify(payload) })
+  const deletePermission = (permissionId: number) => request<void>(`/admin/permissions/${permissionId}`, { method: 'DELETE' })
+  const assignUserRoles = (userId: number, roleIds: number[]) => request<UserAccessResponse>(`/admin/users/${userId}/roles`, { method: 'PUT', body: JSON.stringify({ roleIds }) })
 
-    const raw = await response.json() as UserAuthTokenRawResponse
-    return {
-      accessToken: raw.access_token,
-      refreshToken: raw.refresh_token,
-      tokenType: raw.token_type,
-      expiresIn: raw.expires_in,
-    }
-  }
-
-  // ==================== Auth API ====================
-
-  const loginByPassword = async (username: string, password: string): Promise<UserAuthTokenResponse> => {
-    return requestAuthToken({
-      grantType: 'password',
-      username,
-      password,
-    })
-  }
-
-  const refreshToken = async (refreshTokenValue: string): Promise<UserAuthTokenResponse> => {
-    return requestAuthToken({
-      grantType: 'refresh_token',
-      refreshToken: refreshTokenValue,
-    })
-  }
-
-  const getCurrentUser = async (): Promise<UserResponse> => {
-    return request<UserResponse>('/users/me')
-  }
-
-  const getCurrentUserAccess = async (): Promise<UserAccessResponse> => {
-    return request<UserAccessResponse>('/users/me/access')
-  }
-
-  const registerUser = async (payload: UserRegisterRequest): Promise<UserResponse> => {
-    return request<UserResponse>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-  }
-
-  // ==================== LiDAR API ====================
-
-  /**
-   * 导入 PCAP 文件
-   */
-  const importLidarPcap = async (file: File, maxPackets?: number): Promise<LaserLidarImportResponse> => {
-    const formData = new FormData()
-    formData.append('pcapFile', file)
-    if (maxPackets) {
-      formData.append('maxPackets', String(maxPackets))
-    }
-
-    const response = await authorizedFetch(`${baseURL}/lidar/laser/import`, {
-      method: 'POST',
-      body: formData,
-    })
-
-    if (!response.ok) {
-      await throwResponseError(response, '导入失败')
-    }
-
-    const result: CommonResponse<LaserLidarImportResponse> = await response.json()
-
-    if (result.code !== 200) {
-      throw new Error(result.message || '导入失败')
-    }
-
-    return result.data
-  }
-
-  /**
-   * 查询扫描记录详情
-   */
-  const getLidarScan = async (scanId: number): Promise<LaserLidarScanResponse> => {
-    return request<LaserLidarScanResponse>(`/lidar/laser/scans/${scanId}`)
-  }
-
-  /**
-   * 查询扫描记录列表（分页）
-   */
-  const listLidarScans = async (params: {
-    captureFile?: string
-    startTime?: string
-    endTime?: string
-    page?: number
-    pageSize?: number
-  }): Promise<PageResponse<LaserLidarScanResponse>> => {
-    const query = new URLSearchParams()
-    if (params.captureFile) query.append('captureFile', params.captureFile)
-    if (params.startTime) query.append('startTime', params.startTime)
-    if (params.endTime) query.append('endTime', params.endTime)
-    query.append('page', String(params.page || 1))
-    query.append('size', String(params.pageSize || 20))
-
-    return request<PageResponse<LaserLidarScanResponse>>(`/lidar/laser/scans?${query}`)
-  }
-
-  /**
-   * 查询帧列表（分页）
-   */
-  const listLidarFrames = async (params: {
-    scanId: number
-    frameIndexStart?: number
-    frameIndexEnd?: number
-    page?: number
-    pageSize?: number
-  }): Promise<PageResponse<LaserLidarFrameResponse>> => {
-    const query = new URLSearchParams()
-    query.append('scanId', String(params.scanId))
-    if (params.frameIndexStart !== undefined) query.append('frameIndexStart', String(params.frameIndexStart))
-    if (params.frameIndexEnd !== undefined) query.append('frameIndexEnd', String(params.frameIndexEnd))
-    query.append('page', String(params.page || 1))
-    query.append('size', String(params.pageSize || 20))
-
-    return request<PageResponse<LaserLidarFrameResponse>>(`/lidar/laser/frames?${query}`)
-  }
-
-  /**
-   * 查询点列表（分页）
-   */
-  const listLidarPoints = async (params: {
-    scanId?: number
-    frameId?: number
-    channelIndex?: number
-    startTime?: string
-    endTime?: string
-    page?: number
-    pageSize?: number
-  }): Promise<PageResponse<LaserLidarPointResponse>> => {
-    const query = new URLSearchParams()
-    if (params.scanId) query.append('scanId', String(params.scanId))
-    if (params.frameId) query.append('frameId', String(params.frameId))
-    if (params.channelIndex !== undefined) query.append('channelIndex', String(params.channelIndex))
-    if (params.startTime) query.append('startTime', params.startTime)
-    if (params.endTime) query.append('endTime', params.endTime)
-    query.append('page', String(params.page || 1))
-    query.append('size', String(params.pageSize || 100))
-
-    return request<PageResponse<LaserLidarPointResponse>>(`/lidar/laser/points?${query}`)
-  }
-
-  // ==================== GNSS API ====================
-
-  /**
-   * 上传并解析 GNSS 数据文件
-   */
-  const uploadGnssFile = async (file: File): Promise<GnssParseResult> => {
-    const formData = new FormData()
-    formData.append('file', file)
-
-    const response = await authorizedFetch(`${baseURL}/gnss/upload`, {
-      method: 'POST',
-      body: formData,
-    })
-
-    if (!response.ok) {
-      await throwResponseError(response, '上传失败')
-    }
-
-    const result: CommonResponse<GnssParseResult> = await response.json()
-
-    if (result.code !== 200) {
-      throw new Error(result.message || '上传失败')
-    }
-
-    return result.data
-  }
-
-  /**
-   * 获取所有 GNSS 数据（注意：后端暂无分页）
-   */
-  const listAllGnssData = async (): Promise<GnssData[]> => {
-    return request<GnssData[]>('/gnss/data')
-  }
-
-  /**
-   * 根据 ID 获取 GNSS 数据
-   */
-  const getGnssDataById = async (id: number): Promise<GnssData> => {
-    return request<GnssData>(`/gnss/data/${id}`)
-  }
-
-  /**
-   * 根据时间范围查询 GNSS 数据
-   */
-  const listGnssDataByTimeRange = async (startTime: string, endTime: string): Promise<GnssData[]> => {
-    const query = new URLSearchParams()
-    query.append('startTime', startTime)
-    query.append('endTime', endTime)
-    return request<GnssData[]>(`/gnss/data/range?${query}`)
-  }
-
-  /**
-   * 删除所有 GNSS 数据
-   */
-  const deleteAllGnssData = async (): Promise<{ deletedCount: number }> => {
-    return request<{ deletedCount: number }>('/gnss/data', {
-      method: 'DELETE',
-    })
-  }
-
-  /**
-   * 获取 GNSS 列表（前端分页模拟）
-   * @deprecated 建议直接使用 listAllGnssData 并在前端处理分页
-   */
-  const getGnssList = async (params: { page: number; pageSize: number }) => {
-    const allData = await listAllGnssData()
-    const start = (params.page - 1) * params.pageSize
-    const end = start + params.pageSize
-
-    return {
-      records: allData.slice(start, end),
-      total: allData.length,
-    }
-  }
-
-  /**
-   * 清空 GNSS 数据（别名）
-   */
+  // original business APIs remain here
+  const importLidarPcap = async (file: File, maxPackets?: number) => { const formData = new FormData(); formData.append('pcapFile', file); if (maxPackets) formData.append('maxPackets', String(maxPackets)); const response = await authorizedFetch(`${baseURL}/lidar/laser/import`, { method: 'POST', body: formData }); if (!response.ok) await throwResponseError(response, '导入失败'); const result = await response.json() as CommonResponse<LaserLidarImportResponse>; if (result.code !== 200) throw new Error(result.message || '导入失败'); return result.data }
+  const getLidarScan = (scanId: number) => request<LaserLidarScanResponse>(`/lidar/laser/scans/${scanId}`)
+  const listLidarScans = (params: { captureFile?: string; startTime?: string; endTime?: string; page?: number; pageSize?: number }) => { const q = new URLSearchParams(); if (params.captureFile) q.append('captureFile', params.captureFile); if (params.startTime) q.append('startTime', params.startTime); if (params.endTime) q.append('endTime', params.endTime); q.append('page', String(params.page || 1)); q.append('size', String(params.pageSize || 20)); return request<PageResponse<LaserLidarScanResponse>>(`/lidar/laser/scans?${q}`) }
+  const listLidarFrames = (params: { scanId: number; frameIndexStart?: number; frameIndexEnd?: number; page?: number; pageSize?: number }) => { const q = new URLSearchParams(); q.append('scanId', String(params.scanId)); if (params.frameIndexStart !== undefined) q.append('frameIndexStart', String(params.frameIndexStart)); if (params.frameIndexEnd !== undefined) q.append('frameIndexEnd', String(params.frameIndexEnd)); q.append('page', String(params.page || 1)); q.append('size', String(params.pageSize || 20)); return request<PageResponse<LaserLidarFrameResponse>>(`/lidar/laser/frames?${q}`) }
+  const listLidarPoints = (params: { scanId?: number; frameId?: number; channelIndex?: number; startTime?: string; endTime?: string; page?: number; pageSize?: number }) => { const q = new URLSearchParams(); if (params.scanId) q.append('scanId', String(params.scanId)); if (params.frameId) q.append('frameId', String(params.frameId)); if (params.channelIndex !== undefined) q.append('channelIndex', String(params.channelIndex)); if (params.startTime) q.append('startTime', params.startTime); if (params.endTime) q.append('endTime', params.endTime); q.append('page', String(params.page || 1)); q.append('size', String(params.pageSize || 100)); return request<PageResponse<LaserLidarPointResponse>>(`/lidar/laser/points?${q}`) }
+  const uploadGnssFile = async (file: File) => { const formData = new FormData(); formData.append('file', file); const response = await authorizedFetch(`${baseURL}/gnss/upload`, { method: 'POST', body: formData }); if (!response.ok) await throwResponseError(response, '上传失败'); const result = await response.json() as CommonResponse<GnssParseResult>; if (result.code !== 200) throw new Error(result.message || '上传失败'); return result.data }
+  const listAllGnssData = () => request<GnssData[]>('/gnss/data')
+  const getGnssDataById = (id: number) => request<GnssData>(`/gnss/data/${id}`)
+  const listGnssDataByTimeRange = (startTime: string, endTime: string) => { const q = new URLSearchParams(); q.append('startTime', startTime); q.append('endTime', endTime); return request<GnssData[]>(`/gnss/data/range?${q}`) }
+  const deleteAllGnssData = () => request<{ deletedCount: number }>('/gnss/data', { method: 'DELETE' })
+  const getGnssList = async (params: { page: number; pageSize: number }) => { const allData = await listAllGnssData(); const start = (params.page - 1) * params.pageSize; const end = start + params.pageSize; return { records: allData.slice(start, end), total: allData.length } }
   const clearGnssData = deleteAllGnssData
+  const importMillimeterWaveFile = async (file: File, sensorId = 0, samplingRatio = 1) => { const formData = new FormData(); formData.append('file', file); formData.append('sensorId', String(sensorId)); formData.append('samplingRatio', String(samplingRatio)); const response = await authorizedFetch(`${baseURL}/lidar/mw/import`, { method: 'POST', body: formData }); if (!response.ok) await throwResponseError(response, '导入失败'); const result = await response.json() as CommonResponse<MillimeterWaveLidarImportResponse>; if (result.code !== 200) throw new Error(result.message || '导入失败'); return result.data }
+  const listMillimeterWaveScans = (params: { fileName?: string; startTime?: string; endTime?: string; page?: number; pageSize?: number }) => { const q = new URLSearchParams(); if (params.fileName) q.append('fileName', params.fileName); if (params.startTime) q.append('startTime', params.startTime); if (params.endTime) q.append('endTime', params.endTime); q.append('page', String(params.page || 1)); q.append('size', String(params.pageSize || 20)); return request<PageResponse<MillimeterWaveLidarScanResponse>>(`/lidar/mw/scans?${q}`) }
+  const listMillimeterWaveFrames = (params: { scanId: number; measCounterStart?: number; measCounterEnd?: number; page?: number; pageSize?: number }) => { const q = new URLSearchParams(); q.append('scanId', String(params.scanId)); if (params.measCounterStart !== undefined) q.append('measCounterStart', String(params.measCounterStart)); if (params.measCounterEnd !== undefined) q.append('measCounterEnd', String(params.measCounterEnd)); q.append('page', String(params.page || 1)); q.append('size', String(params.pageSize || 20)); return request<PageResponse<MillimeterWaveLidarFrameResponse>>(`/lidar/mw/frames?${q}`) }
+  const createExportTask = (payload: ExportTaskCreateRequest) => request<ExportTaskResponse>('/exports/tasks', { method: 'POST', body: JSON.stringify(payload) })
+  const listExportTasks = (params: { page?: number; pageSize?: number; status?: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | ''; taskName?: string }) => { const q = new URLSearchParams(); q.append('page', String(params.page || 1)); q.append('size', String(params.pageSize || 20)); if (params.status) q.append('status', params.status); if (params.taskName) q.append('taskName', params.taskName); return request<PageResponse<ExportTaskResponse>>(`/exports/tasks?${q}`) }
+  const getExportTask = (taskId: number) => request<ExportTaskResponse>(`/exports/tasks/${taskId}`)
+  const downloadExportTask = async (taskId: number) => { const response = await authorizedFetch(`${baseURL}/exports/tasks/${taskId}/download`); if (!response.ok) await throwResponseError(response, '下载失败'); return response.blob() }
 
-  // ==================== Millimeter Wave LiDAR API ====================
-
-  /**
-   * 上传并导入毫米波雷达数据文件
-   */
-  const importMillimeterWaveFile = async (file: File, sensorId = 0, samplingRatio = 1): Promise<MillimeterWaveLidarImportResponse> => {
-    const formData = new FormData()
-    formData.append('file', file)
-    formData.append('sensorId', String(sensorId))
-    formData.append('samplingRatio', String(samplingRatio))
-
-    const response = await authorizedFetch(`${baseURL}/lidar/mw/import`, {
-      method: 'POST',
-      body: formData,
-    })
-
-    if (!response.ok) {
-      await throwResponseError(response, '导入失败')
-    }
-
-    const result: CommonResponse<MillimeterWaveLidarImportResponse> = await response.json()
-
-    if (result.code !== 200) {
-      throw new Error(result.message || '导入失败')
-    }
-
-    return result.data
-  }
-
-  /**
-   * 查询毫米波扫描记录（分页）
-   */
-  const listMillimeterWaveScans = async (params: {
-    fileName?: string
-    startTime?: string
-    endTime?: string
-    page?: number
-    pageSize?: number
-  }): Promise<PageResponse<MillimeterWaveLidarScanResponse>> => {
-    const query = new URLSearchParams()
-    if (params.fileName) query.append('fileName', params.fileName)
-    if (params.startTime) query.append('startTime', params.startTime)
-    if (params.endTime) query.append('endTime', params.endTime)
-    query.append('page', String(params.page || 1))
-    query.append('size', String(params.pageSize || 20))
-
-    return request<PageResponse<MillimeterWaveLidarScanResponse>>(`/lidar/mw/scans?${query}`)
-  }
-
-  /**
-   * 查询毫米波帧（目标对象）列表（分页）
-   */
-  const listMillimeterWaveFrames = async (params: {
-    scanId: number
-    measCounterStart?: number
-    measCounterEnd?: number
-    page?: number
-    pageSize?: number
-  }): Promise<PageResponse<MillimeterWaveLidarFrameResponse>> => {
-    const query = new URLSearchParams()
-    query.append('scanId', String(params.scanId))
-    if (params.measCounterStart !== undefined) query.append('measCounterStart', String(params.measCounterStart))
-    if (params.measCounterEnd !== undefined) query.append('measCounterEnd', String(params.measCounterEnd))
-    query.append('page', String(params.page || 1))
-    query.append('size', String(params.pageSize || 20))
-
-    return request<PageResponse<MillimeterWaveLidarFrameResponse>>(`/lidar/mw/frames?${query}`)
-  }
-
-  // ==================== Export Task API ====================
-
-  /**
-   * 创建数据导出任务
-   */
-  const createExportTask = async (payload: ExportTaskCreateRequest): Promise<ExportTaskResponse> => {
-    return request<ExportTaskResponse>('/exports/tasks', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-  }
-
-  /**
-   * 分页查询导出任务
-   */
-  const listExportTasks = async (params: {
-    page?: number
-    pageSize?: number
-    status?: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | ''
-    taskName?: string
-  }): Promise<PageResponse<ExportTaskResponse>> => {
-    const query = new URLSearchParams()
-    query.append('page', String(params.page || 1))
-    query.append('size', String(params.pageSize || 20))
-    if (params.status) query.append('status', params.status)
-    if (params.taskName) query.append('taskName', params.taskName)
-    return request<PageResponse<ExportTaskResponse>>(`/exports/tasks?${query}`)
-  }
-
-  /**
-   * 查询导出任务详情
-   */
-  const getExportTask = async (taskId: number): Promise<ExportTaskResponse> => {
-    return request<ExportTaskResponse>(`/exports/tasks/${taskId}`)
-  }
-
-  /**
-   * 下载导出任务文件
-   */
-  const downloadExportTask = async (taskId: number): Promise<Blob> => {
-    const response = await authorizedFetch(`${baseURL}/exports/tasks/${taskId}/download`)
-    if (!response.ok) {
-      await throwResponseError(response, '下载失败')
-    }
-    return response.blob()
-  }
-
-  return {
-    // Auth
-    loginByPassword,
-    refreshToken,
-    registerUser,
-    getCurrentUser,
-    getCurrentUserAccess,
-
-    // LiDAR
-    importLidarPcap,
-    getLidarScan,
-    listLidarScans,
-    listLidarFrames,
-    listLidarPoints,
-
-    // GNSS
-    uploadGnssFile,
-    listAllGnssData,
-    getGnssDataById,
-    listGnssDataByTimeRange,
-    deleteAllGnssData,
-    getGnssList,
-    clearGnssData,
-
-    // Millimeter Wave
-    importMillimeterWaveFile,
-    listMillimeterWaveScans,
-    listMillimeterWaveFrames,
-
-    // Export
-    createExportTask,
-    listExportTasks,
-    getExportTask,
-    downloadExportTask,
-  }
+  return { loginByPassword, refreshToken, registerUser, getCurrentUser, getCurrentUserAccess, pageUsers, getUserAccess, getUserAccessById, listRoles, pageRoles, getRoleDetail, createRole, updateRole, deleteRole, listRolePermissions, replaceRolePermissions, bindRolePermission, unbindRolePermission, listPermissions, pagePermissions, getPermissionDetail, createPermission, updatePermission, deletePermission, assignUserRoles, importLidarPcap, getLidarScan, listLidarScans, listLidarFrames, listLidarPoints, uploadGnssFile, listAllGnssData, getGnssDataById, listGnssDataByTimeRange, deleteAllGnssData, getGnssList, clearGnssData, importMillimeterWaveFile, listMillimeterWaveScans, listMillimeterWaveFrames, createExportTask, listExportTasks, getExportTask, downloadExportTask }
 }
 
-// 导出类型供组件使用
-export type {
-  LaserLidarImportResponse,
-  LaserLidarScanResponse,
-  LaserLidarFrameResponse,
-  LaserLidarPointResponse,
-  GnssData,
-  GnssParseResult,
-  MillimeterWaveLidarImportResponse,
-  MillimeterWaveLidarScanResponse,
-  MillimeterWaveLidarFrameResponse,
-  ExportTaskCreateRequest,
-  UserRegisterRequest,
-  ExportTaskResponse,
-  ExportDataset,
-  ExportMode,
-  UserAuthTokenResponse,
-  UserResponse,
-  RoleResponse,
-  UserAccessResponse,
-  PageResponse,
-}
+export type { LaserLidarImportResponse, LaserLidarScanResponse, LaserLidarFrameResponse, LaserLidarPointResponse, GnssData, GnssParseResult, MillimeterWaveLidarImportResponse, MillimeterWaveLidarScanResponse, MillimeterWaveLidarFrameResponse, ExportTaskCreateRequest, UserRegisterRequest, ExportTaskResponse, ExportDataset, ExportMode, UserAuthTokenResponse, UserResponse, RoleResponse, PermissionResponse, UserAccessResponse, PageResponse }
