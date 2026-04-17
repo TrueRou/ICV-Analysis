@@ -1,24 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ControlPanel from './ControlPanel.vue'
 import MonitorInfoPanel from './MonitorInfoPanel.vue'
-import MonitorPlaybackPanel from './MonitorPlaybackPanel.vue'
 import { useMonitorLive } from '../composables/useMonitorLive'
-import type { MonitorMode } from '../types/monitor'
 
-const props = withDefaults(defineProps<{
-  initialMode?: MonitorMode
-}>(), {
-  initialMode: 'realtime'
-})
-
-const monitor = useMonitorLive(props.initialMode)
-
-const modeOptions: { label: string, value: MonitorMode }[] = [
-  { label: '实时', value: 'realtime' },
-  { label: '回放', value: 'playback' },
-  { label: '分析', value: 'analysis' }
-]
+const monitor = useMonitorLive('playback')
 
 const currentPointLabel = computed(() =>
   monitor.currentPoint.value
@@ -31,43 +17,17 @@ const isVideoPlaying = computed(() =>
 )
 
 const isVideoPaused = computed(() => monitor.videoPlaybackState.value === 'paused')
+const hasVideoFrame = computed(() => !!monitor.currentFrameBuffer.value)
+
+const frameCanvasRef = ref<HTMLCanvasElement | null>(null)
+const latestFrameBuffer = ref<ArrayBuffer | null>(null)
+const isRenderingFrame = ref(false)
 
 const videoGnssMatched = computed(() => {
   const info = monitor.videoPlaybackInfo.value
   if (!info) return null
   return info.hasGnss
 })
-
-function onMapSelect(pointId: string) {
-  const index = monitor.allPoints.value.findIndex(point => point.id === pointId)
-  if (index >= 0) {
-    monitor.setAnalysisPoint(index)
-  }
-}
-
-function onPlaybackStartChange(event: Event) {
-  const value = Number((event.target as HTMLSelectElement).value)
-  monitor.setPlaybackRange(value, monitor.playbackEnd.value)
-}
-
-function onPlaybackEndChange(event: Event) {
-  const value = Number((event.target as HTMLSelectElement).value)
-  monitor.setPlaybackRange(monitor.playbackStart.value, value)
-}
-
-function onPlaybackSpeedChange(event: Event) {
-  const value = Number((event.target as HTMLSelectElement).value)
-  monitor.setPlaybackSpeed(value)
-}
-
-function onPlaybackSeek(event: Event) {
-  const value = Number((event.target as HTMLInputElement).value)
-  monitor.seekPlayback(value)
-}
-
-function toggleVideo() {
-  monitor.showVideo.value = !monitor.showVideo.value
-}
 
 function onVideoStart() {
   if (isVideoPlaying.value) {
@@ -82,6 +42,113 @@ function onVideoSeek(val: number | number[]) {
   const frame = Array.isArray(val) ? (val[0] ?? 0) : val
   monitor.seekVideoFrame(frame)
 }
+
+function clearCanvas() {
+  const canvas = frameCanvasRef.value
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+}
+
+function drawContain(source: CanvasImageSource, sourceWidth: number, sourceHeight: number) {
+  const canvas = frameCanvasRef.value
+  if (!canvas || sourceWidth <= 0 || sourceHeight <= 0) return
+
+  const cssWidth = Math.max(1, Math.floor(canvas.clientWidth || sourceWidth))
+  const cssHeight = Math.max(1, Math.floor(canvas.clientHeight || sourceHeight))
+
+  if (canvas.width !== cssWidth || canvas.height !== cssHeight) {
+    canvas.width = cssWidth
+    canvas.height = cssHeight
+  }
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+  const scale = Math.min(canvas.width / sourceWidth, canvas.height / sourceHeight)
+  const drawWidth = sourceWidth * scale
+  const drawHeight = sourceHeight * scale
+  const offsetX = (canvas.width - drawWidth) / 2
+  const offsetY = (canvas.height - drawHeight) / 2
+
+  ctx.drawImage(source, offsetX, offsetY, drawWidth, drawHeight)
+}
+
+function toDataUrl(buffer: ArrayBuffer, mimeType = 'image/jpeg') {
+  let binary = ''
+  const bytes = new Uint8Array(buffer)
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i])
+  }
+  return `data:${mimeType};base64,${btoa(binary)}`
+}
+
+async function renderBufferToCanvas(buffer: ArrayBuffer) {
+  if (typeof createImageBitmap === 'function') {
+    const bitmap = await createImageBitmap(new Blob([buffer]))
+    try {
+      drawContain(bitmap, bitmap.width, bitmap.height)
+    }
+    finally {
+      bitmap.close()
+    }
+    return
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      drawContain(img, img.naturalWidth, img.naturalHeight)
+      resolve()
+    }
+    img.onerror = () => reject(new Error('fallback decode failed'))
+    img.src = toDataUrl(buffer)
+  })
+}
+
+async function flushLatestFrame() {
+  if (isRenderingFrame.value) return
+  if (!latestFrameBuffer.value) {
+    clearCanvas()
+    return
+  }
+
+  isRenderingFrame.value = true
+  try {
+    while (latestFrameBuffer.value) {
+      const next = latestFrameBuffer.value
+      latestFrameBuffer.value = null
+      await renderBufferToCanvas(next)
+    }
+  }
+  catch {
+    // ignore broken frames
+  }
+  finally {
+    isRenderingFrame.value = false
+  }
+}
+
+watch(() => monitor.currentFrameBuffer.value, (buffer) => {
+  latestFrameBuffer.value = buffer
+  void flushLatestFrame()
+})
+
+watch(() => monitor.showVideo.value, async (visible) => {
+  if (visible && monitor.currentFrameBuffer.value) {
+    await nextTick()
+    latestFrameBuffer.value = monitor.currentFrameBuffer.value
+    void flushLatestFrame()
+  }
+})
+
+onBeforeUnmount(() => {
+  latestFrameBuffer.value = null
+  clearCanvas()
+})
 
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -100,7 +167,7 @@ function formatDuration(ms: number) {
   <div class="workspace">
     <div class="workspace__frame">
       <aside class="workspace__left">
-        <ControlPanel @toggle-video="toggleVideo" />
+        <ControlPanel/>
 
         <div class="workspace__left-scroll">
           <MonitorInfoPanel
@@ -122,18 +189,6 @@ function formatDuration(ms: number) {
 
           <div class="map-header__actions">
             <span class="map-pill">{{ currentPointLabel }}</span>
-            <div class="mode-switch">
-              <button
-                v-for="item in modeOptions"
-                :key="item.value"
-                class="mode-switch__button"
-                :class="{ 'mode-switch__button--active': monitor.mode.value === item.value }"
-                type="button"
-                @click="monitor.setMode(item.value)"
-              >
-                {{ item.label }}
-              </button>
-            </div>
           </div>
         </header>
 
@@ -200,11 +255,10 @@ function formatDuration(ms: number) {
             </div>
 
             <div class="video-area__frame">
-              <img
-                v-if="monitor.currentImageUrl.value"
-                :src="monitor.currentImageUrl.value"
-                class="video-area__image"
-                alt="playback frame"
+              <canvas
+                v-if="hasVideoFrame"
+                ref="frameCanvasRef"
+                class="video-area__canvas"
               />
               <div v-else class="video-area__placeholder">
                 <p>{{ monitor.videoPlaybackState.value === 'finished' ? '回放已结束' : '选择视频文件后开始回放' }}</p>
@@ -236,43 +290,13 @@ function formatDuration(ms: number) {
               :mode="monitor.mode.value"
               :video-gnss-trail="monitor.videoGnssTrail.value"
               :current-video-gnss-point="monitor.currentVideoGnssPoint.value"
-              @select-point="onMapSelect"
             />
 
             <div class="legend-card">
-              <span><i class="dot dot--blue" /> 当前车辆</span>
-              <span><i class="dot dot--orange" /> 分析点位</span>
               <template v-if="monitor.showVideo.value">
                 <span><i class="dot dot--video" /> 视频位置</span>
               </template>
               <span><i class="line" /> 历史轨迹</span>
-            </div>
-
-            <MonitorPlaybackPanel
-              v-if="monitor.mode.value === 'playback'"
-              :playback-start="monitor.playbackStart.value"
-              :playback-end="monitor.playbackEnd.value"
-              :playback-index="monitor.playbackIndex.value"
-              :playback-speed="monitor.playbackSpeed.value"
-              :is-playing="monitor.isPlaying.value"
-              :timeline-options="monitor.timelineOptions.value"
-              :playback-speed-options="monitor.playbackSpeedOptions"
-              @change-start="onPlaybackStartChange"
-              @change-end="onPlaybackEndChange"
-              @change-speed="onPlaybackSpeedChange"
-              @seek="onPlaybackSeek"
-              @prev="monitor.stepPlayback(-1)"
-              @toggle="monitor.togglePlayback()"
-              @next="monitor.stepPlayback(1)"
-            />
-
-            <div v-else class="mode-tip-card">
-              <strong>{{ monitor.mode.value === 'realtime' ? '实时监控模式' : '分析模式' }}</strong>
-              <p>
-                {{ monitor.mode.value === 'realtime'
-                  ? '当前展示实时监控视图。切换到"回放"后可使用时间轴、起止点和倍速控制。'
-                  : '当前展示分析视图。点击轨迹点可查看该时刻的详细信息。' }}
-              </p>
             </div>
           </div>
         </section>
@@ -405,27 +429,6 @@ function formatDuration(ms: number) {
   font-size: 13px;
 }
 
-.mode-switch {
-  display: inline-flex;
-  padding: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.mode-switch__button {
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: #d6d3d1;
-  cursor: pointer;
-}
-
-.mode-switch__button--active {
-  background: #f8fafc;
-  color: #0f172a;
-}
-
 .map-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -546,10 +549,10 @@ function formatDuration(ms: number) {
   background: #000;
 }
 
-.video-area__image {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+.video-area__canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .video-area__placeholder {
@@ -620,32 +623,9 @@ function formatDuration(ms: number) {
 
 .dot { width: 10px; height: 10px; border-radius: 999px; }
 .dot--blue { background: #2563eb; }
-.dot--orange { background: #f97316; }
 .dot--video { background: #409eff; }
 .line { width: 18px; height: 3px; border-radius: 999px; background: #93c5fd; }
 
-.mode-tip-card {
-  position: absolute;
-  right: 18px;
-  bottom: 18px;
-  width: min(360px, calc(100% - 36px));
-  padding: 14px 16px;
-  border-radius: 18px;
-  background: rgba(15, 23, 42, 0.78);
-  color: #f8fafc;
-  backdrop-filter: blur(12px);
-  z-index: 3;
-}
-
-.mode-tip-card strong,
-.mode-tip-card p { margin: 0; }
-
-.mode-tip-card p {
-  margin-top: 8px;
-  color: #cbd5e1;
-  font-size: 13px;
-  line-height: 1.7;
-}
 @media (max-width: 1400px) {
   .workspace__frame {
     grid-template-columns: 320px minmax(0, 1fr);

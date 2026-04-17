@@ -42,8 +42,8 @@ sa-token:
   # 请求头前缀
   token-prefix: Bearer
 mqtt:
-  broker:
-    url: ${MQTT_BROKER_URL:tcp://43.138.221.56:1883}
+#  broker:
+#    url: ${MQTT_BROKER_URL:tcp://43.138.221.56:1883}
   client:
     id: ${MQTT_CLIENT_ID:group4-icv-analysis-${random.uuid}}
   username: ${MQTT_USERNAME:swu_train}

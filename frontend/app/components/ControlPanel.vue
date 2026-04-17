@@ -17,27 +17,13 @@
     <div class="control-shell__vehicle">
       <img src="../assets/images/car_transparent.png" alt="car" class="control-shell__vehicle-image" draggable="false" />
     </div>
-
-    <div class="control-shell__camera">
-      <button
-        class="control-button"
-        @click="toggleVideo"
-      >
-        <img src="../assets/images/camera_transparent.png" alt="camera" class="control-button__icon control-button__icon--camera" draggable="false" />
-      </button>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 const emit = defineEmits<{
-  (e: 'toggleVideo'): void
   (e: 'openAdmin'): void
 }>()
-
-const toggleVideo = () => {
-  emit('toggleVideo')
-}
 
 const router = useRouter()
 

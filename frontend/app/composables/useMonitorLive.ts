@@ -81,22 +81,20 @@ interface VideoFile {
   uploadTime: string
 }
 
-export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
+export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   const api = useICVApi()
   const auth = useAuth()
   const config = useRuntimeConfig()
   const playbackWs = usePlaybackWs()
 
-  const mode = ref<MonitorMode>(initialMode)
+  const mode = ref<MonitorMode>('playback')
   const allPoints = ref<TrackPoint[]>([])
   const displayedTrack = ref<TrackPoint[]>([])
-  const realtimeIndex = ref(0)
   const playbackStart = ref(0)
   const playbackEnd = ref(0)
   const playbackIndex = ref(0)
   const playbackSpeed = ref(1)
   const isPlaying = ref(false)
-  const analysisIndex = ref(0)
   const loading = ref(false)
   const errorMessage = ref('')
   const backendConnected = ref(false)
@@ -112,13 +110,12 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   const videoFiles = ref<VideoFile[]>([])
   const selectedVideoId = ref<number | null>(null)
   const videosLoading = ref(false)
-  const showVideo = ref(false)
+  const showVideo = ref(true)
   const showGnssSelector = ref(false)
   const gnssTimestamps = ref<string[]>([])
   const selectedGnssStartTime = ref<string | null>(null)
   const gnssTimestampsLoading = ref(false)
 
-  let realtimeTimer: ReturnType<typeof setInterval> | null = null
   let playbackTimer: ReturnType<typeof setInterval> | null = null
 
   const playbackSpeedOptions = [
@@ -132,23 +129,10 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     if (!displayedTrack.value.length) {
       return null
     }
-
-    if (mode.value === 'realtime') {
-      return displayedTrack.value[Math.min(realtimeIndex.value, displayedTrack.value.length - 1)] ?? null
-    }
-
-    if (mode.value === 'playback') {
-      return displayedTrack.value[Math.min(playbackIndex.value, displayedTrack.value.length - 1)] ?? null
-    }
-
-    return displayedTrack.value[Math.min(analysisIndex.value, displayedTrack.value.length - 1)] ?? null
+    return displayedTrack.value[Math.min(playbackIndex.value, displayedTrack.value.length - 1)] ?? null
   })
 
-  const selectedPoint = computed((): TrackPoint | null =>
-    mode.value === 'analysis' && displayedTrack.value.length
-      ? displayedTrack.value[Math.min(analysisIndex.value, displayedTrack.value.length - 1)] ?? null
-      : currentPoint.value
-  )
+  const selectedPoint = computed((): TrackPoint | null => currentPoint.value)
 
   const timelineOptions = computed(() =>
     displayedTrack.value.map((point, index) => ({
@@ -253,8 +237,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     playbackStart.value = 0
     playbackEnd.value = Math.max(points.length - 1, 0)
     playbackIndex.value = 0
-    realtimeIndex.value = 0
-    analysisIndex.value = 0
   }
 
   async function loadAllGnssData() {
@@ -310,12 +292,10 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
 
       displayedTrack.value = points.length ? points : allPoints.value.slice(playbackStart.value, playbackEnd.value + 1)
       playbackIndex.value = 0
-      analysisIndex.value = 0
     }
     catch {
       displayedTrack.value = allPoints.value.slice(playbackStart.value, playbackEnd.value + 1)
       playbackIndex.value = 0
-      analysisIndex.value = 0
     }
   }
 
@@ -390,30 +370,13 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     auth.logout()
   }
 
-  // GNSS track playback timers
-  function stopRealtime() {
-    if (realtimeTimer) {
-      clearInterval(realtimeTimer)
-      realtimeTimer = null
-    }
-  }
-
+  // GNSS track playback timer
   function stopPlayback() {
     if (playbackTimer) {
       clearInterval(playbackTimer)
       playbackTimer = null
     }
     isPlaying.value = false
-  }
-
-  function startRealtime() {
-    stopRealtime()
-    realtimeTimer = setInterval(() => {
-      realtimeIndex.value = displayedTrack.value.length
-        ? (realtimeIndex.value + 1) % displayedTrack.value.length
-        : 0
-      analysisIndex.value = realtimeIndex.value
-    }, 2500)
   }
 
   function startPlayback() {
@@ -426,12 +389,7 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
       }
 
       playbackIndex.value += 1
-      analysisIndex.value = playbackIndex.value
     }, Math.max(300, 1200 / playbackSpeed.value))
-  }
-
-  function setMode(nextMode: MonitorMode) {
-    mode.value = nextMode
   }
 
   function setPlaybackRange(start: number, end: number) {
@@ -441,7 +399,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
 
   function seekPlayback(nextIndex: number) {
     playbackIndex.value = Math.min(Math.max(nextIndex, 0), Math.max(displayedTrack.value.length - 1, 0))
-    analysisIndex.value = playbackIndex.value
   }
 
   function togglePlayback() {
@@ -458,13 +415,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     seekPlayback(playbackIndex.value + step)
   }
 
-  function setAnalysisPoint(index: number) {
-    analysisIndex.value = index
-    if (mode.value !== 'analysis') {
-      mode.value = 'analysis'
-    }
-  }
-
   function setPlaybackSpeed(value: number) {
     playbackSpeed.value = value
     if (isPlaying.value) {
@@ -473,24 +423,12 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   }
 
   watch(mode, async (nextMode) => {
-    if (nextMode === 'realtime') {
-      stopPlayback()
-      displayedTrack.value = allPoints.value
-      playbackIndex.value = 0
-      analysisIndex.value = realtimeIndex.value
-      startRealtime()
+    if (nextMode !== 'playback') {
+      mode.value = 'playback'
       return
     }
 
-    stopRealtime()
-
-    if (nextMode === 'playback') {
-      await refreshPlaybackRange()
-      return
-    }
-
-    stopPlayback()
-    analysisIndex.value = currentPoint.value ? displayedTrack.value.findIndex(point => point.id === currentPoint.value?.id) : 0
+    await refreshPlaybackRange()
   }, { immediate: true })
 
   watch([playbackStart, playbackEnd], async () => {
@@ -504,7 +442,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   })
 
   onBeforeUnmount(() => {
-    stopRealtime()
     stopPlayback()
     stopVideoPlayback()
   })
@@ -549,7 +486,7 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     videoFrameProgress,
     videoGnssTrail: playbackWs.gnssTrail,
     currentVideoGnssPoint,
-    currentImageUrl: playbackWs.currentImageUrl,
+    currentFrameBuffer: playbackWs.currentFrameBuffer,
     currentVideoFrame: playbackWs.currentFrame,
     videoPlaybackInfo: playbackWs.playbackInfo,
     wsStatus: playbackWs.status,
@@ -559,12 +496,10 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     login,
     logout,
     loadAllGnssData,
-    setMode,
     setPlaybackRange,
     seekPlayback,
     togglePlayback,
     stepPlayback,
-    setAnalysisPoint,
     setPlaybackSpeed,
     formatClock,
     startVideoPlayback,

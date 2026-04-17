@@ -45,7 +45,7 @@ export const usePlaybackWs = () => {
 
   const status = ref<WsStatus>('disconnected')
   const currentFrame = ref<PlaybackFrameMessage | null>(null)
-  const currentImageUrl = ref('')
+  const currentFrameBuffer = ref<ArrayBuffer | null>(null)
   const gnssTrail = ref<GnssPoint[]>([])
   const errorMessage = ref('')
   const playbackInfo = ref<PlaybackReadyInfo | null>(null)
@@ -55,7 +55,6 @@ export const usePlaybackWs = () => {
   let reconnectAttempts = 0
   let manualClose = false
   let pendingMeta: PlaybackFrameMessage | null = null
-  let prevBlobUrl = ''
 
   const normalizeBase = (baseURL: string) => baseURL.endsWith('/') ? baseURL.slice(0, -1) : baseURL
 
@@ -97,7 +96,7 @@ export const usePlaybackWs = () => {
     errorMessage.value = ''
 
     socket = new WebSocket(buildWsUrl())
-    socket.binaryType = 'blob'
+    socket.binaryType = 'arraybuffer'
 
     socket.onopen = () => {
       status.value = 'connected'
@@ -107,11 +106,8 @@ export const usePlaybackWs = () => {
 
     socket.onmessage = (event) => {
       // binary message = image data, pair with pending metadata
-      if (event.data instanceof Blob) {
-        if (prevBlobUrl) URL.revokeObjectURL(prevBlobUrl)
-        const blobUrl = URL.createObjectURL(event.data)
-        prevBlobUrl = blobUrl
-        currentImageUrl.value = blobUrl
+      if (event.data instanceof ArrayBuffer) {
+        currentFrameBuffer.value = event.data
 
         if (pendingMeta) {
           currentFrame.value = pendingMeta
@@ -120,6 +116,21 @@ export const usePlaybackWs = () => {
           }
           pendingMeta = null
         }
+        return
+      }
+
+      if (event.data instanceof Blob) {
+        void event.data.arrayBuffer().then((buffer) => {
+          currentFrameBuffer.value = buffer
+
+          if (pendingMeta) {
+            currentFrame.value = pendingMeta
+            if (pendingMeta.gnss) {
+              gnssTrail.value = [...gnssTrail.value, pendingMeta.gnss]
+            }
+            pendingMeta = null
+          }
+        })
         return
       }
 
@@ -190,7 +201,7 @@ export const usePlaybackWs = () => {
   const startPlayback = (videoId: number, fps = 10, gnssStartTime?: string) => {
     gnssTrail.value = []
     currentFrame.value = null
-    currentImageUrl.value = ''
+    currentFrameBuffer.value = null
     playbackInfo.value = null
     pendingMeta = null
     sendCommand({ action: 'start', videoId, fps, gnssStartTime })
@@ -204,7 +215,7 @@ export const usePlaybackWs = () => {
   return {
     status,
     currentFrame,
-    currentImageUrl,
+    currentFrameBuffer,
     gnssTrail,
     errorMessage,
     playbackInfo,
