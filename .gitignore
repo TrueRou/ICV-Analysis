@@ -1,2 +1,47 @@
 .DS_Store
 .claude
+
+# Gradle
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Java
+*.class
+*.jar
+*.war
+*.ear
+*.logs
+
+# IDE
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+.vscode/
+.springBeans
+.settings/
+bin/
+!src/main/**/bin/
+!src/test/**/bin/
+
+# Environment - CRITICAL: Never commit secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+secrets/
+credentials/
+
+# Database
+*.sql.gz
+*.dump
+*.backup
+
+# OS
+Thumbs.db
+.DS_Store
