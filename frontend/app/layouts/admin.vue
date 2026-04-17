@@ -49,13 +49,6 @@
         <el-menu-item v-if="can('export:create')" index="/admin/export">
           <span>导出任务</span>
         </el-menu-item>
-
-        <el-menu-item v-if="can('role:manage')" index="/admin/rbac">
-          <span>RBAC 管理</span>
-        </el-menu-item>
-        <el-menu-item v-if="can('user:manage')" index="/admin/rbac/users">
-          <span>用户角色分配</span>
-        </el-menu-item>
       </el-menu>
 
       <div class="admin-footer">
@@ -90,7 +83,7 @@ const currentUser = computed(() => auth.user.value)
 
 const can = (permissionCode: string) => {
   if (!auth.access.value)
-    return false
+    return true
   return auth.hasPermission(permissionCode)
 }
 
