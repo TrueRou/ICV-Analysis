@@ -1,23 +1,15 @@
 package fun.turou.icvanalysis.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import cn.dev33.satoken.annotation.SaCheckRole;
 import cn.dev33.satoken.stp.StpUtil;
 import fun.turou.icvanalysis.entity.User;
-import fun.turou.icvanalysis.payload.UserRoleAssignRequest;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.UserAccessResponse;
 import fun.turou.icvanalysis.service.AuthorizationService;
 import fun.turou.icvanalysis.service.IUserService;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 /**
  * 权限访问控制器
@@ -39,20 +31,5 @@ public class AccessController {
         int userId = StpUtil.getLoginIdAsInt();
         User currentUser = userService.getUserById(userId);
         return CommonResponse.success(authorizationService.getUserAccess(currentUser));
-    }
-
-    /**
-     * 为指定用户分配角色
-     * <p>需要 user:manage 权限，会替换该用户的全部角色</p>
-     *
-     * @param userId 目标用户 ID
-     */
-    @PutMapping("/admin/users/{userId}/roles")
-    @SaCheckPermission("user:manage")
-    public CommonResponse<UserAccessResponse> assignUserRoles(
-            @PathVariable Integer userId,
-            @RequestBody @Valid UserRoleAssignRequest request) {
-        int currentUserId = StpUtil.getLoginIdAsInt();
-        return CommonResponse.success(authorizationService.assignRoles(currentUserId, userId, request.getRoleIds()));
     }
 }
