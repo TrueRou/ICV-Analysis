@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ControlPanel from './ControlPanel.vue'
 import MonitorInfoPanel from './MonitorInfoPanel.vue'
+import PlaybackMap from './PlaybackMap.vue'
 import { useMonitorLive } from '../composables/useMonitorLive'
 
 const monitor = useMonitorLive('playback')
@@ -283,13 +284,9 @@ function formatDuration(ms: number) {
 
           <!-- Map area (full width when no video, right side when video is on) -->
           <div class="map-area">
-            <AmapMonitorMap
-              :points="monitor.displayedTrack.value"
-              :current-point="monitor.currentPoint.value"
-              :selected-point="monitor.selectedPoint.value"
-              :mode="monitor.mode.value"
-              :video-gnss-trail="monitor.videoGnssTrail.value"
-              :current-video-gnss-point="monitor.currentVideoGnssPoint.value"
+            <PlaybackMap
+              :gnss-trail="monitor.videoGnssTrail.value"
+              :current-point="monitor.currentVideoGnssPoint.value"
             />
 
             <div class="legend-card">
