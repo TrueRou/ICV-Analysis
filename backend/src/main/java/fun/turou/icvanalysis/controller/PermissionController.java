@@ -18,6 +18,8 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Validated
 @RestController
@@ -35,6 +37,16 @@ public class PermissionController {
             throw ICVAnalysisException.NOT_FOUND.with("权限不存在");
         }
         return CommonResponse.success(toPermissionResponse(permission));
+    }
+
+    @GetMapping("/admin/permissions")
+    @SaCheckPermission("role:manage")
+    public CommonResponse<List<PermissionResponse>> listPermissions() {
+        List<Permission> permissions = permissionMapper.selectAll();
+        List<PermissionResponse> responses = permissions.stream()
+                .map(this::toPermissionResponse)
+                .collect(Collectors.toList());
+        return CommonResponse.success(responses);
     }
 
     @PostMapping("/admin/permissions")

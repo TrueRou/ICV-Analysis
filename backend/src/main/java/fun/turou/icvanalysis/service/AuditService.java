@@ -95,33 +95,87 @@ public class AuditService {
         StringBuilder countSql = new StringBuilder("select count(*) from tbl_audit_log al where 1=1");
 
         if (action != null && !action.isEmpty()) {
-            sql.append(" and al.action = '").append(action).append("'");
-            countSql.append(" and al.action = '").append(action).append("'");
+            sql.append(" and al.action = ?");
+            countSql.append(" and al.action = ?");
         }
         if (userId != null) {
-            sql.append(" and al.user_id = ").append(userId);
-            countSql.append(" and al.user_id = ").append(userId);
+            sql.append(" and al.user_id = ?");
+            countSql.append(" and al.user_id = ?");
         }
 
-        sql.append(" order by al.created_at desc limit ").append((page - 1) * pageSize).append(", ").append(pageSize);
+        sql.append(" order by al.created_at desc limit ?, ?");
 
-        Integer total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class);
-
-        List<AuditLogResponse> items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
-            AuditLogResponse r = new AuditLogResponse();
-            r.setId(rs.getInt("id"));
-            r.setUserId(rs.getInt("user_id"));
-            r.setUsername(rs.getString("username"));
-            r.setAction(rs.getString("action"));
-            r.setTargetType(rs.getString("target_type"));
-            r.setTargetId(rs.getInt("target_id"));
-            r.setTargetDesc(rs.getString("target_desc"));
-            r.setDetails(rs.getString("details"));
-            r.setIpAddress(rs.getString("ip_address"));
-            Timestamp ts = rs.getTimestamp("created_at");
-            r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
-            return r;
-        });
+        Integer total;
+        List<AuditLogResponse> items;
+        if (action != null && !action.isEmpty() && userId != null) {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class, action, userId);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                AuditLogResponse r = new AuditLogResponse();
+                r.setId(rs.getInt("id"));
+                r.setUserId(rs.getInt("user_id"));
+                r.setUsername(rs.getString("username"));
+                r.setAction(rs.getString("action"));
+                r.setTargetType(rs.getString("target_type"));
+                r.setTargetId(rs.getInt("target_id"));
+                r.setTargetDesc(rs.getString("target_desc"));
+                r.setDetails(rs.getString("details"));
+                r.setIpAddress(rs.getString("ip_address"));
+                Timestamp ts = rs.getTimestamp("created_at");
+                r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
+                return r;
+            }, action, userId, (page - 1) * pageSize, pageSize);
+        } else if (action != null && !action.isEmpty()) {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class, action);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                AuditLogResponse r = new AuditLogResponse();
+                r.setId(rs.getInt("id"));
+                r.setUserId(rs.getInt("user_id"));
+                r.setUsername(rs.getString("username"));
+                r.setAction(rs.getString("action"));
+                r.setTargetType(rs.getString("target_type"));
+                r.setTargetId(rs.getInt("target_id"));
+                r.setTargetDesc(rs.getString("target_desc"));
+                r.setDetails(rs.getString("details"));
+                r.setIpAddress(rs.getString("ip_address"));
+                Timestamp ts = rs.getTimestamp("created_at");
+                r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
+                return r;
+            }, action, (page - 1) * pageSize, pageSize);
+        } else if (userId != null) {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class, userId);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                AuditLogResponse r = new AuditLogResponse();
+                r.setId(rs.getInt("id"));
+                r.setUserId(rs.getInt("user_id"));
+                r.setUsername(rs.getString("username"));
+                r.setAction(rs.getString("action"));
+                r.setTargetType(rs.getString("target_type"));
+                r.setTargetId(rs.getInt("target_id"));
+                r.setTargetDesc(rs.getString("target_desc"));
+                r.setDetails(rs.getString("details"));
+                r.setIpAddress(rs.getString("ip_address"));
+                Timestamp ts = rs.getTimestamp("created_at");
+                r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
+                return r;
+            }, userId, (page - 1) * pageSize, pageSize);
+        } else {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                AuditLogResponse r = new AuditLogResponse();
+                r.setId(rs.getInt("id"));
+                r.setUserId(rs.getInt("user_id"));
+                r.setUsername(rs.getString("username"));
+                r.setAction(rs.getString("action"));
+                r.setTargetType(rs.getString("target_type"));
+                r.setTargetId(rs.getInt("target_id"));
+                r.setTargetDesc(rs.getString("target_desc"));
+                r.setDetails(rs.getString("details"));
+                r.setIpAddress(rs.getString("ip_address"));
+                Timestamp ts = rs.getTimestamp("created_at");
+                r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
+                return r;
+            }, (page - 1) * pageSize, pageSize);
+        }
 
         return new PageResponse<AuditLogResponse>() {{
             setPage(page);
@@ -137,30 +191,75 @@ public class AuditService {
         StringBuilder countSql = new StringBuilder("select count(*) from tbl_login_log ll where 1=1");
 
         if (username != null && !username.isEmpty()) {
-            sql.append(" and ll.username = '").append(username).append("'");
-            countSql.append(" and ll.username = '").append(username).append("'");
+            sql.append(" and ll.username = ?");
+            countSql.append(" and ll.username = ?");
         }
         if (status != null && !status.isEmpty()) {
-            sql.append(" and ll.login_status = '").append(status).append("'");
-            countSql.append(" and ll.login_status = '").append(status).append("'");
+            sql.append(" and ll.login_status = ?");
+            countSql.append(" and ll.login_status = ?");
         }
 
-        sql.append(" order by ll.created_at desc limit ").append((page - 1) * pageSize).append(", ").append(pageSize);
+        sql.append(" order by ll.created_at desc limit ?, ?");
 
-        Integer total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class);
-
-        List<LoginLogResponse> items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
-            LoginLogResponse r = new LoginLogResponse();
-            r.setId(rs.getInt("id"));
-            r.setUserId(rs.getInt("user_id"));
-            r.setUsername(rs.getString("username"));
-            r.setLoginStatus(rs.getString("login_status"));
-            r.setFailureReason(rs.getString("failure_reason"));
-            r.setIpAddress(rs.getString("ip_address"));
-            Timestamp ts = rs.getTimestamp("created_at");
-            r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
-            return r;
-        });
+        Integer total;
+        List<LoginLogResponse> items;
+        if (username != null && !username.isEmpty() && status != null && !status.isEmpty()) {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class, username, status);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                LoginLogResponse r = new LoginLogResponse();
+                r.setId(rs.getInt("id"));
+                r.setUserId(rs.getInt("user_id"));
+                r.setUsername(rs.getString("username"));
+                r.setLoginStatus(rs.getString("login_status"));
+                r.setFailureReason(rs.getString("failure_reason"));
+                r.setIpAddress(rs.getString("ip_address"));
+                Timestamp ts = rs.getTimestamp("created_at");
+                r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
+                return r;
+            }, username, status, (page - 1) * pageSize, pageSize);
+        } else if (username != null && !username.isEmpty()) {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class, username);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                LoginLogResponse r = new LoginLogResponse();
+                r.setId(rs.getInt("id"));
+                r.setUserId(rs.getInt("user_id"));
+                r.setUsername(rs.getString("username"));
+                r.setLoginStatus(rs.getString("login_status"));
+                r.setFailureReason(rs.getString("failure_reason"));
+                r.setIpAddress(rs.getString("ip_address"));
+                Timestamp ts = rs.getTimestamp("created_at");
+                r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
+                return r;
+            }, username, (page - 1) * pageSize, pageSize);
+        } else if (status != null && !status.isEmpty()) {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class, status);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                LoginLogResponse r = new LoginLogResponse();
+                r.setId(rs.getInt("id"));
+                r.setUserId(rs.getInt("user_id"));
+                r.setUsername(rs.getString("username"));
+                r.setLoginStatus(rs.getString("login_status"));
+                r.setFailureReason(rs.getString("failure_reason"));
+                r.setIpAddress(rs.getString("ip_address"));
+                Timestamp ts = rs.getTimestamp("created_at");
+                r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
+                return r;
+            }, status, (page - 1) * pageSize, pageSize);
+        } else {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                LoginLogResponse r = new LoginLogResponse();
+                r.setId(rs.getInt("id"));
+                r.setUserId(rs.getInt("user_id"));
+                r.setUsername(rs.getString("username"));
+                r.setLoginStatus(rs.getString("login_status"));
+                r.setFailureReason(rs.getString("failure_reason"));
+                r.setIpAddress(rs.getString("ip_address"));
+                Timestamp ts = rs.getTimestamp("created_at");
+                r.setCreatedAt(ts != null ? ts.toLocalDateTime().toString() : null);
+                return r;
+            }, (page - 1) * pageSize, pageSize);
+        }
 
         return new PageResponse<LoginLogResponse>() {{
             setPage(page);

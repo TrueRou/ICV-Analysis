@@ -44,6 +44,16 @@ public class RoleController {
         return CommonResponse.success(toRoleResponse(role));
     }
 
+    @GetMapping("/admin/roles")
+    @SaCheckPermission("role:manage")
+    public CommonResponse<List<RoleResponse>> listRoles() {
+        List<Role> roles = roleMapper.selectAll();
+        List<RoleResponse> responses = roles.stream()
+                .map(this::toRoleResponse)
+                .collect(Collectors.toList());
+        return CommonResponse.success(responses);
+    }
+
     @PostMapping("/admin/roles")
     @SaCheckPermission("role:manage")
     @Transactional
