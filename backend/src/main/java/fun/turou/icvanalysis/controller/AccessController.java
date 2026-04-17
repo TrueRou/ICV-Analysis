@@ -6,8 +6,6 @@ import cn.dev33.satoken.stp.StpUtil;
 import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.payload.UserRoleAssignRequest;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
-import fun.turou.icvanalysis.payload.common.PermissionResponse;
-import fun.turou.icvanalysis.payload.common.RoleResponse;
 import fun.turou.icvanalysis.payload.common.UserAccessResponse;
 import fun.turou.icvanalysis.service.AuthorizationService;
 import fun.turou.icvanalysis.service.IUserService;
@@ -41,26 +39,6 @@ public class AccessController {
         int userId = StpUtil.getLoginIdAsInt();
         User currentUser = userService.getUserById(userId);
         return CommonResponse.success(authorizationService.getUserAccess(currentUser));
-    }
-
-    /**
-     * 获取系统所有角色列表
-     * <p>需要 role:manage 权限</p>
-     */
-    @GetMapping("/admin/roles")
-    @SaCheckPermission("role:manage")
-    public CommonResponse<List<RoleResponse>> listRoles() {
-        return CommonResponse.success(authorizationService.listRoles());
-    }
-
-    /**
-     * 获取系统所有权限列表
-     * <p>需要 role:manage 权限</p>
-     */
-    @GetMapping("/admin/permissions")
-    @SaCheckPermission("role:manage")
-    public CommonResponse<List<PermissionResponse>> listPermissions() {
-        return CommonResponse.success(authorizationService.listPermissions());
     }
 
     /**
