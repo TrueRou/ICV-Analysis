@@ -39,63 +39,6 @@ const emit = defineEmits<{
   <aside class="panel stack">
     <article class="info-card">
       <div class="section-head">
-        <h2>账号联调</h2>
-        <span class="badge" :class="{ 'badge--danger': !backendConnected }">
-          {{ backendConnected ? '后端已连通' : '等待后端' }}
-        </span>
-      </div>
-
-      <template v-if="currentUser">
-        <div class="user-card">
-          <strong>{{ currentUser.username }}</strong>
-          <p>{{ currentUser.email }}</p>
-          <small>ID: {{ currentUser.id }}</small>
-        </div>
-
-        <div v-if="currentAccess" class="access-card">
-          <p>角色：{{ currentAccess.roles.map(role => role.name).join('、') || '未分配' }}</p>
-          <p>权限数：{{ currentAccess.permissions.length }}</p>
-        </div>
-
-        <div class="button-row">
-          <button type="button" class="action-button" @click="emit('refreshGnss')">刷新轨迹</button>
-          <button type="button" class="action-button action-button--ghost" @click="emit('logout')">退出登录</button>
-        </div>
-      </template>
-
-      <template v-else>
-        <label class="field">
-          <span>用户名</span>
-          <input
-            :value="username"
-            type="text"
-            placeholder="请输入用户名"
-            @input="emit('updateUsername', ($event.target as HTMLInputElement).value)"
-          >
-        </label>
-
-        <label class="field">
-          <span>密码</span>
-          <input
-            :value="password"
-            type="password"
-            placeholder="请输入密码"
-            @input="emit('updatePassword', ($event.target as HTMLInputElement).value)"
-          >
-        </label>
-
-        <button type="button" class="action-button" :disabled="authLoading" @click="emit('login')">
-          {{ authLoading ? '登录中...' : '登录并获取用户信息' }}
-        </button>
-        <p v-if="authError" class="message message--error">{{ authError }}</p>
-      </template>
-
-      <p v-if="loading" class="message">GNSS 数据加载中...</p>
-      <p v-else-if="errorMessage" class="message message--error">{{ errorMessage }}</p>
-    </article>
-
-    <article class="info-card">
-      <div class="section-head">
         <h2>车辆状态</h2>
         <span class="badge">{{ currentPoint?.status || '待机' }}</span>
       </div>
@@ -122,7 +65,6 @@ const emit = defineEmits<{
     <article class="info-card">
       <div class="section-head">
         <h2>关键事件</h2>
-        <span class="section-head__sub">答辩演示可用</span>
       </div>
       <button
         v-for="event in highlightedEvents"
@@ -140,7 +82,6 @@ const emit = defineEmits<{
     <article class="info-card">
       <div class="section-head">
         <h2>数据源状态</h2>
-        <span class="section-head__sub">真实接口</span>
       </div>
       <div class="source-list">
         <div v-for="item in sourceSummary" :key="item.label" class="source-item">
