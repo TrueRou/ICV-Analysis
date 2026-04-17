@@ -9,6 +9,7 @@ import fun.turou.icvanalysis.payload.UserRoleAssignRequest;
 import fun.turou.icvanalysis.payload.UserUpdateAdminRequest;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.PageResponse;
+import fun.turou.icvanalysis.payload.common.RoleResponse;
 import fun.turou.icvanalysis.payload.common.UserResponse;
 import fun.turou.icvanalysis.service.AuditService;
 import fun.turou.icvanalysis.service.AuthorizationService;
@@ -44,21 +45,34 @@ public class AdminUserController {
         StringBuilder countSql = new StringBuilder("select count(*) from tbl_user where 1=1");
 
         if (username != null && !username.isEmpty()) {
-            sql.append(" and username like '%").append(username).append("%'");
-            countSql.append(" and username like '%").append(username).append("%'");
+            sql.append(" and username like ?");
+            countSql.append(" and username like ?");
         }
 
-        sql.append(" order by id limit ").append((page - 1) * pageSize).append(", ").append(pageSize);
+        sql.append(" order by id limit ?, ?");
 
-        Integer total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class);
-
-        List<UserResponse> items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
-            UserResponse r = new UserResponse();
-            r.setId(rs.getInt("id"));
-            r.setUsername(rs.getString("username"));
-            r.setEmail(rs.getString("email"));
-            return r;
-        });
+        Integer total;
+        List<UserResponse> items;
+        if (username != null && !username.isEmpty()) {
+            String likePattern = "%" + username + "%";
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class, likePattern);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                UserResponse r = new UserResponse();
+                r.setId(rs.getInt("id"));
+                r.setUsername(rs.getString("username"));
+                r.setEmail(rs.getString("email"));
+                return r;
+            }, likePattern, (page - 1) * pageSize, pageSize);
+        } else {
+            total = jdbcTemplate.queryForObject(countSql.toString(), Integer.class);
+            items = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+                UserResponse r = new UserResponse();
+                r.setId(rs.getInt("id"));
+                r.setUsername(rs.getString("username"));
+                r.setEmail(rs.getString("email"));
+                return r;
+            }, (page - 1) * pageSize, pageSize);
+        }
 
         return CommonResponse.success(new PageResponse<UserResponse>() {{
             setPage(page);
@@ -128,16 +142,25 @@ public class AdminUserController {
 
     @GetMapping("/admin/users/{id}/roles")
     @SaCheckPermission("user:manage")
-    public CommonResponse<List<Map<String, Object>>> getUserRoles(@PathVariable Integer id) {
+    public CommonResponse<List<RoleResponse>> getUserRoles(@PathVariable Integer id) {
         User user = userMapper.selectOneById(id);
         if (user == null) {
             throw ICVAnalysisException.NOT_FOUND.with("用户不存在");
         }
 
-        List<Map<String, Object>> roles = jdbcTemplate.queryForList(
+        List<RoleResponse> roles = jdbcTemplate.query(
                 "select r.id, r.code, r.name, r.description from tbl_role r " +
                         "join tbl_user_role ur on ur.role_id = r.id " +
-                        "where ur.user_id = ? order by r.id", id);
+                        "where ur.user_id = ? order by r.id",
+                (rs, rowNum) -> {
+                    RoleResponse r = new RoleResponse();
+                    r.setId(rs.getInt("id"));
+                    r.setCode(rs.getString("code"));
+                    r.setName(rs.getString("name"));
+                    r.setDescription(rs.getString("description"));
+                    return r;
+                },
+                id);
 
         return CommonResponse.success(roles);
     }
