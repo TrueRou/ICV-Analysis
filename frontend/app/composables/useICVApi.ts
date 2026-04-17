@@ -56,11 +56,41 @@ interface UserAccessResponse {
   permissions: string[]
 }
 
+interface PermissionResponse {
+  id: number
+  code: string
+  name: string
+  description?: string
+}
+
 interface PageResponse<T> {
   page: number
   size: number
   total: number
   items: T[]
+}
+
+interface AuditLogResponse {
+  id: number
+  userId: number
+  username?: string
+  action: string
+  targetType: string
+  targetId: number
+  targetDesc?: string
+  details?: string
+  ipAddress?: string
+  createdAt: string
+}
+
+interface LoginLogResponse {
+  id: number
+  userId: number
+  username: string
+  loginStatus: string
+  failureReason?: string
+  ipAddress?: string
+  createdAt: string
 }
 
 // LiDAR 类型定义 - 直接对应后端 Response
@@ -815,6 +845,63 @@ export const useICVApi = () => {
     listExportTasks,
     getExportTask,
     downloadExportTask,
+
+    // RBAC - Roles
+    listRoles: async () => request<RoleResponse[]>('/admin/roles'),
+    getRole: async (id: number) => request<RoleResponse>(`/admin/roles/${id}`),
+    createRole: async (payload: { code: string, name: string, description?: string }) =>
+      request<RoleResponse>('/admin/roles', { method: 'POST', body: JSON.stringify(payload) }),
+    updateRole: async (id: number, payload: { name: string, description?: string }) =>
+      request<RoleResponse>(`/admin/roles/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    deleteRole: async (id: number) => request<void>(`/admin/roles/${id}`, { method: 'DELETE' }),
+    getRolePermissions: async (id: number) => request<PermissionResponse[]>(`/admin/roles/${id}/permissions`),
+    assignRolePermissions: async (id: number, permissionIds: number[]) =>
+      request<PermissionResponse[]>(`/admin/roles/${id}/permissions`,
+        { method: 'PUT', body: JSON.stringify({ permissionIds }) }),
+
+    // RBAC - Permissions
+    listPermissions: async () => request<PermissionResponse[]>('/admin/permissions'),
+    getPermission: async (id: number) => request<PermissionResponse>(`/admin/permissions/${id}`),
+    createPermission: async (payload: { code: string, name: string, description?: string }) =>
+      request<PermissionResponse>('/admin/permissions', { method: 'POST', body: JSON.stringify(payload) }),
+    updatePermission: async (id: number, payload: { name: string, description?: string }) =>
+      request<PermissionResponse>(`/admin/permissions/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    deletePermission: async (id: number) => request<void>(`/admin/permissions/${id}`, { method: 'DELETE' }),
+
+    // RBAC - Users (Admin)
+    listUsers: async (params: { page?: number, pageSize?: number, username?: string }) => {
+      const query = new URLSearchParams()
+      query.append('page', String(params.page || 1))
+      query.append('pageSize', String(params.pageSize || 20))
+      if (params.username) query.append('username', params.username)
+      return request<PageResponse<UserResponse>>(`/admin/users?${query}`)
+    },
+    getUser: async (id: number) => request<UserResponse>(`/admin/users/${id}`),
+    updateUser: async (id: number, payload: { email?: string, password?: string }) =>
+      request<UserResponse>(`/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    deleteUser: async (id: number) => request<void>(`/admin/users/${id}`, { method: 'DELETE' }),
+    getUserRoles: async (id: number) => request<RoleResponse[]>(`/admin/users/${id}/roles`),
+    assignUserRoles: async (id: number, roleIds: number[]) =>
+      request<{ roles: RoleResponse[] }>(`/admin/users/${id}/roles`,
+        { method: 'PUT', body: JSON.stringify({ roleIds }) }),
+
+    // RBAC - Audit
+    listAuditLogs: async (params: { page?: number, pageSize?: number, action?: string, userId?: number }) => {
+      const query = new URLSearchParams()
+      query.append('page', String(params.page || 1))
+      query.append('pageSize', String(params.pageSize || 20))
+      if (params.action) query.append('action', params.action)
+      if (params.userId) query.append('userId', String(params.userId))
+      return request<PageResponse<AuditLogResponse>>(`/admin/audit-logs?${query}`)
+    },
+    listLoginLogs: async (params: { page?: number, pageSize?: number, username?: string, status?: string }) => {
+      const query = new URLSearchParams()
+      query.append('page', String(params.page || 1))
+      query.append('pageSize', String(params.pageSize || 20))
+      if (params.username) query.append('username', params.username)
+      if (params.status) query.append('status', params.status)
+      return request<PageResponse<LoginLogResponse>>(`/admin/login-logs?${query}`)
+    },
   }
 }
 
@@ -837,6 +924,9 @@ export type {
   UserAuthTokenResponse,
   UserResponse,
   RoleResponse,
+  PermissionResponse,
   UserAccessResponse,
   PageResponse,
+  AuditLogResponse,
+  LoginLogResponse,
 }
