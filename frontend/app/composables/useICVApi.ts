@@ -308,8 +308,7 @@ interface VideoUploadParams {
 }
 
 export const useICVApi = () => {
-  const config = useRuntimeConfig()
-  const baseURL = config.public.apiBase || 'http://localhost:8100'
+  const baseURL = '/api'
   const authStorageKey = 'icv.auth'
 
   const accessToken = useState<string | null>('auth.accessToken', () => null)

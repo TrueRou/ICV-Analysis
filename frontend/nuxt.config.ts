@@ -11,11 +11,9 @@ export default defineNuxtConfig({
   modules: ['@element-plus/nuxt'],
   runtimeConfig: {
     public: {
-      apiBase: '/api',
-      pyApiBase: '/py-api',
       wsBase: 'http://localhost:8100',
-      amapKey: '',
-      amapSecurityJsCode: '',
+      amapKey: process.env.NUXT_PUBLIC_AMAP_KEY || '',
+      amapSecurityJsCode: process.env.NUXT_PUBLIC_AMAP_SECURITY_JS_CODE || '',
       amapServiceHost: '/api/amap-service'
     }
   },
