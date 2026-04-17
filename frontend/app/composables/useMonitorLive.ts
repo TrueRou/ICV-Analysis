@@ -14,14 +14,7 @@ function normalizeTimestamp(value?: string) {
 }
 
 function formatQueryDate(value: string) {
-  const date = new Date(value)
-  const year = date.getFullYear()
-  const month = `${date.getMonth() + 1}`.padStart(2, '0')
-  const day = `${date.getDate()}`.padStart(2, '0')
-  const hour = `${date.getHours()}`.padStart(2, '0')
-  const minute = `${date.getMinutes()}`.padStart(2, '0')
-  const second = `${date.getSeconds()}`.padStart(2, '0')
-  return `${year}-${month}-${day} ${hour}:${minute}:${second}`
+  return normalizeTimestamp(value)
 }
 
 function resolveGnssQuality(status?: number) {
@@ -35,11 +28,12 @@ function resolveGnssQuality(status?: number) {
   return 'GPS' as const
 }
 
-function resolveVehicleStatus(speed: number) {
-  if (speed <= 2) {
+function resolveVehicleStatus(speedKmh: number) {
+  // Speed thresholds in km/h
+  if (speedKmh <= 2) {
     return '停车校验' as const
   }
-  if (speed <= 8) {
+  if (speedKmh <= 8) {
     return '减速观察' as const
   }
   return '巡航中' as const
@@ -49,7 +43,9 @@ function toTrackPoint(source: GnssData, _index: number): TrackPoint | null {
   if (typeof source.latitude !== 'number' || typeof source.longitude !== 'number') {
     return null
   }
-  const speed = Number(source.v ?? 0)
+  // Convert m/s to km/h: multiply by 3.6
+  const speedMs = Number(source.v ?? 0)
+  const speedKmh = speedMs * 3.6
   const timestamp = normalizeTimestamp(source.timestamp)
 
   return {
@@ -58,8 +54,8 @@ function toTrackPoint(source: GnssData, _index: number): TrackPoint | null {
     lng: source.longitude,
     lat: source.latitude,
     heading: Number(source.heading ?? 0),
-    speed: Math.round(speed),
-    status: resolveVehicleStatus(speed),
+    speed: Math.round(speedKmh),
+    status: resolveVehicleStatus(speedKmh),
     gnssQuality: resolveGnssQuality(source.status),
     note: `来源于 GNSS 实时数据，海拔 ${Math.round(Number(source.altitude ?? 0))} m，卫星数 ${source.nsv1 ?? 0}/${source.nsv2 ?? 0}。`,
   }
@@ -115,6 +111,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   const gnssTimestamps = ref<string[]>([])
   const selectedGnssStartTime = ref<string | null>(null)
   const gnssTimestampsLoading = ref(false)
+  const currentTrackPointIndex = ref(0)
 
   let playbackTimer: ReturnType<typeof setInterval> | null = null
 
@@ -170,12 +167,27 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   })
 
   const currentVideoGnssPoint = computed(() => playbackWs.currentFrame.value?.gnss ?? null)
+  const currentVideoTrackPoint = computed((): TrackPoint | null => {
+    if (!displayedTrack.value.length) {
+      return null
+    }
+    return displayedTrack.value[Math.min(currentTrackPointIndex.value, displayedTrack.value.length - 1)] ?? null
+  })
+
+  const isVideoPlaybackActive = computed(() =>
+    videoPlaybackState.value === 'playing'
+    || videoPlaybackState.value === 'paused'
+    || videoPlaybackState.value === 'finished'
+  )
 
   const stats = computed(() => {
-    const point = currentPoint.value
+    const point = isVideoPlaybackActive.value
+      ? (currentVideoTrackPoint.value ?? currentPoint.value)
+      : currentPoint.value
+
     return [
-      { label: '车辆速度', value: point ? `${point.speed} km/h` : '--' },
-      { label: 'GNSS 状态', value: point?.gnssQuality ?? '--' },
+      { label: '车辆速度', value: currentVideoGnssPoint.value ? `${(currentVideoGnssPoint.value.speed * 3.6).toFixed(2)} km/h` : '--' },
+      { label: '航向角', value: currentVideoGnssPoint.value ? `${currentVideoGnssPoint.value.heading}` : '--' },
       { label: '视频状态', value: videoPlaybackStateLabel.value },
       { label: '视频帧', value: videoFrameProgress.value || '--' },
     ]
@@ -189,7 +201,6 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   })
 
   const sourceSummary = computed(() => [
-    { label: 'GNSS轨迹', value: allPoints.value.length ? `${allPoints.value.length} 条` : '未加载' },
     { label: '激光雷达数据', value: lidarScanCount.value == null ? '未查询' : `${lidarScanCount.value} 条` },
     { label: '毫米波雷达数据', value: mwScanCount.value == null ? '未查询' : `${mwScanCount.value} 条` }
   ])
@@ -301,6 +312,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
   // Video playback controls
   function startVideoPlayback(videoId: number, gnssStartTime?: string) {
+    currentTrackPointIndex.value = 0
     playbackWs.connect()
     const waitAndStart = setInterval(() => {
       if (playbackWs.status.value === 'connected') {
@@ -312,6 +324,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   }
 
   function stopVideoPlayback() {
+    currentTrackPointIndex.value = 0
     playbackWs.stop()
     playbackWs.disconnect()
   }
@@ -437,6 +450,30 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     }
   })
 
+  watch(
+    [
+      () => playbackWs.currentFrame.value?.frameIndex,
+      () => playbackWs.currentFrame.value?.totalFrames,
+      () => displayedTrack.value.length,
+    ],
+    ([frameIndex, totalFrames, trackLength]) => {
+      if (!trackLength || frameIndex === undefined || frameIndex === null) {
+        currentTrackPointIndex.value = 0
+        return
+      }
+
+      const maxTrackIndex = Math.max(trackLength - 1, 0)
+      if (!totalFrames || totalFrames <= 1) {
+        currentTrackPointIndex.value = 0
+        return
+      }
+
+      const ratio = Math.min(Math.max(frameIndex / (totalFrames - 1), 0), 1)
+      currentTrackPointIndex.value = Math.min(Math.round(ratio * maxTrackIndex), maxTrackIndex)
+    },
+    { immediate: true }
+  )
+
   onMounted(async () => {
     await Promise.all([loadAllGnssData(), loadVideoFiles()])
   })
@@ -484,6 +521,8 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     videoPlaybackState,
     videoPlaybackStateLabel,
     videoFrameProgress,
+    currentTrackPointIndex,
+    currentVideoTrackPoint,
     videoGnssTrail: playbackWs.gnssTrail,
     currentVideoGnssPoint,
     currentFrameBuffer: playbackWs.currentFrameBuffer,

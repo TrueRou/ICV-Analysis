@@ -19,44 +19,6 @@ defineProps<{
   <aside class="panel stack">
     <article class="info-card">
       <div class="section-head">
-        <h2>车辆状态</h2>
-        <span class="badge">{{ currentPoint?.status || '待机' }}</span>
-      </div>
-      <dl v-if="currentPoint" class="detail-list">
-        <div>
-          <dt>车速</dt>
-          <dd>{{ currentPoint.speed }} km/h</dd>
-        </div>
-        <div>
-          <dt>GNSS</dt>
-          <dd>{{ currentPoint.gnssQuality }}</dd>
-        </div>
-        <div>
-          <dt>航向角</dt>
-          <dd>{{ currentPoint.heading }}°</dd>
-        </div>
-      </dl>
-    </article>
-
-    <article class="info-card">
-      <div class="section-head">
-        <h2>视频回放</h2>
-        <span class="badge" :class="{ 'badge--danger': videoStatus === 'error' }">{{ videoStatusLabel }}</span>
-      </div>
-      <div class="source-list">
-        <div class="source-item">
-          <span>帧进度</span>
-          <span>{{ videoFrameProgress || '--' }}</span>
-        </div>
-        <div v-if="videoGnssMatched !== null" class="source-item">
-          <span>GNSS 匹配</span>
-          <span>{{ videoGnssMatched ? '已匹配' : '未匹配' }}</span>
-        </div>
-      </div>
-    </article>
-
-    <article class="info-card">
-      <div class="section-head">
         <h2>数据源状态</h2>
       </div>
       <div class="source-list">

@@ -84,7 +84,8 @@
         <ElDescriptionsItem label="东向速度">{{ detail?.ve ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="北向速度">{{ detail?.vn ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="天向速度">{{ detail?.vu ?? '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="车辆速度">{{ detail?.v ?? '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="车辆速度(km/h)">{{ formatSpeedKmh(detail?.v) }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="车辆速度原始值(m/s)">{{ detail?.v ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="主天线卫星数">{{ detail?.nsv1 ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="副天线卫星数">{{ detail?.nsv2 ?? '-' }}</ElDescriptionsItem>
       </ElDescriptions>
@@ -137,6 +138,13 @@ const canDelete = computed(() => {
     return true
   return auth.hasPermission('gnss:delete')
 })
+
+const formatSpeedKmh = (speedMs?: number | null) => {
+  if (speedMs === null || speedMs === undefined || Number.isNaN(Number(speedMs))) {
+    return '-'
+  }
+  return (Number(speedMs) * 3.6).toFixed(2)
+}
 
 const refreshPage = () => {
   const start = (query.page - 1) * query.pageSize
