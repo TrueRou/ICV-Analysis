@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAmap } from '../composables/useAmap'
+import type { GnssPoint } from '../composables/usePlaybackWs'
+import { wgs84ToGcj02 } from '../utils/coordTransform'
 import type { MonitorMode, TrackPoint } from '../types/monitor'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   points: TrackPoint[]
   currentPoint: TrackPoint | null
   selectedPoint: TrackPoint | null
   mode: MonitorMode
-}>()
+  videoGnssTrail?: GnssPoint[]
+  currentVideoGnssPoint?: GnssPoint | null
+}>(), {
+  videoGnssTrail: () => [],
+  currentVideoGnssPoint: null,
+})
 
 const emit = defineEmits<{
   selectPoint: [pointId: string]
@@ -25,6 +32,8 @@ let activeTrackLine: any = null
 let currentMarker: any = null
 let selectedMarker: any = null
 let timelineMarkers: any[] = []
+let videoTrackLine: any = null
+let videoMarker: any = null
 
 function createVehicleContent(heading: number, mode: MonitorMode) {
   const accent = mode === 'playback' ? '#ff7a00' : mode === 'analysis' ? '#0f766e' : '#2563eb'
@@ -41,12 +50,16 @@ function clearOverlays() {
   activeTrackLine?.setMap?.(null)
   currentMarker?.setMap?.(null)
   selectedMarker?.setMap?.(null)
+  videoTrackLine?.setMap?.(null)
+  videoMarker?.setMap?.(null)
   timelineMarkers.forEach(marker => marker?.setMap?.(null))
   timelineMarkers = []
   allTrackLine = null
   activeTrackLine = null
   currentMarker = null
   selectedMarker = null
+  videoTrackLine = null
+  videoMarker = null
 }
 
 function renderTrack() {
@@ -127,6 +140,43 @@ function renderTrack() {
   if (path.length > 1) {
     map.setFitView?.([...timelineMarkers, allTrackLine], false, [80, 80, 80, 80])
   }
+
+  renderVideoOverlay()
+}
+
+function renderVideoOverlay() {
+  videoTrackLine?.setMap?.(null)
+  videoMarker?.setMap?.(null)
+  videoTrackLine = null
+  videoMarker = null
+
+  if (!map || !amapNamespace || !props.videoGnssTrail?.length) {
+    return
+  }
+
+  const videoPath = props.videoGnssTrail.map(p => wgs84ToGcj02(p.longitude, p.latitude))
+
+  videoTrackLine = new amapNamespace.Polyline({
+    path: videoPath,
+    strokeColor: '#409eff',
+    strokeWeight: 4,
+    strokeOpacity: 0.9,
+    lineJoin: 'round',
+    lineCap: 'round',
+  })
+  map.add(videoTrackLine)
+
+  if (props.currentVideoGnssPoint) {
+    const pos = wgs84ToGcj02(props.currentVideoGnssPoint.longitude, props.currentVideoGnssPoint.latitude)
+    videoMarker = new amapNamespace.Marker({
+      position: pos,
+      anchor: 'center',
+      offset: new amapNamespace.Pixel(-12, -12),
+      content: `<div style="width:24px;height:24px;border-radius:50%;background:#409eff;border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,0.3);"></div>`,
+      zIndex: 210,
+    })
+    map.add(videoMarker)
+  }
 }
 
 onMounted(async () => {
@@ -165,6 +215,14 @@ watch(
   () => [props.points, props.currentPoint, props.selectedPoint, props.mode],
   () => {
     renderTrack()
+  },
+  { deep: true }
+)
+
+watch(
+  () => [props.videoGnssTrail, props.currentVideoGnssPoint],
+  () => {
+    renderVideoOverlay()
   },
   { deep: true }
 )

@@ -1,22 +1,17 @@
 <script setup lang="ts">
 import type { TrackPoint } from '../types/monitor'
+import type { VideoPlaybackState } from '../types/monitor'
 
 defineProps<{
   currentPoint: TrackPoint | null
-  highlightedEvents: Array<{
-    id: string
-    title: string
-    detail: string
-    status: string
-  }>
   sourceSummary: Array<{
     label: string
     value: string
   }>
-}>()
-
-const emit = defineEmits<{
-  selectEvent: [eventId: string]
+  videoStatus: VideoPlaybackState
+  videoStatusLabel: string
+  videoFrameProgress: string
+  videoGnssMatched: boolean | null
 }>()
 </script>
 
@@ -40,28 +35,24 @@ const emit = defineEmits<{
           <dt>航向角</dt>
           <dd>{{ currentPoint.heading }}°</dd>
         </div>
-        <div>
-          <dt>道路</dt>
-          <dd>{{ currentPoint.roadName }}</dd>
-        </div>
       </dl>
     </article>
 
     <article class="info-card">
       <div class="section-head">
-        <h2>关键事件</h2>
+        <h2>视频回放</h2>
+        <span class="badge" :class="{ 'badge--danger': videoStatus === 'error' }">{{ videoStatusLabel }}</span>
       </div>
-      <button
-        v-for="event in highlightedEvents"
-        :key="event.id"
-        class="event-row"
-        type="button"
-        @click="emit('selectEvent', event.id)"
-      >
-        <strong>{{ event.title }}</strong>
-        <span>{{ event.detail }}</span>
-        <small>{{ event.status }}</small>
-      </button>
+      <div class="source-list">
+        <div class="source-item">
+          <span>帧进度</span>
+          <span>{{ videoFrameProgress || '--' }}</span>
+        </div>
+        <div v-if="videoGnssMatched !== null" class="source-item">
+          <span>GNSS 匹配</span>
+          <span>{{ videoGnssMatched ? '已匹配' : '未匹配' }}</span>
+        </div>
+      </div>
     </article>
 
     <article class="info-card">

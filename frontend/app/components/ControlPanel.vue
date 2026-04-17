@@ -21,7 +21,7 @@
     <div class="control-shell__camera">
       <button
         class="control-button"
-        @click="openCamera"
+        @click="toggleVideo"
       >
         <img src="../assets/images/camera_transparent.png" alt="camera" class="control-button__icon control-button__icon--camera" draggable="false" />
       </button>
@@ -31,12 +31,12 @@
 
 <script setup lang="ts">
 const emit = defineEmits<{
-  (e: 'openCamera'): void
+  (e: 'toggleVideo'): void
   (e: 'openAdmin'): void
 }>()
 
-const openCamera = () => {
-  emit('openCamera')
+const toggleVideo = () => {
+  emit('toggleVideo')
 }
 
 const router = useRouter()
