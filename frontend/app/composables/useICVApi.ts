@@ -284,7 +284,7 @@ interface ExportTaskResponse {
   finishedAt?: string
 }
 
-interface VideoProcessResponse {
+interface VideoProcessPublic {
   id: number
   video_file_id: number
   original_name: string
@@ -300,12 +300,17 @@ interface VideoProcessResponse {
   completed_at: string | null
 }
 
-interface VideoUploadParams {
+interface VideoProcessCreateRequest {
+  file: File
+  fileMtime?: number
   quality?: number
   frameInterval?: number
   targetWidth?: number
   targetHeight?: number
 }
+
+type VideoProcessResponse = VideoProcessPublic
+type VideoUploadParams = Omit<VideoProcessCreateRequest, 'file' | 'fileMtime'>
 
 export const useICVApi = () => {
   const config = useRuntimeConfig()
@@ -815,14 +820,24 @@ export const useICVApi = () => {
 
   const pyApiBase = config.public.pyApiBase || '/py-api'
 
-  const uploadVideoForProcessing = async (file: File, params: VideoUploadParams = {}): Promise<VideoProcessResponse> => {
+  const toUnixSeconds = (value?: number) => {
+    if (value === undefined || Number.isNaN(value)) {
+      return Math.floor(Date.now() / 1000)
+    }
+    if (value > 1e12) {
+      return Math.floor(value / 1000)
+    }
+    return Math.floor(value)
+  }
+
+  const createVideoProcess = async (payload: VideoProcessCreateRequest): Promise<VideoProcessPublic> => {
     const formData = new FormData()
-    formData.append('file', file)
-    formData.append('file_mtime', String(Math.floor(file.lastModified / 1000)))
-    if (params.quality !== undefined) formData.append('quality', String(params.quality))
-    if (params.frameInterval !== undefined) formData.append('frame_interval', String(params.frameInterval))
-    if (params.targetWidth !== undefined) formData.append('target_width', String(params.targetWidth))
-    if (params.targetHeight !== undefined) formData.append('target_height', String(params.targetHeight))
+    formData.append('file', payload.file)
+    formData.append('file_mtime', String(toUnixSeconds(payload.fileMtime ?? payload.file.lastModified)))
+    if (payload.quality !== undefined) formData.append('quality', String(payload.quality))
+    if (payload.frameInterval !== undefined) formData.append('frame_interval', String(payload.frameInterval))
+    if (payload.targetWidth !== undefined) formData.append('target_width', String(payload.targetWidth))
+    if (payload.targetHeight !== undefined) formData.append('target_height', String(payload.targetHeight))
 
     const response = await fetch(`${pyApiBase}/video/process`, {
       method: 'POST',
@@ -833,34 +848,45 @@ export const useICVApi = () => {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     }
 
-    const result: CommonResponse<VideoProcessResponse> = await response.json()
+    const result: CommonResponse<VideoProcessPublic> = await response.json()
     if (result.code !== 200) {
       throw new Error(result.message || '视频上传失败')
     }
     return result.data
   }
 
-  const listVideoProcesses = async (status?: string): Promise<VideoProcessResponse[]> => {
-    const query = status ? `?status=${status}` : ''
+  const uploadVideoForProcessing = async (file: File, params: VideoUploadParams = {}): Promise<VideoProcessPublic> => {
+    return createVideoProcess({
+      file,
+      quality: params.quality,
+      frameInterval: params.frameInterval,
+      targetWidth: params.targetWidth,
+      targetHeight: params.targetHeight,
+    })
+  }
+
+  const listVideoProcesses = async (params?: { status?: string } | string): Promise<VideoProcessPublic[]> => {
+    const status = typeof params === 'string' ? params : params?.status
+    const query = status ? `?status=${encodeURIComponent(status)}` : ''
     const response = await fetch(`${pyApiBase}/video/processes${query}`)
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    const result: CommonResponse<VideoProcessResponse[]> = await response.json()
+    const result: CommonResponse<VideoProcessPublic[]> = await response.json()
     if (result.code !== 200) throw new Error(result.message || '查询失败')
-    return result.data
+    return result.data || []
   }
 
-  const getVideoProcess = async (processId: number): Promise<VideoProcessResponse> => {
+  const getVideoProcess = async (processId: number): Promise<VideoProcessPublic> => {
     const response = await fetch(`${pyApiBase}/video/processes/${processId}`)
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    const result: CommonResponse<VideoProcessResponse> = await response.json()
+    const result: CommonResponse<VideoProcessPublic> = await response.json()
     if (result.code !== 200) throw new Error(result.message || '查询失败')
     return result.data
   }
 
-  const cancelVideoProcess = async (processId: number): Promise<VideoProcessResponse> => {
+  const cancelVideoProcess = async (processId: number): Promise<VideoProcessPublic> => {
     const response = await fetch(`${pyApiBase}/video/processes/${processId}/cancel`, { method: 'POST' })
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    const result: CommonResponse<VideoProcessResponse> = await response.json()
+    const result: CommonResponse<VideoProcessPublic> = await response.json()
     if (result.code !== 200) throw new Error(result.message || '取消失败')
     return result.data
   }
@@ -902,6 +928,7 @@ export const useICVApi = () => {
     downloadExportTask,
 
     // Video Process (Python)
+    createVideoProcess,
     uploadVideoForProcessing,
     listVideoProcesses,
     getVideoProcess,
@@ -929,6 +956,8 @@ export type {
   UserResponse,
   RoleResponse,
   UserAccessResponse,
+  VideoProcessPublic,
+  VideoProcessCreateRequest,
   VideoProcessResponse,
   VideoUploadParams,
   PageResponse,

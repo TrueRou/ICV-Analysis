@@ -48,9 +48,9 @@
 
         <el-sub-menu index="video">
           <template #title>
-            <span>视频</span>
+            <span>视频处理</span>
           </template>
-          <el-menu-item index="/admin/video/import">视频上传</el-menu-item>
+          <el-menu-item index="/admin/video/import">任务管理</el-menu-item>
         </el-sub-menu>
 
         <el-menu-item v-if="can('export:create')" index="/admin/export">

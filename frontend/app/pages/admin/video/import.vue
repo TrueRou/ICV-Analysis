@@ -1,272 +1,321 @@
 <template>
-  <NuxtLayout name="admin">
-    <ElCard shadow="never">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">视频批量上传</div>
-        </div>
-      </template>
+  <ElRow :gutter="16" class="import-page">
+    <ElCol :xs="24" :md="12">
+      <ElCard shadow="never" class="mb16">
+        <template #header>
+          <div class="card-header">
+            <div class="card-title">视频处理任务</div>
+            <ElButton text @click="refreshList">刷新列表</ElButton>
+          </div>
+        </template>
 
-      <ElForm label-width="120px" class="import-form">
-        <ElFormItem label="JPEG 质量">
-          <ElInputNumber v-model="form.quality" :min="1" :max="100" />
-        </ElFormItem>
+        <ElForm label-width="180px" class="import-form">
+          <ElFormItem label="视频文件">
+            <ElUpload
+              ref="uploadRef"
+              drag
+              :auto-upload="false"
+              :limit="1"
+              accept="video/*,.mp4,.mov,.avi,.mkv"
+              :on-change="handleFileChange"
+              :on-remove="handleFileRemove"
+            >
+              <ElIcon class="el-icon--upload"><UploadFilled /></ElIcon>
+              <div class="el-upload__text">拖拽视频到此处，或<em>点击上传</em></div>
+            </ElUpload>
+          </ElFormItem>
 
-        <ElFormItem label="抽帧间隔">
-          <ElInputNumber v-model="form.frameInterval" :min="1" />
-        </ElFormItem>
+          <ElFormItem label="文件修改时间（秒）">
+            <ElInputNumber
+              v-model="form.fileMtime"
+              :min="0"
+              :step="1"
+              :precision="0"
+              controls-position="right"
+              class="w-full"
+            />
+            <div class="field-tip">默认自动读取文件 lastModified 并转换为秒级时间戳</div>
+          </ElFormItem>
 
-        <ElFormItem label="目标宽度">
-          <ElInputNumber v-model="form.targetWidth" :min="0" placeholder="0 表示不缩放" />
-        </ElFormItem>
+          <ElFormItem label="JPEG 压缩质量">
+            <ElInputNumber v-model="form.quality" :min="1" :max="100" :step="1" />
+          </ElFormItem>
 
-        <ElFormItem label="目标高度">
-          <ElInputNumber v-model="form.targetHeight" :min="0" placeholder="0 表示不缩放" />
-        </ElFormItem>
+          <ElFormItem label="抽帧间隔">
+            <ElInputNumber v-model="form.frameInterval" :min="1" :step="1" />
+          </ElFormItem>
 
-        <ElFormItem label="视频文件">
-          <ElUpload
-            ref="uploadRef"
-            drag
-            multiple
-            :auto-upload="false"
-            :on-change="handleFileChange"
-            :on-remove="handleFileRemove"
-            accept="video/*"
-          >
-            <ElIcon class="el-icon--upload"><UploadFilled /></ElIcon>
-            <div class="el-upload__text">拖拽视频文件到此处，或<em>点击选择</em></div>
-            <template #tip>
-              <div class="el-upload__tip">支持批量上传，可选择多个视频文件</div>
+          <ElFormItem label="目标宽度（可选）">
+            <ElInputNumber v-model="form.targetWidth" :min="1" :step="1" :controls="true" />
+          </ElFormItem>
+
+          <ElFormItem label="目标高度（可选）">
+            <ElInputNumber v-model="form.targetHeight" :min="1" :step="1" :controls="true" />
+          </ElFormItem>
+
+          <ElFormItem>
+            <ElSpace>
+              <ElButton type="primary" :loading="submitting" @click="submit">开始处理</ElButton>
+              <ElButton @click="resetForm">重置</ElButton>
+            </ElSpace>
+          </ElFormItem>
+        </ElForm>
+      </ElCard>
+
+      <ElCard shadow="never" class="mb16">
+        <template #header>
+          <div class="card-title">最近一次提交结果</div>
+        </template>
+        <ElDescriptions :column="1" border>
+          <ElDescriptionsItem label="任务 ID">{{ latestProcess?.id ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="原始文件名">{{ latestProcess?.original_name ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="任务状态">
+            <ElTag :type="statusTagType(latestProcess?.status)">{{ latestProcess?.status || '-' }}</ElTag>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="抽帧总数">{{ latestProcess?.frame_count ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="已提取帧">{{ latestProcess?.extracted_count ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="错误信息">{{ latestProcess?.error_message || '-' }}</ElDescriptionsItem>
+        </ElDescriptions>
+      </ElCard>
+    </ElCol>
+
+    <ElCol :xs="24" :md="12">
+      <ElCard shadow="never" class="mb16">
+        <template #header>
+          <div class="card-header">
+            <div class="card-title">任务列表</div>
+            <ElSelect v-model="statusFilter" placeholder="状态筛选" clearable style="width: 180px" @change="refreshList">
+              <ElOption label="PENDING" value="PENDING" />
+              <ElOption label="RUNNING" value="RUNNING" />
+              <ElOption label="COMPLETED" value="COMPLETED" />
+              <ElOption label="FAILED" value="FAILED" />
+              <ElOption label="CANCELED" value="CANCELED" />
+            </ElSelect>
+          </div>
+        </template>
+
+        <ElTable :data="processes" border stripe height="560" v-loading="listLoading">
+          <ElTableColumn prop="id" label="任务ID" width="90" />
+          <ElTableColumn prop="original_name" label="文件名" min-width="180" show-overflow-tooltip />
+          <ElTableColumn label="状态" width="110">
+            <template #default="{ row }">
+              <ElTag :type="statusTagType(row.status)">{{ row.status }}</ElTag>
             </template>
-          </ElUpload>
-        </ElFormItem>
-        <ElFormItem>
-          <ElSpace>
-            <ElButton type="primary" :loading="uploading" :disabled="!selectedFiles.length" @click="startUpload">
-              开始上传（{{ selectedFiles.length }} 个文件）
-            </ElButton>
-            <ElButton :disabled="uploading" @click="resetForm">重置</ElButton>
-          </ElSpace>
-        </ElFormItem>
-      </ElForm>
-    </ElCard>
-
-    <ElCard v-if="tasks.length" shadow="never" class="mt16">
-      <template #header>
-        <div class="card-title">上传任务</div>
-      </template>
-
-      <ElTable :data="tasks" stripe>
-        <ElTableColumn prop="fileName" label="文件名" min-width="200" />
-        <ElTableColumn prop="status" label="状态" width="120">
-          <template #default="{ row }">
-            <ElTag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</ElTag>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="帧数" width="120">
-          <template #default="{ row }">
-            <span v-if="row.extractedCount != null">{{ row.extractedCount }} / {{ row.frameCount ?? '-' }}</span>
-            <span v-else>-</span>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="时长" width="100">
-          <template #default="{ row }">
-            {{ row.durationSeconds != null ? `${row.durationSeconds.toFixed(1)}s` : '-' }}
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="错误信息" min-width="200">
-          <template #default="{ row }">
-            <span v-if="row.errorMessage" class="error-text">{{ row.errorMessage }}</span>
-            <span v-else>-</span>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="100" fixed="right">
-          <template #default="{ row }">
-            <ElButton
-              v-if="row.status === 'processing'"
-              type="danger"
-              size="small"
-              text
-              @click="handleCancel(row)"
-            >取消</ElButton>
-          </template>
-        </ElTableColumn>
-      </ElTable>
-    </ElCard>
-  </NuxtLayout>
+          </ElTableColumn>
+          <ElTableColumn prop="extracted_count" label="提取帧" width="90" />
+          <ElTableColumn prop="created_at" label="创建时间" min-width="160" />
+          <ElTableColumn label="操作" width="180" fixed="right">
+            <template #default="{ row }">
+              <ElSpace>
+                <ElButton text type="primary" @click="loadDetail(row.id)">详情</ElButton>
+                <ElButton
+                  text
+                  type="danger"
+                  :disabled="!canCancel(row.status)"
+                  :loading="cancelingId === row.id"
+                  @click="cancel(row.id)"
+                >取消</ElButton>
+              </ElSpace>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </ElCard>
+    </ElCol>
+  </ElRow>
 </template>
+
 <script setup lang="ts">
 import { UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage, type UploadInstance, type UploadProps } from 'element-plus'
-import { reactive, ref } from 'vue'
-import { useICVApi, type VideoProcessResponse } from '~/composables/useICVApi'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useICVApi, type VideoProcessPublic } from '~/composables/useICVApi'
+
+definePageMeta({
+  layout: 'admin'
+})
 
 const api = useICVApi()
 const uploadRef = ref<UploadInstance>()
 
-const uploading = ref(false)
-const selectedFiles = ref<File[]>([])
+const submitting = ref(false)
+const listLoading = ref(false)
+const cancelingId = ref<number | null>(null)
+
+const selectedFile = ref<File | null>(null)
+const latestProcess = ref<VideoProcessPublic | null>(null)
+const processes = ref<VideoProcessPublic[]>([])
+const statusFilter = ref<string>('')
+const pollingId = ref<ReturnType<typeof setInterval> | null>(null)
 
 const form = reactive({
+  fileMtime: undefined as number | undefined,
   quality: 70,
   frameInterval: 1,
-  targetWidth: 0,
-  targetHeight: 0,
+  targetWidth: undefined as number | undefined,
+  targetHeight: undefined as number | undefined,
 })
 
-interface UploadTask {
-  fileName: string
-  status: 'pending' | 'uploading' | 'processing' | 'completed' | 'failed' | 'cancelled'
-  processId: number | null
-  frameCount: number | null
-  extractedCount: number | null
-  durationSeconds: number | null
-  errorMessage: string | null
+const toUnixSeconds = (ms?: number) => {
+  if (!ms)
+    return undefined
+  return Math.floor(ms / 1000)
 }
-
-const tasks = ref<UploadTask[]>([])
 
 const handleFileChange: UploadProps['onChange'] = (uploadFile) => {
-  if (uploadFile.raw) {
-    selectedFiles.value.push(uploadFile.raw)
+  selectedFile.value = uploadFile.raw || null
+  if (selectedFile.value) {
+    form.fileMtime = toUnixSeconds(selectedFile.value.lastModified)
   }
 }
 
-const handleFileRemove: UploadProps['onRemove'] = (uploadFile) => {
-  const idx = selectedFiles.value.findIndex(f => f.name === uploadFile.name && f.size === uploadFile.size)
-  if (idx !== -1) selectedFiles.value.splice(idx, 1)
+const handleFileRemove: UploadProps['onRemove'] = () => {
+  selectedFile.value = null
+  form.fileMtime = undefined
 }
 
-const startUpload = async () => {
-  if (!selectedFiles.value.length) return
-
-  uploading.value = true
-  tasks.value = selectedFiles.value.map(f => ({
-    fileName: f.name,
-    status: 'pending',
-    processId: null,
-    frameCount: null,
-    extractedCount: null,
-    durationSeconds: null,
-    errorMessage: null,
-  }))
-  const params = {
-    quality: form.quality,
-    frameInterval: form.frameInterval,
-    targetWidth: form.targetWidth || undefined,
-    targetHeight: form.targetHeight || undefined,
-  }
-
-  for (let i = 0; i < selectedFiles.value.length; i++) {
-    const task = tasks.value[i]
-    task.status = 'uploading'
-    try {
-      const result = await api.uploadVideoForProcessing(selectedFiles.value[i], params)
-      task.processId = result.id
-      task.status = result.status as UploadTask['status']
-      task.frameCount = result.frame_count
-      task.extractedCount = result.extracted_count
-      task.durationSeconds = result.duration_seconds
-    }
-    catch (error: any) {
-      task.status = 'failed'
-      task.errorMessage = error?.message || '上传失败'
-    }
-  }
-
-  uploading.value = false
-
-  const failedCount = tasks.value.filter(t => t.status === 'failed').length
-  if (failedCount === 0) {
-    ElMessage.success(`${tasks.value.length} 个视频已提交处理`)
-  }
-  else {
-    ElMessage.warning(`${tasks.value.length - failedCount} 个成功，${failedCount} 个失败`)
-  }
-
-  pollProcessingTasks()
+const canCancel = (status?: string) => {
+  return status === 'PENDING' || status === 'RUNNING'
 }
 
-let pollTimer: ReturnType<typeof setInterval> | null = null
-
-const pollProcessingTasks = () => {
-  if (pollTimer) clearInterval(pollTimer)
-
-  pollTimer = setInterval(async () => {
-    const activeTasks = tasks.value.filter(t => t.processId && t.status === 'processing')
-    if (!activeTasks.length) {
-      if (pollTimer) clearInterval(pollTimer)
-      pollTimer = null
-      return
-    }
-
-    for (const task of activeTasks) {
-      try {
-        const result = await api.getVideoProcess(task.processId!)
-        task.status = result.status as UploadTask['status']
-        task.frameCount = result.frame_count
-        task.extractedCount = result.extracted_count
-        task.durationSeconds = result.duration_seconds
-        task.errorMessage = result.error_message
-      }
-      catch { /* 轮询失败静默忽略 */ }
-    }
-  }, 3000)
+const isTerminalStatus = (status?: string) => {
+  return status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELED'
 }
 
-onBeforeUnmount(() => {
-  if (pollTimer) clearInterval(pollTimer)
-})
+const statusTagType = (status?: string) => {
+  if (status === 'COMPLETED')
+    return 'success'
+  if (status === 'FAILED')
+    return 'danger'
+  if (status === 'RUNNING')
+    return 'warning'
+  if (status === 'CANCELED')
+    return 'info'
+  return undefined
+}
 
-const handleCancel = async (task: UploadTask) => {
-  if (!task.processId) return
+const refreshList = async () => {
+  listLoading.value = true
   try {
-    await api.cancelVideoProcess(task.processId)
-    task.status = 'cancelled'
-    ElMessage.success('已取消')
+    processes.value = (await api.listVideoProcesses({
+      status: statusFilter.value || undefined,
+    })) || []
   }
   catch (error: any) {
-    ElMessage.error(error?.message || '取消失败')
+    ElMessage.error(error?.message || '获取任务列表失败')
+  }
+  finally {
+    listLoading.value = false
+  }
+}
+
+const stopPolling = () => {
+  if (pollingId.value) {
+    clearInterval(pollingId.value)
+    pollingId.value = null
+  }
+}
+
+const startPolling = (processId: number) => {
+  stopPolling()
+  pollingId.value = setInterval(async () => {
+    try {
+      const detail = await api.getVideoProcess(processId)
+      latestProcess.value = detail
+      await refreshList()
+      if (isTerminalStatus(detail.status)) {
+        stopPolling()
+      }
+    }
+    catch {
+      stopPolling()
+    }
+  }, 2000)
+}
+
+const submit = async () => {
+  if (!selectedFile.value) {
+    ElMessage.warning('请先选择视频文件')
+    return
+  }
+
+  submitting.value = true
+  try {
+    latestProcess.value = await api.createVideoProcess({
+      file: selectedFile.value,
+      fileMtime: form.fileMtime,
+      quality: form.quality,
+      frameInterval: form.frameInterval,
+      targetWidth: form.targetWidth,
+      targetHeight: form.targetHeight,
+    })
+    ElMessage.success('已创建视频处理任务')
+    await refreshList()
+    if (latestProcess.value?.id && !isTerminalStatus(latestProcess.value.status)) {
+      startPolling(latestProcess.value.id)
+    }
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '创建视频处理任务失败')
+  }
+  finally {
+    submitting.value = false
+  }
+}
+
+const loadDetail = async (processId: number) => {
+  try {
+    latestProcess.value = await api.getVideoProcess(processId)
+    if (latestProcess.value?.id && !isTerminalStatus(latestProcess.value.status)) {
+      startPolling(latestProcess.value.id)
+    }
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '获取任务详情失败')
+  }
+}
+
+const cancel = async (processId: number) => {
+  cancelingId.value = processId
+  try {
+    latestProcess.value = await api.cancelVideoProcess(processId)
+    ElMessage.success('任务已取消')
+    stopPolling()
+    await refreshList()
+  }
+  catch (error: any) {
+    ElMessage.error(error?.message || '取消任务失败')
+  }
+  finally {
+    cancelingId.value = null
   }
 }
 
 const resetForm = () => {
+  selectedFile.value = null
+  form.fileMtime = undefined
   form.quality = 70
   form.frameInterval = 1
-  form.targetWidth = 0
-  form.targetHeight = 0
-  selectedFiles.value = []
-  tasks.value = []
+  form.targetWidth = undefined
+  form.targetHeight = undefined
+  latestProcess.value = null
+  stopPolling()
   uploadRef.value?.clearFiles()
 }
 
-const statusTagType = (status: string) => {
-  const map: Record<string, string> = {
-    pending: 'info',
-    uploading: 'warning',
-    processing: 'warning',
-    completed: 'success',
-    failed: 'danger',
-    cancelled: 'info',
-  }
-  return map[status] || 'info'
-}
+onMounted(async () => {
+  await refreshList()
+})
 
-const statusLabel = (status: string) => {
-  const map: Record<string, string> = {
-    pending: '等待中',
-    uploading: '上传中',
-    processing: '处理中',
-    completed: '已完成',
-    failed: '失败',
-    cancelled: '已取消',
-  }
-  return map[status] || status
-}
+onUnmounted(() => {
+  stopPolling()
+})
 </script>
 
 <style scoped>
+.card-title {
+  font-weight: 700;
+}
+
 .card-header {
   display: flex;
   align-items: center;
@@ -274,20 +323,21 @@ const statusLabel = (status: string) => {
   gap: 12px;
 }
 
-.card-title {
-  font-weight: 700;
-}
-
 .import-form {
   max-width: 720px;
 }
 
-.mt16 {
-  margin-top: 16px;
+.field-tip {
+  margin-left: 10px;
+  color: #909399;
+  font-size: 12px;
 }
 
-.error-text {
-  color: var(--el-color-danger);
-  font-size: 12px;
+.w-full {
+  width: 100%;
+}
+
+.mb16 {
+  margin-bottom: 16px;
 }
 </style>

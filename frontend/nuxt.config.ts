@@ -27,7 +27,7 @@ export default defineNuxtConfig({
         prependPath: false
       },
       '/py-api': {
-        target: 'http://localhost:8200',
+        target: 'http://localhost:8000',
         changeOrigin: true,
         prependPath: false
       }
