@@ -26,6 +26,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 管理员用户控制器
+ * <p>提供用户管理相关的管理接口，包括用户查询、更新、删除和角色分配等功能</p>
+ */
 @Validated
 @RestController
 @RequiredArgsConstructor
@@ -35,6 +39,15 @@ public class AdminUserController {
     private final AuthorizationService authorizationService;
     private final AuditService auditService;
 
+    /**
+     * 获取用户列表
+     * <p>支持按用户名模糊搜索，需要 user:manage 权限</p>
+     *
+     * @param page     页码，默认 1
+     * @param pageSize 每页大小，默认 20
+     * @param username 用户名搜索关键字（可选）
+     * @return 分页用户列表
+     */
     @GetMapping("/admin/users")
     @SaCheckPermission("user:manage")
     public CommonResponse<PageResponse<UserResponse>> listUsers(
@@ -82,6 +95,13 @@ public class AdminUserController {
         }});
     }
 
+    /**
+     * 获取指定用户信息
+     * <p>需要 user:manage 权限</p>
+     *
+     * @param id 用户 ID
+     * @return 用户信息
+     */
     @GetMapping("/admin/users/{id}")
     @SaCheckPermission("user:manage")
     public CommonResponse<UserResponse> getUser(@PathVariable Integer id) {
@@ -92,6 +112,14 @@ public class AdminUserController {
         return CommonResponse.success(MapStructUtils.INSTANCE.toUserResponse(user));
     }
 
+    /**
+     * 更新用户信息
+     * <p>需要 user:manage 权限，支持更新邮箱和密码</p>
+     *
+     * @param id  用户 ID
+     * @param req 更新请求
+     * @return 更新后的用户信息
+     */
     @PutMapping("/admin/users/{id}")
     @SaCheckPermission("user:manage")
     @Transactional
@@ -118,6 +146,13 @@ public class AdminUserController {
         return CommonResponse.success(MapStructUtils.INSTANCE.toUserResponse(user));
     }
 
+    /**
+     * 删除用户
+     * <p>需要 user:manage 权限，不能删除当前登录用户</p>
+     *
+     * @param id 用户 ID
+     * @return 空响应
+     */
     @DeleteMapping("/admin/users/{id}")
     @SaCheckPermission("user:manage")
     @Transactional
@@ -140,6 +175,13 @@ public class AdminUserController {
         return CommonResponse.success(null);
     }
 
+    /**
+     * 获取用户的角色列表
+     * <p>需要 user:manage 权限</p>
+     *
+     * @param id 用户 ID
+     * @return 角色列表
+     */
     @GetMapping("/admin/users/{id}/roles")
     @SaCheckPermission("user:manage")
     public CommonResponse<List<RoleResponse>> getUserRoles(@PathVariable Integer id) {
@@ -165,6 +207,14 @@ public class AdminUserController {
         return CommonResponse.success(roles);
     }
 
+    /**
+     * 为用户分配角色
+     * <p>需要 user:manage 权限，会替换用户的全部角色</p>
+     *
+     * @param id  用户 ID
+     * @param req 角色分配请求
+     * @return 分配结果
+     */
     @PutMapping("/admin/users/{id}/roles")
     @SaCheckPermission("user:manage")
     @Transactional

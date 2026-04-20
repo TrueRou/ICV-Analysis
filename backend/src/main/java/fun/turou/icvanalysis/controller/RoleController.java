@@ -25,6 +25,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 角色控制器
+ * <p>提供角色管理相关的管理接口，包括角色增删改查和权限分配等功能</p>
+ */
 @Validated
 @RestController
 @RequiredArgsConstructor
@@ -34,6 +38,13 @@ public class RoleController {
     private final AuthorizationService authorizationService;
     private final AuditService auditService;
 
+    /**
+     * 获取指定角色信息
+     * <p>需要 role:manage 权限</p>
+     *
+     * @param id 角色 ID
+     * @return 角色信息
+     */
     @GetMapping("/admin/roles/{id}")
     @SaCheckPermission("role:manage")
     public CommonResponse<RoleResponse> getRole(@PathVariable Integer id) {
@@ -44,6 +55,12 @@ public class RoleController {
         return CommonResponse.success(toRoleResponse(role));
     }
 
+    /**
+     * 获取所有角色列表
+     * <p>需要 role:manage 权限</p>
+     *
+     * @return 角色列表
+     */
     @GetMapping("/admin/roles")
     @SaCheckPermission("role:manage")
     public CommonResponse<List<RoleResponse>> listRoles() {
@@ -54,6 +71,13 @@ public class RoleController {
         return CommonResponse.success(responses);
     }
 
+    /**
+     * 创建新角色
+     * <p>需要 role:manage 权限，角色编码必须唯一</p>
+     *
+     * @param req 角色创建请求
+     * @return 创建后的角色信息
+     */
     @PostMapping("/admin/roles")
     @SaCheckPermission("role:manage")
     @Transactional
@@ -79,6 +103,14 @@ public class RoleController {
         return CommonResponse.success(toRoleResponse(role));
     }
 
+    /**
+     * 更新角色信息
+     * <p>需要 role:manage 权限</p>
+     *
+     * @param id  角色 ID
+     * @param req 角色更新请求
+     * @return 更新后的角色信息
+     */
     @PutMapping("/admin/roles/{id}")
     @SaCheckPermission("role:manage")
     @Transactional
@@ -101,6 +133,13 @@ public class RoleController {
         return CommonResponse.success(toRoleResponse(role));
     }
 
+    /**
+     * 删除角色
+     * <p>需要 role:manage 权限，不能删除管理员角色</p>
+     *
+     * @param id 角色 ID
+     * @return 空响应
+     */
     @DeleteMapping("/admin/roles/{id}")
     @SaCheckPermission("role:manage")
     @Transactional
@@ -124,6 +163,13 @@ public class RoleController {
         return CommonResponse.success(null);
     }
 
+    /**
+     * 获取角色的权限列表
+     * <p>需要 role:manage 权限</p>
+     *
+     * @param id 角色 ID
+     * @return 权限列表
+     */
     @GetMapping("/admin/roles/{id}/permissions")
     @SaCheckPermission("role:manage")
     public CommonResponse<List<PermissionResponse>> getRolePermissions(@PathVariable Integer id) {
@@ -149,6 +195,14 @@ public class RoleController {
         return CommonResponse.success(permissions);
     }
 
+    /**
+     * 为角色分配权限
+     * <p>需要 role:manage 权限，会替换角色的全部权限</p>
+     *
+     * @param id  角色 ID
+     * @param req 权限分配请求
+     * @return 分配后的权限列表
+     */
     @PutMapping("/admin/roles/{id}/permissions")
     @SaCheckPermission("role:manage")
     @Transactional
@@ -195,6 +249,12 @@ public class RoleController {
         return CommonResponse.success(permissions);
     }
 
+    /**
+     * 将 Role 实体转换为 RoleResponse DTO
+     *
+     * @param role 角色实体
+     * @return 角色响应 DTO
+     */
     private RoleResponse toRoleResponse(Role role) {
         RoleResponse r = new RoleResponse();
         r.setId(role.getId());

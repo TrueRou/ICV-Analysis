@@ -21,6 +21,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * 权限控制器
+ * <p>提供权限管理相关的管理接口，包括权限增删改查等功能</p>
+ */
 @Validated
 @RestController
 @RequiredArgsConstructor
@@ -29,6 +33,13 @@ public class PermissionController {
     private final JdbcTemplate jdbcTemplate;
     private final AuditService auditService;
 
+    /**
+     * 获取指定权限信息
+     * <p>需要 role:manage 权限</p>
+     *
+     * @param id 权限 ID
+     * @return 权限信息
+     */
     @GetMapping("/admin/permissions/{id}")
     @SaCheckPermission("role:manage")
     public CommonResponse<PermissionResponse> getPermission(@PathVariable Integer id) {
@@ -39,6 +50,12 @@ public class PermissionController {
         return CommonResponse.success(toPermissionResponse(permission));
     }
 
+    /**
+     * 获取所有权限列表
+     * <p>需要 role:manage 权限</p>
+     *
+     * @return 权限列表
+     */
     @GetMapping("/admin/permissions")
     @SaCheckPermission("role:manage")
     public CommonResponse<List<PermissionResponse>> listPermissions() {
@@ -49,6 +66,13 @@ public class PermissionController {
         return CommonResponse.success(responses);
     }
 
+    /**
+     * 创建新权限
+     * <p>需要 role:manage 权限，权限编码必须唯一</p>
+     *
+     * @param req 权限创建请求
+     * @return 创建后的权限信息
+     */
     @PostMapping("/admin/permissions")
     @SaCheckPermission("role:manage")
     @Transactional
@@ -74,6 +98,14 @@ public class PermissionController {
         return CommonResponse.success(toPermissionResponse(permission));
     }
 
+    /**
+     * 更新权限信息
+     * <p>需要 role:manage 权限</p>
+     *
+     * @param id  权限 ID
+     * @param req 权限更新请求
+     * @return 更新后的权限信息
+     */
     @PutMapping("/admin/permissions/{id}")
     @SaCheckPermission("role:manage")
     @Transactional
@@ -96,6 +128,13 @@ public class PermissionController {
         return CommonResponse.success(toPermissionResponse(permission));
     }
 
+    /**
+     * 删除权限
+     * <p>需要 role:manage 权限，删除权限会同时解除与所有角色的关联</p>
+     *
+     * @param id 权限 ID
+     * @return 空响应
+     */
     @DeleteMapping("/admin/permissions/{id}")
     @SaCheckPermission("role:manage")
     @Transactional
@@ -115,6 +154,12 @@ public class PermissionController {
         return CommonResponse.success(null);
     }
 
+    /**
+     * 将 Permission 实体转换为 PermissionResponse DTO
+     *
+     * @param permission 权限实体
+     * @return 权限响应 DTO
+     */
     private PermissionResponse toPermissionResponse(Permission permission) {
         PermissionResponse r = new PermissionResponse();
         r.setId(permission.getId());
