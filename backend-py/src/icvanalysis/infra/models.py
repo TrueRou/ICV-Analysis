@@ -1,0 +1,86 @@
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import BigInteger, Column, DateTime, Double, Index, Integer, String, func
+from sqlmodel import Field, SQLModel
+
+
+class VideoFileRecord(SQLModel, table=True):
+    __tablename__ = "tbl_video_file_record"
+    __table_args__ = (
+        Index("idx_upload_time", "upload_time"),
+        Index("idx_file_type", "file_type"),
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(BigInteger, primary_key=True, autoincrement=True))
+    original_name: str = Field(sa_column=Column(String(255), nullable=False))
+    stored_name: str = Field(sa_column=Column(String(255), nullable=False))
+    file_path: str = Field(sa_column=Column(String(500), nullable=False))
+    file_size: int = Field(sa_column=Column(BigInteger, nullable=False))
+    file_type: str | None = Field(default=None, sa_column=Column(String(100)))
+    description: str | None = Field(default=None, sa_column=Column(String(500)))
+    duration: str | None = Field(default=None, sa_column=Column(String(20)))
+    resolution: str | None = Field(default=None, sa_column=Column(String(50)))
+    upload_time: datetime = Field(sa_column=Column(DateTime, nullable=False, server_default=func.now()))
+
+
+class VideoFrameRecord(SQLModel, table=True):
+    __tablename__ = "tbl_video_frame_record"
+    __table_args__ = (
+        Index("idx_camera_timestamp", "camera_id", "timestamp"),
+        Index("idx_timestamp", "timestamp"),
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(BigInteger, primary_key=True, autoincrement=True))
+    camera_id: str = Field(sa_column=Column(String(64), nullable=False))
+    frame_number: int = Field(sa_column=Column(BigInteger, nullable=False))
+    timestamp: int = Field(sa_column=Column("timestamp", BigInteger, nullable=False))
+    frame_datetime: datetime = Field(sa_column=Column("datetime", DateTime, nullable=False))
+    image_format: str = Field(sa_column=Column(String(10), nullable=False))
+    width: int = Field(sa_column=Column(Integer, nullable=False))
+    height: int = Field(sa_column=Column(Integer, nullable=False))
+    image_path: str = Field(sa_column=Column(String(512), nullable=False))
+    source_topic: str = Field(default="", sa_column=Column(String(256), nullable=False))
+    image_size: int | None = Field(default=None, sa_column=Column(BigInteger))
+    created_at: datetime = Field(sa_column=Column(DateTime, nullable=False, server_default=func.now()))
+    remark: str | None = Field(default=None, sa_column=Column(String(512)))
+
+
+class ProcessStatus(StrEnum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+class VideoProcessRecord(SQLModel, table=True):
+    __tablename__ = "tbl_video_process_record"
+    __table_args__ = (
+        Index("idx_video_file_id", "video_file_id"),
+        Index("idx_process_status", "status"),
+        Index("idx_created_at", "created_at"),
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(BigInteger, primary_key=True, autoincrement=True))
+    video_file_id: int = Field(sa_column=Column(BigInteger, nullable=False))
+    original_name: str = Field(sa_column=Column(String(255), nullable=False))
+    stored_name: str = Field(sa_column=Column(String(255), nullable=False))
+    video_path: str = Field(sa_column=Column(String(500), nullable=False))
+    frame_count: int | None = Field(default=None, sa_column=Column(Integer))
+    extracted_count: int | None = Field(default=None, sa_column=Column(Integer))
+    fps: float | None = Field(default=None, sa_column=Column(Double))
+    duration_seconds: float | None = Field(default=None, sa_column=Column(Double))
+    video_width: int | None = Field(default=None, sa_column=Column(Integer))
+    video_height: int | None = Field(default=None, sa_column=Column(Integer))
+    codec_name: str | None = Field(default=None, sa_column=Column(String(50)))
+    bitrate: int | None = Field(default=None, sa_column=Column(BigInteger))
+    output_directory: str | None = Field(default=None, sa_column=Column(String(500)))
+    compression_quality: int | None = Field(default=None, sa_column=Column(Integer))
+    target_width: int | None = Field(default=None, sa_column=Column(Integer))
+    target_height: int | None = Field(default=None, sa_column=Column(Integer))
+    status: str = Field(sa_column=Column(String(20), nullable=False))
+    error_message: str | None = Field(default=None, sa_column=Column(String(1000)))
+    created_at: datetime = Field(sa_column=Column(DateTime, nullable=False, server_default=func.now()))
+    updated_at: datetime | None = Field(default=None, sa_column=Column(DateTime))
+    completed_at: datetime | None = Field(default=None, sa_column=Column(DateTime))

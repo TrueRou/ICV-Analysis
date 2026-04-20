@@ -32,7 +32,7 @@ function loadAmapScript(key: string): Promise<AMapNamespace> {
 
   amapLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script')
-    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}&plugin=AMap.ToolBar,AMap.Scale`
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}&plugin=AMap.ToolBar,AMap.Scale,AMap.MoveAnimation`
     script.async = true
     script.defer = true
 

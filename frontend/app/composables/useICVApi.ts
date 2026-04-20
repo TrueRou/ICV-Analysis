@@ -284,6 +284,34 @@ interface ExportTaskResponse {
   finishedAt?: string
 }
 
+interface VideoProcessPublic {
+  id: number
+  video_file_id: number
+  original_name: string
+  status: string
+  frame_count: number | null
+  extracted_count: number | null
+  fps: number | null
+  duration_seconds: number | null
+  compression_quality: number | null
+  error_message: string | null
+  created_at: string
+  updated_at: string | null
+  completed_at: string | null
+}
+
+interface VideoProcessCreateRequest {
+  file: File
+  fileMtime?: number
+  quality?: number
+  frameInterval?: number
+  targetWidth?: number
+  targetHeight?: number
+}
+
+type VideoProcessResponse = VideoProcessPublic
+type VideoUploadParams = Omit<VideoProcessCreateRequest, 'file' | 'fileMtime'>
+
 export const useICVApi = () => {
   const baseURL = '/api'
   const authStorageKey = 'icv.auth'
@@ -645,6 +673,13 @@ export const useICVApi = () => {
   }
 
   /**
+   * 获取下采样的 GNSS 时间戳列表（每分钟一个）
+   */
+  const listGnssTimestamps = async (): Promise<string[]> => {
+    return request<string[]>('/gnss/data/timestamps')
+  }
+
+  /**
    * 获取 GNSS 列表（前端分页模拟）
    * @deprecated 建议直接使用 listAllGnssData 并在前端处理分页
    */
@@ -780,6 +815,81 @@ export const useICVApi = () => {
     return response.blob()
   }
 
+  // ==================== Video Process API (Python backend) ====================
+
+  const pyApiBase = '/py-api'
+
+  const toUnixSeconds = (value?: number) => {
+    if (value === undefined || Number.isNaN(value)) {
+      return Math.floor(Date.now() / 1000)
+    }
+    if (value > 1e12) {
+      return Math.floor(value / 1000)
+    }
+    return Math.floor(value)
+  }
+
+  const createVideoProcess = async (payload: VideoProcessCreateRequest): Promise<VideoProcessPublic> => {
+    const formData = new FormData()
+    formData.append('file', payload.file)
+    formData.append('file_mtime', String(toUnixSeconds(payload.fileMtime ?? payload.file.lastModified)))
+    if (payload.quality !== undefined) formData.append('quality', String(payload.quality))
+    if (payload.frameInterval !== undefined) formData.append('frame_interval', String(payload.frameInterval))
+    if (payload.targetWidth !== undefined) formData.append('target_width', String(payload.targetWidth))
+    if (payload.targetHeight !== undefined) formData.append('target_height', String(payload.targetHeight))
+
+    const response = await fetch(`${pyApiBase}/video/process`, {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    const result: CommonResponse<VideoProcessPublic> = await response.json()
+    if (result.code !== 200) {
+      throw new Error(result.message || '视频上传失败')
+    }
+    return result.data
+  }
+
+  const uploadVideoForProcessing = async (file: File, params: VideoUploadParams = {}): Promise<VideoProcessPublic> => {
+    return createVideoProcess({
+      file,
+      quality: params.quality,
+      frameInterval: params.frameInterval,
+      targetWidth: params.targetWidth,
+      targetHeight: params.targetHeight,
+    })
+  }
+
+  const listVideoProcesses = async (params?: { status?: string } | string): Promise<VideoProcessPublic[]> => {
+    const status = typeof params === 'string' ? params : params?.status
+    const query = status ? `?status=${encodeURIComponent(status)}` : ''
+    const response = await fetch(`${pyApiBase}/video/processes${query}`)
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    const result: CommonResponse<VideoProcessPublic[]> = await response.json()
+    if (result.code !== 200) throw new Error(result.message || '查询失败')
+    return result.data || []
+  }
+
+  const getVideoProcess = async (processId: number): Promise<VideoProcessPublic> => {
+    const response = await fetch(`${pyApiBase}/video/processes/${processId}`)
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    const result: CommonResponse<VideoProcessPublic> = await response.json()
+    if (result.code !== 200) throw new Error(result.message || '查询失败')
+    return result.data
+  }
+
+  const cancelVideoProcess = async (processId: number): Promise<VideoProcessPublic> => {
+    const response = await fetch(`${pyApiBase}/video/processes/${processId}/cancel`, { method: 'POST' })
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    const result: CommonResponse<VideoProcessPublic> = await response.json()
+    if (result.code !== 200) throw new Error(result.message || '取消失败')
+    return result.data
+  }
+
   return {
     // Auth
     loginByPassword,
@@ -801,6 +911,7 @@ export const useICVApi = () => {
     getGnssDataById,
     listGnssDataByTimeRange,
     deleteAllGnssData,
+    listGnssTimestamps,
     getGnssList,
     clearGnssData,
 
@@ -814,6 +925,13 @@ export const useICVApi = () => {
     listExportTasks,
     getExportTask,
     downloadExportTask,
+
+    // Video Process (Python)
+    createVideoProcess,
+    uploadVideoForProcessing,
+    listVideoProcesses,
+    getVideoProcess,
+    cancelVideoProcess,
   }
 }
 
@@ -837,5 +955,9 @@ export type {
   UserResponse,
   RoleResponse,
   UserAccessResponse,
+  VideoProcessPublic,
+  VideoProcessCreateRequest,
+  VideoProcessResponse,
+  VideoUploadParams,
   PageResponse,
 }

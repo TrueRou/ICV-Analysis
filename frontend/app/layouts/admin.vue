@@ -46,6 +46,13 @@
           <el-menu-item index="/admin/mmwave/frames">目标对象</el-menu-item>
         </el-sub-menu>
 
+        <el-sub-menu index="video">
+          <template #title>
+            <span>视频处理</span>
+          </template>
+          <el-menu-item index="/admin/video/import">任务管理</el-menu-item>
+        </el-sub-menu>
+
         <el-menu-item v-if="can('export:create')" index="/admin/export">
           <span>导出任务</span>
         </el-menu-item>

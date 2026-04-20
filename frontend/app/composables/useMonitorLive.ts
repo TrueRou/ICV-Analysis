@@ -1,16 +1,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useICVApi, type GnssData } from './useICVApi'
 import { useAuth } from './useAuth'
-import type { MonitorMode, TargetDetection, TrackPoint } from '../types/monitor'
-
-const demoTargetPool: Omit<TargetDetection, 'id' | 'confidence' | 'distance'>[] = [
-  { label: '白色轿车', type: 'vehicle' },
-  { label: '路侧行人', type: 'pedestrian' },
-  { label: '施工锥桶', type: 'cone' },
-  { label: '电动自行车', type: 'cyclist' },
-  { label: '临停车辆', type: 'vehicle' },
-  { label: '共享单车', type: 'cyclist' }
-]
+import { usePlaybackWs } from './usePlaybackWs'
+import type { MonitorMode, TrackPoint, VideoPlaybackState } from '../types/monitor'
 
 function normalizeTimestamp(value?: string) {
   if (!value) {
@@ -22,14 +14,7 @@ function normalizeTimestamp(value?: string) {
 }
 
 function formatQueryDate(value: string) {
-  const date = new Date(value)
-  const year = date.getFullYear()
-  const month = `${date.getMonth() + 1}`.padStart(2, '0')
-  const day = `${date.getDate()}`.padStart(2, '0')
-  const hour = `${date.getHours()}`.padStart(2, '0')
-  const minute = `${date.getMinutes()}`.padStart(2, '0')
-  const second = `${date.getSeconds()}`.padStart(2, '0')
-  return `${year}-${month}-${day} ${hour}:${minute}:${second}`
+  return normalizeTimestamp(value)
 }
 
 function resolveGnssQuality(status?: number) {
@@ -43,36 +28,24 @@ function resolveGnssQuality(status?: number) {
   return 'GPS' as const
 }
 
-function resolveVehicleStatus(speed: number) {
-  if (speed <= 2) {
+function resolveVehicleStatus(speedKmh: number) {
+  // Speed thresholds in km/h
+  if (speedKmh <= 2) {
     return '停车校验' as const
   }
-  if (speed <= 8) {
+  if (speedKmh <= 8) {
     return '减速观察' as const
   }
   return '巡航中' as const
 }
 
-function createTargets(source: GnssData, index: number) {
-  const poolSize = (index % 3) + 1
-  return Array.from({ length: poolSize }, (_, offset) => {
-    const seed = demoTargetPool[(index + offset) % demoTargetPool.length]!
-    return {
-      id: `${source.id}-target-${offset}`,
-      label: seed.label,
-      type: seed.type,
-      confidence: 0.82 + ((index + offset) % 10) * 0.015,
-      distance: 8 + ((index * 7 + offset * 5) % 24)
-    } satisfies TargetDetection
-  })
-}
-
-function toTrackPoint(source: GnssData, index: number): TrackPoint | null {
+function toTrackPoint(source: GnssData, _index: number): TrackPoint | null {
   if (typeof source.latitude !== 'number' || typeof source.longitude !== 'number') {
     return null
   }
-
-  const speed = Number(source.v ?? 0)
+  // Convert m/s to km/h: multiply by 3.6
+  const speedMs = Number(source.v ?? 0)
+  const speedKmh = speedMs * 3.6
   const timestamp = normalizeTimestamp(source.timestamp)
 
   return {
@@ -81,12 +54,10 @@ function toTrackPoint(source: GnssData, index: number): TrackPoint | null {
     lng: source.longitude,
     lat: source.latitude,
     heading: Number(source.heading ?? 0),
-    speed: Math.round(speed),
-    roadName: `GNSS 点位 #${source.id}`,
-    status: resolveVehicleStatus(speed),
+    speed: Math.round(speedKmh),
+    status: resolveVehicleStatus(speedKmh),
     gnssQuality: resolveGnssQuality(source.status),
     note: `来源于 GNSS 实时数据，海拔 ${Math.round(Number(source.altitude ?? 0))} m，卫星数 ${source.nsv1 ?? 0}/${source.nsv2 ?? 0}。`,
-    targets: createTargets(source, index)
   }
 }
 
@@ -99,31 +70,27 @@ function formatClock(timestamp: string) {
   }).format(new Date(timestamp))
 }
 
-function targetTypeLabel(target: TargetDetection) {
-  const lookup: Record<TargetDetection['type'], string> = {
-    vehicle: '车辆',
-    pedestrian: '行人',
-    cone: '锥桶',
-    cyclist: '骑行目标'
-  }
-
-  return lookup[target.type]
+interface VideoFile {
+  id: number
+  fileName: string
+  fileSize: number
+  uploadTime: string
 }
 
-export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
+export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   const api = useICVApi()
   const auth = useAuth()
+  const config = useRuntimeConfig()
+  const playbackWs = usePlaybackWs()
 
-  const mode = ref<MonitorMode>(initialMode)
+  const mode = ref<MonitorMode>('playback')
   const allPoints = ref<TrackPoint[]>([])
   const displayedTrack = ref<TrackPoint[]>([])
-  const realtimeIndex = ref(0)
   const playbackStart = ref(0)
   const playbackEnd = ref(0)
   const playbackIndex = ref(0)
   const playbackSpeed = ref(1)
   const isPlaying = ref(false)
-  const analysisIndex = ref(0)
   const loading = ref(false)
   const errorMessage = ref('')
   const backendConnected = ref(false)
@@ -135,7 +102,17 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   const lidarScanCount = ref<number | null>(null)
   const mwScanCount = ref<number | null>(null)
 
-  let realtimeTimer: ReturnType<typeof setInterval> | null = null
+  // Video playback state
+  const videoFiles = ref<VideoFile[]>([])
+  const selectedVideoId = ref<number | null>(null)
+  const videosLoading = ref(false)
+  const showVideo = ref(true)
+  const showGnssSelector = ref(false)
+  const gnssTimestamps = ref<string[]>([])
+  const selectedGnssStartTime = ref<string | null>(null)
+  const gnssTimestampsLoading = ref(false)
+  const currentTrackPointIndex = ref(0)
+
   let playbackTimer: ReturnType<typeof setInterval> | null = null
 
   const playbackSpeedOptions = [
@@ -149,75 +126,72 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     if (!displayedTrack.value.length) {
       return null
     }
-
-    if (mode.value === 'realtime') {
-      return displayedTrack.value[Math.min(realtimeIndex.value, displayedTrack.value.length - 1)] ?? null
-    }
-
-    if (mode.value === 'playback') {
-      return displayedTrack.value[Math.min(playbackIndex.value, displayedTrack.value.length - 1)] ?? null
-    }
-
-    return displayedTrack.value[Math.min(analysisIndex.value, displayedTrack.value.length - 1)] ?? null
+    return displayedTrack.value[Math.min(playbackIndex.value, displayedTrack.value.length - 1)] ?? null
   })
 
-  const selectedPoint = computed((): TrackPoint | null =>
-    mode.value === 'analysis' && displayedTrack.value.length
-      ? displayedTrack.value[Math.min(analysisIndex.value, displayedTrack.value.length - 1)] ?? null
-      : currentPoint.value
-  )
+  const selectedPoint = computed((): TrackPoint | null => currentPoint.value)
 
   const timelineOptions = computed(() =>
     displayedTrack.value.map((point, index) => ({
       index,
       label: formatClock(point.timestamp),
-      roadName: point.roadName
     }))
+  )
+
+  // Video playback derived state
+  const videoPlaybackState = computed((): VideoPlaybackState => {
+    if (playbackWs.status.value === 'connecting') return 'connecting'
+    if (playbackWs.status.value === 'error') return 'error'
+    if (playbackWs.currentFrame.value?.state === 'playing') return 'playing'
+    if (playbackWs.currentFrame.value?.state === 'paused') return 'paused'
+    if (playbackWs.currentFrame.value?.state === 'finished') return 'finished'
+    return 'idle'
+  })
+
+  const videoPlaybackStateLabel = computed(() => {
+    const labels: Record<VideoPlaybackState, string> = {
+      idle: '待机',
+      connecting: '连接中',
+      playing: '播放中',
+      paused: '已暂停',
+      finished: '已结束',
+      error: '连接异常',
+    }
+    return labels[videoPlaybackState.value]
+  })
+
+  const videoFrameProgress = computed(() => {
+    const frame = playbackWs.currentFrame.value
+    if (!frame) return ''
+    return `${frame.frameIndex + 1} / ${frame.totalFrames}`
+  })
+
+  const currentVideoGnssPoint = computed(() => playbackWs.currentFrame.value?.gnss ?? null)
+  const currentVideoTrackPoint = computed((): TrackPoint | null => {
+    if (!displayedTrack.value.length) {
+      return null
+    }
+    return displayedTrack.value[Math.min(currentTrackPointIndex.value, displayedTrack.value.length - 1)] ?? null
+  })
+
+  const isVideoPlaybackActive = computed(() =>
+    videoPlaybackState.value === 'playing'
+    || videoPlaybackState.value === 'paused'
+    || videoPlaybackState.value === 'finished'
   )
 
   const stats = computed(() => {
-    const point = currentPoint.value
-    if (!point) {
-      return [
-        { label: '车辆速度', value: '--' },
-        { label: 'GNSS 状态', value: '--' },
-        { label: '当前目标数', value: '--' },
-        { label: '平均置信度', value: '--' }
-      ]
-    }
-
-    const totalTargets = point.targets.length
-    const avgConfidence = totalTargets
-      ? Math.round(point.targets.reduce((sum, target) => sum + target.confidence, 0) / totalTargets * 100)
-      : 0
+    const point = isVideoPlaybackActive.value
+      ? (currentVideoTrackPoint.value ?? currentPoint.value)
+      : currentPoint.value
 
     return [
-      { label: '车辆速度', value: `${point.speed} km/h` },
-      { label: 'GNSS 状态', value: point.gnssQuality },
-      { label: '当前目标数', value: `${totalTargets} 个` },
-      { label: '平均置信度', value: `${avgConfidence}%` }
+      { label: '车辆速度', value: currentVideoGnssPoint.value ? `${(currentVideoGnssPoint.value.speed * 3.6).toFixed(2)} km/h` : '--' },
+      { label: '航向角', value: currentVideoGnssPoint.value ? `${currentVideoGnssPoint.value.heading}` : '--' },
+      { label: '视频状态', value: videoPlaybackStateLabel.value },
+      { label: '视频帧', value: videoFrameProgress.value || '--' },
     ]
   })
-
-  const highlightedEvents = computed(() =>
-    displayedTrack.value
-      .filter(point => point.targets.length >= 2 || point.status !== '巡航中')
-      .slice(0, 8)
-      .map(point => ({
-        id: point.id,
-        title: `${formatClock(point.timestamp)} ${point.roadName}`,
-        detail: point.note,
-        status: point.status
-      }))
-  )
-
-  const targetSummary = computed(() =>
-    (selectedPoint.value?.targets ?? []).map(target => ({
-      ...target,
-      typeLabel: targetTypeLabel(target),
-      confidenceLabel: `${Math.round(target.confidence * 100)}%`
-    }))
-  )
 
   const playbackProgress = computed(() => {
     if (playbackEnd.value <= playbackStart.value) {
@@ -227,7 +201,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   })
 
   const sourceSummary = computed(() => [
-    { label: 'GNSS轨迹', value: allPoints.value.length ? `${allPoints.value.length} 条` : '未加载' },
     { label: '激光雷达数据', value: lidarScanCount.value == null ? '未查询' : `${lidarScanCount.value} 条` },
     { label: '毫米波雷达数据', value: mwScanCount.value == null ? '未查询' : `${mwScanCount.value} 条` }
   ])
@@ -248,7 +221,24 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
       }
     }
     catch {
-      // Ignore source summary failures, they are secondary to the GNSS view.
+      // Ignore source summary failures
+    }
+  }
+
+  async function loadVideoFiles() {
+    videosLoading.value = true
+    try {
+      const resp = await fetch(`/api/video/files`)
+      const json = await resp.json()
+      if (json.success && Array.isArray(json.data)) {
+        videoFiles.value = json.data
+      }
+    }
+    catch {
+      // Video file list may not be available
+    }
+    finally {
+      videosLoading.value = false
     }
   }
 
@@ -258,8 +248,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     playbackStart.value = 0
     playbackEnd.value = Math.max(points.length - 1, 0)
     playbackIndex.value = 0
-    realtimeIndex.value = 0
-    analysisIndex.value = 0
   }
 
   async function loadAllGnssData() {
@@ -315,19 +303,71 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
 
       displayedTrack.value = points.length ? points : allPoints.value.slice(playbackStart.value, playbackEnd.value + 1)
       playbackIndex.value = 0
-      analysisIndex.value = 0
     }
     catch {
       displayedTrack.value = allPoints.value.slice(playbackStart.value, playbackEnd.value + 1)
       playbackIndex.value = 0
-      analysisIndex.value = 0
     }
   }
 
+  // Video playback controls
+  function startVideoPlayback(videoId: number, gnssStartTime?: string) {
+    currentTrackPointIndex.value = 0
+    playbackWs.connect()
+    const waitAndStart = setInterval(() => {
+      if (playbackWs.status.value === 'connected') {
+        clearInterval(waitAndStart)
+        playbackWs.startPlayback(videoId, 10, gnssStartTime)
+      }
+    }, 100)
+    setTimeout(() => clearInterval(waitAndStart), 5000)
+  }
+
+  function stopVideoPlayback() {
+    currentTrackPointIndex.value = 0
+    playbackWs.stop()
+    playbackWs.disconnect()
+  }
+
+  function toggleVideoPause() {
+    if (playbackWs.currentFrame.value?.state === 'paused') {
+      playbackWs.resume()
+    } else {
+      playbackWs.pause()
+    }
+  }
+
+  function seekVideoFrame(index: number) {
+    playbackWs.seek(index)
+  }
+
+  function confirmGnssStartTime() {
+    if (!selectedVideoId.value || !selectedGnssStartTime.value) return
+    showGnssSelector.value = false
+    startVideoPlayback(selectedVideoId.value, selectedGnssStartTime.value)
+  }
+
+  // Watch for GNSS mismatch on video playback
+  watch(() => playbackWs.playbackInfo.value, async (info) => {
+    if (info && !info.hasGnss) {
+      showGnssSelector.value = true
+      gnssTimestampsLoading.value = true
+      try {
+        gnssTimestamps.value = await api.listGnssTimestamps()
+      } catch {
+        gnssTimestamps.value = []
+      } finally {
+        gnssTimestampsLoading.value = false
+      }
+    } else {
+      showGnssSelector.value = false
+    }
+  })
+
+  // Auth
   async function login() {
     authLoading.value = true
     authError.value = ''
-
     try {
       await auth.login(username.value, password.value)
     }
@@ -343,29 +383,13 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     auth.logout()
   }
 
-  function stopRealtime() {
-    if (realtimeTimer) {
-      clearInterval(realtimeTimer)
-      realtimeTimer = null
-    }
-  }
-
+  // GNSS track playback timer
   function stopPlayback() {
     if (playbackTimer) {
       clearInterval(playbackTimer)
       playbackTimer = null
     }
     isPlaying.value = false
-  }
-
-  function startRealtime() {
-    stopRealtime()
-    realtimeTimer = setInterval(() => {
-      realtimeIndex.value = displayedTrack.value.length
-        ? (realtimeIndex.value + 1) % displayedTrack.value.length
-        : 0
-      analysisIndex.value = realtimeIndex.value
-    }, 2500)
   }
 
   function startPlayback() {
@@ -378,12 +402,7 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
       }
 
       playbackIndex.value += 1
-      analysisIndex.value = playbackIndex.value
     }, Math.max(300, 1200 / playbackSpeed.value))
-  }
-
-  function setMode(nextMode: MonitorMode) {
-    mode.value = nextMode
   }
 
   function setPlaybackRange(start: number, end: number) {
@@ -393,7 +412,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
 
   function seekPlayback(nextIndex: number) {
     playbackIndex.value = Math.min(Math.max(nextIndex, 0), Math.max(displayedTrack.value.length - 1, 0))
-    analysisIndex.value = playbackIndex.value
   }
 
   function togglePlayback() {
@@ -410,13 +428,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     seekPlayback(playbackIndex.value + step)
   }
 
-  function setAnalysisPoint(index: number) {
-    analysisIndex.value = index
-    if (mode.value !== 'analysis') {
-      mode.value = 'analysis'
-    }
-  }
-
   function setPlaybackSpeed(value: number) {
     playbackSpeed.value = value
     if (isPlaying.value) {
@@ -425,24 +436,12 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
   }
 
   watch(mode, async (nextMode) => {
-    if (nextMode === 'realtime') {
-      stopPlayback()
-      displayedTrack.value = allPoints.value
-      playbackIndex.value = 0
-      analysisIndex.value = realtimeIndex.value
-      startRealtime()
+    if (nextMode !== 'playback') {
+      mode.value = 'playback'
       return
     }
 
-    stopRealtime()
-
-    if (nextMode === 'playback') {
-      await refreshPlaybackRange()
-      return
-    }
-
-    stopPlayback()
-    analysisIndex.value = currentPoint.value ? displayedTrack.value.findIndex(point => point.id === currentPoint.value?.id) : 0
+    await refreshPlaybackRange()
   }, { immediate: true })
 
   watch([playbackStart, playbackEnd], async () => {
@@ -451,13 +450,37 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     }
   })
 
+  watch(
+    [
+      () => playbackWs.currentFrame.value?.frameIndex,
+      () => playbackWs.currentFrame.value?.totalFrames,
+      () => displayedTrack.value.length,
+    ],
+    ([frameIndex, totalFrames, trackLength]) => {
+      if (!trackLength || frameIndex === undefined || frameIndex === null) {
+        currentTrackPointIndex.value = 0
+        return
+      }
+
+      const maxTrackIndex = Math.max(trackLength - 1, 0)
+      if (!totalFrames || totalFrames <= 1) {
+        currentTrackPointIndex.value = 0
+        return
+      }
+
+      const ratio = Math.min(Math.max(frameIndex / (totalFrames - 1), 0), 1)
+      currentTrackPointIndex.value = Math.min(Math.round(ratio * maxTrackIndex), maxTrackIndex)
+    },
+    { immediate: true }
+  )
+
   onMounted(async () => {
-    await loadAllGnssData()
+    await Promise.all([loadAllGnssData(), loadVideoFiles()])
   })
 
   onBeforeUnmount(() => {
-    stopRealtime()
     stopPlayback()
+    stopVideoPlayback()
   })
 
   return {
@@ -474,8 +497,6 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     playbackProgress,
     playbackSpeed,
     playbackSpeedOptions,
-    highlightedEvents,
-    targetSummary,
     isPlaying,
     loading,
     errorMessage,
@@ -487,16 +508,43 @@ export function useMonitorLive(initialMode: MonitorMode = 'realtime') {
     currentUser: auth.user,
     currentAccess: auth.access,
     sourceSummary,
+
+    // Video playback
+    videoFiles,
+    selectedVideoId,
+    videosLoading,
+    showVideo,
+    showGnssSelector,
+    gnssTimestamps,
+    selectedGnssStartTime,
+    gnssTimestampsLoading,
+    videoPlaybackState,
+    videoPlaybackStateLabel,
+    videoFrameProgress,
+    currentTrackPointIndex,
+    currentVideoTrackPoint,
+    videoGnssTrail: playbackWs.gnssTrail,
+    currentVideoGnssPoint,
+    currentFrameBuffer: playbackWs.currentFrameBuffer,
+    currentVideoFrame: playbackWs.currentFrame,
+    videoPlaybackInfo: playbackWs.playbackInfo,
+    wsStatus: playbackWs.status,
+    wsError: playbackWs.errorMessage,
+
+    // Methods
     login,
     logout,
     loadAllGnssData,
-    setMode,
     setPlaybackRange,
     seekPlayback,
     togglePlayback,
     stepPlayback,
-    setAnalysisPoint,
     setPlaybackSpeed,
-    formatClock
+    formatClock,
+    startVideoPlayback,
+    stopVideoPlayback,
+    toggleVideoPause,
+    seekVideoFrame,
+    confirmGnssStartTime,
   }
 }

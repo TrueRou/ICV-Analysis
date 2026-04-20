@@ -41,3 +41,41 @@ sa-token:
   is-read-header: true
   # 请求头前缀
   token-prefix: Bearer
+mqtt:
+#  broker:
+#    url: ${MQTT_BROKER_URL:tcp://43.138.221.56:1883}
+  client:
+    id: ${MQTT_CLIENT_ID:group4-icv-analysis-${random.uuid}}
+  username: ${MQTT_USERNAME:swu_train}
+  password: ${MQTT_PASSWORD:wicv_swu@2026}
+  connection:
+    timeout: ${MQTT_CONNECTION_TIMEOUT:10}
+  keepalive:
+    interval: ${MQTT_KEEPALIVE_INTERVAL:20}
+  gnss:
+    topics:
+      - ${MQTT_GNSS_TOPICS:swu/vehicle/+/gnss}
+  qos: ${MQTT_QOS:1}
+
+storage:
+  type: ${STORAGE_TYPE:filesystem}
+  filesystem:
+    path: ${STORAGE_FS_PATH:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/uploads/images}
+    videos: ${STORAGE_FS_VIDEOS:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/uploads/videos}
+video:
+  frame:
+    batch:
+      size: 100              # 每批处理帧数
+      timeoutMs: 1000        # 批量超时时间（毫秒）
+      queueSize: 1000        # 队列容量
+      consumerThreads: 4     # 消费者线程数
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+  websocket:
+    allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+    demo-push-interval-ms: ${WS_DEMO_PUSH_INTERVAL_MS:2000}
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+websocket:
+  allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+  demo-push-interval-ms: ${WS_DEMO_PUSH_INTERVAL_MS:2000}

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -114,11 +115,24 @@ public class GnssDataController {
     @SaCheckPermission("gnss:delete")
     public CommonResponse<Map<String, Object>> deleteAll() {
         int count = gnssDataService.deleteAll();
-        
+
         Map<String, Object> result = new HashMap<>();
         result.put("deletedCount", count);
-        
+
         return CommonResponse.success(result);
+    }
+
+    /**
+     * 获取按分钟降采样的GNSS时间戳列表
+     *
+     * @return ISO 8601 时间戳字符串列表
+     */
+    @GetMapping("/data/timestamps")
+    public CommonResponse<List<String>> listTimestamps() {
+        List<String> formatted = gnssDataService.listDistinctTimestampsByMinute().stream()
+                .map(t -> t.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+                .toList();
+        return CommonResponse.success(formatted);
     }
 
 }

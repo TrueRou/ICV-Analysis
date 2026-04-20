@@ -1,69 +1,22 @@
 <script setup lang="ts">
 import type { TrackPoint } from '../types/monitor'
+import type { VideoPlaybackState } from '../types/monitor'
 
 defineProps<{
   currentPoint: TrackPoint | null
-  highlightedEvents: Array<{
-    id: string
-    title: string
-    detail: string
-    status: string
-  }>
   sourceSummary: Array<{
     label: string
     value: string
   }>
-}>()
-
-const emit = defineEmits<{
-  selectEvent: [eventId: string]
+  videoStatus: VideoPlaybackState
+  videoStatusLabel: string
+  videoFrameProgress: string
+  videoGnssMatched: boolean | null
 }>()
 </script>
 
 <template>
   <aside class="panel stack">
-    <article class="info-card">
-      <div class="section-head">
-        <h2>车辆状态</h2>
-        <span class="badge">{{ currentPoint?.status || '待机' }}</span>
-      </div>
-      <dl v-if="currentPoint" class="detail-list">
-        <div>
-          <dt>车速</dt>
-          <dd>{{ currentPoint.speed }} km/h</dd>
-        </div>
-        <div>
-          <dt>GNSS</dt>
-          <dd>{{ currentPoint.gnssQuality }}</dd>
-        </div>
-        <div>
-          <dt>航向角</dt>
-          <dd>{{ currentPoint.heading }}°</dd>
-        </div>
-        <div>
-          <dt>道路</dt>
-          <dd>{{ currentPoint.roadName }}</dd>
-        </div>
-      </dl>
-    </article>
-
-    <article class="info-card">
-      <div class="section-head">
-        <h2>关键事件</h2>
-      </div>
-      <button
-        v-for="event in highlightedEvents"
-        :key="event.id"
-        class="event-row"
-        type="button"
-        @click="emit('selectEvent', event.id)"
-      >
-        <strong>{{ event.title }}</strong>
-        <span>{{ event.detail }}</span>
-        <small>{{ event.status }}</small>
-      </button>
-    </article>
-
     <article class="info-card">
       <div class="section-head">
         <h2>数据源状态</h2>
