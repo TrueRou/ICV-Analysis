@@ -6,7 +6,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 
 const props = defineProps<{
   frameBuffer: ArrayBuffer | null
@@ -14,15 +14,32 @@ const props = defineProps<{
 }>()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+const THUMBNAIL_FPS = 8
 
-watch(() => props.frameBuffer, async (buffer) => {
+const latestFrameBuffer = ref<ArrayBuffer | null>(null)
+const isRendering = ref(false)
+
+let renderRafId: number | null = null
+let renderDelayTimer: ReturnType<typeof setTimeout> | null = null
+let lastRenderedAt = 0
+
+async function flushLatestFrame() {
+  if (isRendering.value || !latestFrameBuffer.value) return
+
   const canvas = canvasRef.value
-  if (!buffer || !canvas) return
+  if (!canvas) return
+
+  isRendering.value = true
+  const buffer = latestFrameBuffer.value
+  latestFrameBuffer.value = null
 
   try {
     const bitmap = await createImageBitmap(new Blob([buffer]))
     const ctx = canvas.getContext('2d')
-    if (!ctx) { bitmap.close(); return }
+    if (!ctx) {
+      bitmap.close()
+      return
+    }
 
     const w = canvas.clientWidth || 90
     const h = canvas.clientHeight || 55
@@ -37,7 +54,56 @@ watch(() => props.frameBuffer, async (buffer) => {
     const dh = bitmap.height * scale
     ctx.drawImage(bitmap, (w - dw) / 2, (h - dh) / 2, dw, dh)
     bitmap.close()
-  } catch { /* ignore broken frame */ }
+    lastRenderedAt = performance.now()
+  } catch {
+    // ignore broken frame
+  } finally {
+    isRendering.value = false
+    if (latestFrameBuffer.value) {
+      scheduleRender()
+    }
+  }
+}
+
+function scheduleRender() {
+  if (renderRafId !== null || renderDelayTimer) return
+  if (!latestFrameBuffer.value) return
+
+  const minInterval = 1000 / THUMBNAIL_FPS
+  const waitMs = Math.max(0, minInterval - (performance.now() - lastRenderedAt))
+  if (waitMs > 0) {
+    renderDelayTimer = setTimeout(() => {
+      renderDelayTimer = null
+      scheduleRender()
+    }, waitMs)
+    return
+  }
+
+  renderRafId = requestAnimationFrame(() => {
+    renderRafId = null
+    void flushLatestFrame()
+  })
+}
+
+function clearRenderSchedulers() {
+  if (renderRafId !== null) {
+    cancelAnimationFrame(renderRafId)
+    renderRafId = null
+  }
+  if (renderDelayTimer) {
+    clearTimeout(renderDelayTimer)
+    renderDelayTimer = null
+  }
+}
+
+watch(() => props.frameBuffer, (buffer) => {
+  if (!buffer) return
+  latestFrameBuffer.value = buffer
+  scheduleRender()
+})
+
+onBeforeUnmount(() => {
+  clearRenderSchedulers()
 })
 </script>
 

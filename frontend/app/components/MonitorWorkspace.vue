@@ -23,6 +23,11 @@ const hasVideoFrame = computed(() => !!monitor.currentFrameBuffer.value)
 const frameCanvasRef = ref<HTMLCanvasElement | null>(null)
 const latestFrameBuffer = ref<ArrayBuffer | null>(null)
 const isRenderingFrame = ref(false)
+const MAIN_VIDEO_FPS = 24
+
+let renderRafId: number | null = null
+let renderDelayTimer: ReturnType<typeof setTimeout> | null = null
+let lastFrameRenderedAt = 0
 
 const videoGnssMatched = computed(() => {
   const info = monitor.videoPlaybackInfo.value
@@ -111,40 +116,74 @@ async function renderBufferToCanvas(buffer: ArrayBuffer) {
 }
 
 async function flushLatestFrame() {
-  if (isRenderingFrame.value) return
-  if (!latestFrameBuffer.value) return
+  if (isRenderingFrame.value || !latestFrameBuffer.value) return
 
   isRenderingFrame.value = true
+  const next = latestFrameBuffer.value
+  latestFrameBuffer.value = null
+
   try {
-    while (latestFrameBuffer.value) {
-      const next = latestFrameBuffer.value
-      latestFrameBuffer.value = null
-      await renderBufferToCanvas(next)
-    }
+    await renderBufferToCanvas(next)
+    lastFrameRenderedAt = performance.now()
   }
   catch {
     // ignore broken frames
   }
   finally {
     isRenderingFrame.value = false
+    if (latestFrameBuffer.value) {
+      scheduleRender()
+    }
+  }
+}
+
+function scheduleRender() {
+  if (renderRafId !== null || renderDelayTimer) return
+  if (!latestFrameBuffer.value) return
+
+  const minInterval = 1000 / MAIN_VIDEO_FPS
+  const waitMs = Math.max(0, minInterval - (performance.now() - lastFrameRenderedAt))
+  if (waitMs > 0) {
+    renderDelayTimer = setTimeout(() => {
+      renderDelayTimer = null
+      scheduleRender()
+    }, waitMs)
+    return
+  }
+
+  renderRafId = requestAnimationFrame(() => {
+    renderRafId = null
+    void flushLatestFrame()
+  })
+}
+
+function clearRenderSchedulers() {
+  if (renderRafId !== null) {
+    cancelAnimationFrame(renderRafId)
+    renderRafId = null
+  }
+  if (renderDelayTimer) {
+    clearTimeout(renderDelayTimer)
+    renderDelayTimer = null
   }
 }
 
 watch(() => monitor.currentFrameBuffer.value, (buffer) => {
   if (!buffer) return
   latestFrameBuffer.value = buffer
-  void flushLatestFrame()
+  scheduleRender()
 })
 
 watch(() => monitor.showVideo.value, async (visible) => {
   if (visible && monitor.currentFrameBuffer.value) {
     await nextTick()
     latestFrameBuffer.value = monitor.currentFrameBuffer.value
-    void flushLatestFrame()
+    scheduleRender()
   }
 })
 
 onBeforeUnmount(() => {
+  clearRenderSchedulers()
   latestFrameBuffer.value = null
   clearCanvas()
 })

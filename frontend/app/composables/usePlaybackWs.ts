@@ -44,6 +44,7 @@ interface PlaybackCommand {
 const PACKET_MAGIC = 0x50424B32 // PBK2
 const FIXED_POSITIONS = ['正前', '左前', '右前', '左后', '右后', '正后'] as const
 type FixedPosition = typeof FIXED_POSITIONS[number]
+const SURROUND_FRAME_MIN_INTERVAL_MS = 120
 
 function createEmptySurroundBuffers(): Record<FixedPosition, ArrayBuffer | null> {
   return {
@@ -71,6 +72,9 @@ export const usePlaybackWs = () => {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempts = 0
   let manualClose = false
+  let latestPendingPacket: ArrayBuffer | null = null
+  let isParsingPacket = false
+  let lastSurroundFrameAt = 0
 
   const decoder = new TextDecoder('utf-8')
 
@@ -145,8 +149,11 @@ export const usePlaybackWs = () => {
 
     currentFrame.value = metadata
     if (metadata.gnss) {
-      gnssTrail.value = [...gnssTrail.value, metadata.gnss]
+      gnssTrail.value.push(metadata.gnss)
     }
+
+    const now = Date.now()
+    const canUpdateSurround = (now - lastSurroundFrameAt) >= SURROUND_FRAME_MIN_INTERVAL_MS
 
     let imageOffset = jsonEnd
     for (let slot = 0; slot < imageLengths.length; slot += 1) {
@@ -160,13 +167,33 @@ export const usePlaybackWs = () => {
           currentFrameBuffer.value = slice
         } else {
           const position = FIXED_POSITIONS[slot - 1]
-          if (position) {
+          if (position && canUpdateSurround) {
             surroundFrameBuffers[position] = slice
           }
         }
       }
       imageOffset = nextOffset
     }
+
+    if (canUpdateSurround) {
+      lastSurroundFrameAt = now
+    }
+  }
+
+  const processLatestPacket = () => {
+    while (latestPendingPacket) {
+      const packet = latestPendingPacket
+      latestPendingPacket = null
+      parseAggregatedPacket(packet)
+    }
+    isParsingPacket = false
+  }
+
+  const enqueuePacket = (buffer: ArrayBuffer) => {
+    latestPendingPacket = buffer
+    if (isParsingPacket) return
+    isParsingPacket = true
+    queueMicrotask(processLatestPacket)
   }
 
   const scheduleReconnect = () => {
@@ -196,13 +223,13 @@ export const usePlaybackWs = () => {
 
     socket.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) {
-        parseAggregatedPacket(event.data)
+        enqueuePacket(event.data)
         return
       }
 
       if (event.data instanceof Blob) {
         void event.data.arrayBuffer().then((buffer) => {
-          parseAggregatedPacket(buffer)
+          enqueuePacket(buffer)
         })
         return
       }

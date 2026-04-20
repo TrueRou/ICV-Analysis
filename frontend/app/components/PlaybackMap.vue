@@ -8,6 +8,8 @@ const props = defineProps<{
   currentPoint: GnssPoint | null
 }>()
 
+const MAP_PATH_UPDATE_INTERVAL_MS = 120
+
 const containerRef = ref<HTMLElement | null>(null)
 const loadError = ref('')
 const is3D = ref(false)
@@ -16,8 +18,74 @@ let map: any = null
 let polyline: any = null
 let marker: any = null
 let hasAutoFit = false
+let convertedTrailPath: Array<[number, number]> = []
+let processedTrailLength = 0
+let pathFlushTimer: ReturnType<typeof setTimeout> | null = null
+let lastPathFlushAt = 0
+let markerRafId: number | null = null
+let pendingMarkerPoint: GnssPoint | null = null
 
 const hasError = computed(() => Boolean(loadError.value))
+
+const resetTrailCache = () => {
+  convertedTrailPath = []
+  processedTrailLength = 0
+}
+
+const syncConvertedTrail = (trail: GnssPoint[]) => {
+  if (trail.length === 0) {
+    resetTrailCache()
+    return
+  }
+
+  if (trail.length < processedTrailLength) {
+    resetTrailCache()
+  }
+
+  for (let i = processedTrailLength; i < trail.length; i += 1) {
+    const point = trail[i]
+    if (!point) continue
+    convertedTrailPath.push(wgs84ToGcj02(point.longitude, point.latitude))
+  }
+
+  processedTrailLength = trail.length
+}
+
+const flushPath = () => {
+  pathFlushTimer = null
+  if (!polyline || !map) return
+
+  polyline.setPath(convertedTrailPath)
+  lastPathFlushAt = Date.now()
+
+  if (!hasAutoFit && convertedTrailPath.length >= 3) {
+    map.setFitView([polyline], false, [50, 50, 50, 50])
+    hasAutoFit = true
+  }
+}
+
+const schedulePathFlush = () => {
+  if (pathFlushTimer) return
+  const delay = Math.max(0, MAP_PATH_UPDATE_INTERVAL_MS - (Date.now() - lastPathFlushAt))
+  pathFlushTimer = setTimeout(flushPath, delay)
+}
+
+const flushMarker = () => {
+  markerRafId = null
+  if (!marker || !pendingMarkerPoint) return
+
+  const point = pendingMarkerPoint
+  pendingMarkerPoint = null
+  marker.setPosition(wgs84ToGcj02(point.longitude, point.latitude))
+  marker.setAngle(Number.isFinite(point.heading) ? point.heading : 0)
+  marker.show()
+}
+
+const scheduleMarkerFlush = (point: GnssPoint) => {
+  pendingMarkerPoint = point
+  if (markerRafId !== null) return
+  markerRafId = requestAnimationFrame(flushMarker)
+}
 
 const toggleViewMode = () => {
   if (!map) return
@@ -63,31 +131,26 @@ onMounted(async () => {
     })
     map.add(marker)
     marker.hide()
+
+    if (props.gnssTrail.length) {
+      syncConvertedTrail(props.gnssTrail)
+      flushPath()
+    }
   }
   catch (error) {
     loadError.value = error instanceof Error ? error.message : '地图加载失败'
   }
 })
 
-watch(() => props.gnssTrail, (trail) => {
-  if (!polyline || !map || trail.length === 0) return
-
-  const path = trail.map(p => wgs84ToGcj02(p.longitude, p.latitude))
-  polyline.setPath(path)
-
-  // auto fit view on first batch of points
-  if (!hasAutoFit && trail.length >= 3) {
-    map.setFitView([polyline], false, [50, 50, 50, 50])
-    hasAutoFit = true
-  }
-}, { deep: true })
+watch(() => props.gnssTrail.length, () => {
+  syncConvertedTrail(props.gnssTrail)
+  schedulePathFlush()
+})
 
 watch(() => props.currentPoint, (point) => {
   if (!marker || !point) return
 
-  marker.setPosition(wgs84ToGcj02(point.longitude, point.latitude))
-  marker.setAngle(Number.isFinite(point.heading) ? point.heading : 0)
-  marker.show()
+  scheduleMarkerFlush(point)
 })
 
 const reset = () => {
@@ -96,10 +159,19 @@ const reset = () => {
     marker.setAngle(0)
     marker.hide()
   }
+  resetTrailCache()
   hasAutoFit = false
 }
 
 onBeforeUnmount(() => {
+  if (pathFlushTimer) {
+    clearTimeout(pathFlushTimer)
+    pathFlushTimer = null
+  }
+  if (markerRafId !== null) {
+    cancelAnimationFrame(markerRafId)
+    markerRafId = null
+  }
   map?.destroy?.()
   map = null
 })
