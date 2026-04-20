@@ -168,7 +168,10 @@ function formatDuration(ms: number) {
   <div class="workspace">
     <div class="workspace__frame">
       <aside class="workspace__left">
-        <ControlPanel/>
+        <ControlPanel
+          :frame-buffers="monitor.surroundFrameBuffers"
+          :cameras="monitor.surroundCameras.value"
+        />
 
         <div class="workspace__left-scroll">
           <MonitorInfoPanel
@@ -212,7 +215,7 @@ function formatDuration(ms: number) {
                 filterable
               >
                 <el-option
-                  v-for="v in monitor.videoFiles.value"
+                  v-for="v in monitor.frontVideoFiles.value"
                   :key="v.id"
                   :label="v.fileName"
                   :value="v.id"

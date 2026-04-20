@@ -47,9 +47,11 @@ onMounted(async () => {
     map.add(polyline)
 
     // init marker
+    const carSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="#409eff" stroke="#fff" stroke-width="1.5"><rect x="8" y="4" width="16" height="24" rx="5" ry="5"/><rect x="10" y="7" width="12" height="6" rx="2" ry="2" fill="#2b7cd8" stroke="none"/><rect x="10" y="21" width="12" height="4" rx="1.5" ry="1.5" fill="#2b7cd8" stroke="none"/></g></svg>`
     marker = new AMap.Marker({
-      offset: new AMap.Pixel(-12, -12),
-      content: `<div style="width:24px;height:24px;border-radius:50%;background:#409eff;border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,0.3);"></div>`,
+      offset: new AMap.Pixel(-16, -16),
+      content: carSvg,
+      angle: 0,
     })
     map.add(marker)
     marker.hide()
@@ -76,12 +78,16 @@ watch(() => props.currentPoint, (point) => {
   if (!marker || !point) return
 
   marker.setPosition(wgs84ToGcj02(point.longitude, point.latitude))
+  marker.setAngle(Number.isFinite(point.heading) ? point.heading : 0)
   marker.show()
 })
 
 const reset = () => {
   if (polyline) polyline.setPath([])
-  if (marker) marker.hide()
+  if (marker) {
+    marker.setAngle(0)
+    marker.hide()
+  }
   hasAutoFit = false
 }
 

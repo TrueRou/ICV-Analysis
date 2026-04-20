@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useICVApi, type GnssData } from './useICVApi'
 import { useAuth } from './useAuth'
 import { usePlaybackWs } from './usePlaybackWs'
+import { useSurroundWs } from './useSurroundWs'
 import type { MonitorMode, TrackPoint, VideoPlaybackState } from '../types/monitor'
 
 function normalizeTimestamp(value?: string) {
@@ -82,6 +83,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   const auth = useAuth()
   const config = useRuntimeConfig()
   const playbackWs = usePlaybackWs()
+  const surroundWs = useSurroundWs()
 
   const mode = ref<MonitorMode>('playback')
   const allPoints = ref<TrackPoint[]>([])
@@ -104,6 +106,9 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
   // Video playback state
   const videoFiles = ref<VideoFile[]>([])
+  const frontVideoFiles = computed(() =>
+    videoFiles.value.filter(f => f.fileName.includes('_正前_'))
+  )
   const selectedVideoId = ref<number | null>(null)
   const videosLoading = ref(false)
   const showVideo = ref(true)
@@ -314,6 +319,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   function startVideoPlayback(videoId: number, gnssStartTime?: string) {
     currentTrackPointIndex.value = 0
     playbackWs.connect()
+    surroundWs.connect()
     const waitAndStart = setInterval(() => {
       if (playbackWs.status.value === 'connected') {
         clearInterval(waitAndStart)
@@ -321,19 +327,30 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
       }
     }, 100)
     setTimeout(() => clearInterval(waitAndStart), 5000)
+    const waitAndStartSurround = setInterval(() => {
+      if (surroundWs.status.value === 'connected') {
+        clearInterval(waitAndStartSurround)
+        surroundWs.start(videoId)
+      }
+    }, 100)
+    setTimeout(() => clearInterval(waitAndStartSurround), 5000)
   }
 
   function stopVideoPlayback() {
     currentTrackPointIndex.value = 0
     playbackWs.stop()
     playbackWs.disconnect()
+    surroundWs.stop()
+    surroundWs.disconnect()
   }
 
   function toggleVideoPause() {
     if (playbackWs.currentFrame.value?.state === 'paused') {
       playbackWs.resume()
+      surroundWs.resume()
     } else {
       playbackWs.pause()
+      surroundWs.pause()
     }
   }
 
@@ -511,6 +528,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
     // Video playback
     videoFiles,
+    frontVideoFiles,
     selectedVideoId,
     videosLoading,
     showVideo,
@@ -530,6 +548,11 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     videoPlaybackInfo: playbackWs.playbackInfo,
     wsStatus: playbackWs.status,
     wsError: playbackWs.errorMessage,
+
+    // Surround cameras
+    surroundCameras: surroundWs.cameras,
+    surroundFrameBuffers: surroundWs.frameBuffers,
+    surroundPlaybackState: surroundWs.playbackState,
 
     // Methods
     login,
