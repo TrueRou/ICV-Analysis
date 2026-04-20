@@ -12,7 +12,7 @@ class DatabaseConfig:
     host: str = "localhost"
     port: int = 3306
     user: str = "root"
-    password: str = "328867298"
+    password: str = ""
     database: str = "icvanalysis"
     charset: str = "utf8mb4"
 
@@ -23,7 +23,7 @@ class DatabaseConfig:
             host=os.getenv("DB_HOST", "localhost"),
             port=int(os.getenv("DB_PORT", "3306")),
             user=os.getenv("DB_USER", "root"),
-            password=os.getenv("DB_PASSWORD", "328867298"),
+            password=os.getenv("DB_PASSWORD", ""),
             database=os.getenv("DB_NAME", "icvanalysis"),
             charset=os.getenv("DB_CHARSET", "utf8mb4"),
         )
