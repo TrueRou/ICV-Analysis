@@ -276,7 +276,7 @@ function formatDuration(ms: number) {
                 :max="(monitor.currentVideoFrame.value?.totalFrames ?? 1) - 1"
                 :show-tooltip="false"
                 class="video-area__slider"
-                @change="onVideoSeek"
+                @input="onVideoSeek"
               />
               <span class="video-area__progress">{{ monitor.videoFrameProgress.value }}</span>
             </div>
