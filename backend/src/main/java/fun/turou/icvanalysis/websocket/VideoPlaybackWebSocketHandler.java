@@ -291,9 +291,14 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
             Map<Integer, String> slotImagePaths = new LinkedHashMap<>();
             slotImagePaths.put(0, frame.getImagePath());
+            // 固定规则：slot1(正前)与当前主画面帧同步，避免正前小窗出现静止
+            slotImagePaths.put(1, frame.getImagePath());
 
             for (int slot = 0; slot < FIXED_VIEW_POSITIONS.length; slot++) {
                 String position = FIXED_VIEW_POSITIONS[slot];
+                if ("正前".equals(position)) {
+                    continue;
+                }
                 List<VideoFrameRecord> positionFrames = surroundCameraFrames.get(position);
                 if (positionFrames == null || positionFrames.isEmpty()) {
                     continue;
@@ -460,22 +465,29 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
     ) {}
 
     private class PlaybackSession {
+        private static final long MAX_SCHEDULE_DELAY_MS = 2_000;
+        private static final long CATCH_UP_TOLERANCE_MS = 30;
+
         private final WebSocketSession session;
         private final List<PlaybackFrame> frames;
+        private final long firstFrameTimestamp;
         private volatile int currentIndex = 0;
         private volatile boolean paused = false;
         private volatile int frameSeq = 0;
+        private volatile long wallClockBaseMs;
         private ScheduledExecutorService executor;
         private ScheduledFuture<?> scheduledTask;
 
         PlaybackSession(WebSocketSession session, List<PlaybackFrame> frames) {
             this.session = session;
             this.frames = frames;
+            this.firstFrameTimestamp = frames.isEmpty() ? 0 : frames.getFirst().timestamp();
         }
 
         void start() {
             executor = Executors.newSingleThreadScheduledExecutor();
-            scheduleFrame(0);
+            resetWallClockBase();
+            scheduleFrame(delayToCurrentFrame());
         }
 
         void pause() {
@@ -486,14 +498,19 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
         void resume() {
             paused = false;
-            scheduleFrame(0);
+            resetWallClockBase();
+            scheduleFrame(delayToCurrentFrame());
         }
 
         void seek(int frameIndex) {
             cancelTask();
             currentIndex = Math.max(0, Math.min(frameIndex, frames.size() - 1));
+            resetWallClockBase();
             sendCurrentFrame(paused ? "paused" : "playing");
-            if (!paused) scheduleFrame(delayToNext());
+            if (!paused && currentIndex < frames.size() - 1) {
+                currentIndex++;
+                scheduleFrame(delayToCurrentFrame());
+            }
         }
 
         void shutdown() {
@@ -508,11 +525,35 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             }
         }
 
-        private long delayToNext() {
-            if (currentIndex + 1 >= frames.size()) return 0;
-            long gap = frames.get(currentIndex + 1).timestamp() - frames.get(currentIndex).timestamp();
-            // clamp: at least 1ms, at most 2s (avoid stuck on bad data)
-            return Math.max(1, Math.min(gap, 2000));
+        private long mediaOffsetMs(int index) {
+            if (index < 0 || index >= frames.size()) return 0;
+            return Math.max(0, frames.get(index).timestamp() - firstFrameTimestamp);
+        }
+
+        private void resetWallClockBase() {
+            wallClockBaseMs = System.currentTimeMillis() - mediaOffsetMs(currentIndex);
+        }
+
+        private long delayToCurrentFrame() {
+            if (currentIndex < 0 || currentIndex >= frames.size()) return 0;
+            long targetWallClockMs = wallClockBaseMs + mediaOffsetMs(currentIndex);
+            long delay = targetWallClockMs - System.currentTimeMillis();
+            if (delay <= 0) {
+                return 0;
+            }
+            return Math.min(delay, MAX_SCHEDULE_DELAY_MS);
+        }
+
+        private void catchUpIfBehind() {
+            long now = System.currentTimeMillis();
+            while (currentIndex < frames.size() - 1) {
+                long nextTargetWallClockMs = wallClockBaseMs + mediaOffsetMs(currentIndex + 1);
+                if (nextTargetWallClockMs <= now - CATCH_UP_TOLERANCE_MS) {
+                    currentIndex++;
+                } else {
+                    break;
+                }
+            }
         }
 
         private void scheduleFrame(long delayMs) {
@@ -529,12 +570,12 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
 
+            catchUpIfBehind();
             sendFrameMessage(frames.get(currentIndex), "playing");
-            long delay = delayToNext();
             currentIndex++;
 
             if (currentIndex < frames.size()) {
-                scheduleFrame(delay);
+                scheduleFrame(delayToCurrentFrame());
             }
         }
 

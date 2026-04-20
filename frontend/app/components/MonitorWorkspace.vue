@@ -112,10 +112,7 @@ async function renderBufferToCanvas(buffer: ArrayBuffer) {
 
 async function flushLatestFrame() {
   if (isRenderingFrame.value) return
-  if (!latestFrameBuffer.value) {
-    clearCanvas()
-    return
-  }
+  if (!latestFrameBuffer.value) return
 
   isRenderingFrame.value = true
   try {
@@ -134,6 +131,7 @@ async function flushLatestFrame() {
 }
 
 watch(() => monitor.currentFrameBuffer.value, (buffer) => {
+  if (!buffer) return
   latestFrameBuffer.value = buffer
   void flushLatestFrame()
 })
