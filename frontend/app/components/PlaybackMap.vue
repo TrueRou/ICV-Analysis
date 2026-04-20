@@ -10,6 +10,7 @@ const props = defineProps<{
 
 const containerRef = ref<HTMLElement | null>(null)
 const loadError = ref('')
+const is3D = ref(false)
 
 let map: any = null
 let polyline: any = null
@@ -17,6 +18,12 @@ let marker: any = null
 let hasAutoFit = false
 
 const hasError = computed(() => Boolean(loadError.value))
+
+const toggleViewMode = () => {
+  if (!map) return
+  is3D.value = !is3D.value
+  map.setPitch(is3D.value ? 60 : 0)
+}
 
 onMounted(async () => {
   try {
@@ -27,7 +34,8 @@ onMounted(async () => {
     }
 
     map = new AMap.Map(containerRef.value, {
-      viewMode: '2D',
+      viewMode: '3D',
+      pitch: 0,
       resizeEnable: true,
       zoom: 15,
       center: [116.397428, 39.90923],
@@ -105,5 +113,20 @@ defineExpose({ reset })
       <p>{{ loadError }}</p>
     </div>
     <div v-else ref="containerRef" class="h-full w-full" />
+
+    <div v-if="!hasError" class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-lg bg-white/90 px-3 py-1.5 shadow-md backdrop-blur-sm">
+      <span class="text-xs font-medium" :class="is3D ? 'text-gray-400' : 'text-blue-600'">2D</span>
+      <button
+        class="relative h-5 w-9 cursor-pointer rounded-full border-none transition-colors duration-200"
+        :class="is3D ? 'bg-blue-500' : 'bg-gray-300'"
+        @click="toggleViewMode"
+      >
+        <span
+          class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200"
+          :class="is3D ? 'left-0 translate-x-4' : 'left-0.5 translate-x-0'"
+        />
+      </button>
+      <span class="text-xs font-medium" :class="is3D ? 'text-blue-600' : 'text-gray-400'">3D</span>
+    </div>
   </div>
 </template>
