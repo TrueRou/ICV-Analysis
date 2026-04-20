@@ -45,3 +45,4 @@ credentials/
 # OS
 Thumbs.db
 .DS_Store
+icv-data/
