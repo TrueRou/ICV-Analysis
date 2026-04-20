@@ -24,10 +24,10 @@ import numpy as np
 # 添加服务模块路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from service.config import DatabaseConfig, RadarConfig
-from service.data_access import DatabaseManager, RadarObject
+from config.config import DatabaseConfig, LidarConfig
+from service.data_access import DatabaseManager, LidarObject
 from service.video_parser import VideoTimeParser, VideoPlayer
-from service.radar_overlay import RadarOverlayRenderer, RadarOverlayConfig
+from service.lidar_overlay import LidarOverlayRenderer, LidarOverlayConfig
 
 
 class VideoThread(QThread):
@@ -173,14 +173,14 @@ class ObjectParameterPanel(QWidget):
     
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.radar_config = RadarConfig()
-        self.current_objects: List[RadarObject] = []
+        self.lidar_config = LidarConfig()
+        self.current_objects: List[LidarObject] = []
         self.all_object_ids: set = set()  # 记录所有出现过的Object ID
         self.object_widgets: Dict[int, QWidget] = {}  # Object ID -> 行Widget
         self.object_values: Dict[int, Dict[str, QLabel]] = {}  # Object ID -> {attr -> QLabel}
         
         # 保存每个Object上一次的数据（用于未检测时保留）
-        self.last_object_data: Dict[int, RadarObject] = {}
+        self.last_object_data: Dict[int, LidarObject] = {}
         # 本次更新中数据有变化的Object ID
         self.changed_object_ids: set = set()
         # 本次新增的Object ID
@@ -265,7 +265,7 @@ class ObjectParameterPanel(QWidget):
         
         return header_scroll
     
-    def update_objects(self, objects: List[RadarObject]):
+    def update_objects(self, objects: List[LidarObject]):
         """
         更新显示的Objects
         
@@ -375,7 +375,7 @@ class ObjectParameterPanel(QWidget):
         self.object_values[object_id] = value_labels
         return widget
     
-    def _update_object_row(self, object_id: int, obj: RadarObject, is_detected: bool = True):
+    def _update_object_row(self, object_id: int, obj: LidarObject, is_detected: bool = True):
         """
         更新Object行的值
         
@@ -419,7 +419,7 @@ class ObjectParameterPanel(QWidget):
             value_labels[attr].setText(value_text)
         
     
-    def _detect_data_change(self, old_obj: RadarObject, new_obj: RadarObject) -> bool:
+    def _detect_data_change(self, old_obj: LidarObject, new_obj: LidarObject) -> bool:
         """
         检测Object数据是否发生变化
         
@@ -538,8 +538,8 @@ class ObjectParameterPanel(QWidget):
             return
         
         # 获取动态属性对应的颜色
-        if dyn_prop in self.radar_config.DYN_PROP_VALUES:
-            color = self.radar_config.DYN_PROP_VALUES[dyn_prop][1]
+        if dyn_prop in self.lidar_config.DYN_PROP_VALUES:
+            color = self.lidar_config.DYN_PROP_VALUES[dyn_prop][1]
             bg_color = f"rgb({color[2] // 3}, {color[1] // 3}, {color[0] // 3})"  # 深色背景
             border_color = f"rgb({color[2]}, {color[1]}, {color[0]})"
         else:
@@ -568,17 +568,17 @@ class ObjectParameterPanel(QWidget):
             return str(value)
         
         if format_type == "dyn_prop":
-            result = self.radar_config.DYN_PROP_VALUES.get(int(value))
+            result = self.lidar_config.DYN_PROP_VALUES.get(int(value))
             return result[0] if isinstance(result, tuple) else str(result)
         
         if format_type == "object_class":
-            return self.radar_config.OBJECT_CLASS_VALUES.get(int(value), str(value))
+            return self.lidar_config.OBJECT_CLASS_VALUES.get(int(value), str(value))
         
         if format_type == "prob_of_exist":
-            return self.radar_config.PROB_OF_EXIST_VALUES.get(int(value), str(value))
+            return self.lidar_config.PROB_OF_EXIST_VALUES.get(int(value), str(value))
         
         if format_type == "meas_state":
-            return self.radar_config.MEAS_STATE_VALUES.get(int(value), str(value))
+            return self.lidar_config.MEAS_STATE_VALUES.get(int(value), str(value))
         
         if format_type and format_type.startswith("."):
             return f"{value:{format_type}}"
@@ -643,7 +643,7 @@ class VideoTimeSettingDialog(QDialog):
         return self.datetime_edit.dateTime().toPyDateTime()
 
 
-class RadarVisualizationWindow(QMainWindow):
+class LidarVisualizationWindow(QMainWindow):
     """毫米波雷达可视化主窗口"""
     
     def __init__(self):
@@ -651,8 +651,8 @@ class RadarVisualizationWindow(QMainWindow):
         
         # 配置
         self.db_config = DatabaseConfig()
-        self.radar_config = RadarConfig()
-        self.overlay_config = RadarOverlayConfig()
+        self.lidar_config = LidarConfig()
+        self.overlay_config = LidarOverlayConfig()
         
         # 数据库管理器
         self.db_manager: Optional[DatabaseManager] = None
@@ -665,13 +665,13 @@ class RadarVisualizationWindow(QMainWindow):
         
         # 雷达数据
         self.current_scan_id: Optional[int] = None
-        self.radar_objects_by_time: Dict[datetime, List[RadarObject]] = {}
-        self.radar_objects_by_meas: Dict[int, List[RadarObject]] = {}
+        self.lidar_objects_by_time: Dict[datetime, List[LidarObject]] = {}
+        self.lidar_objects_by_meas: Dict[int, List[LidarObject]] = {}
         self.all_timestamps: List[datetime] = []
         self.all_meas_counters: List[int] = []
         
         # 渲染器
-        self.overlay_renderer = RadarOverlayRenderer(self.overlay_config)
+        self.overlay_renderer = LidarOverlayRenderer(self.overlay_config)
         
         # 播放状态
         self.is_playing = False
@@ -929,9 +929,9 @@ class RadarVisualizationWindow(QMainWindow):
             return
         
         # 加载雷达数据
-        self._load_radar_data()
+        self._load_lidar_data()
     
-    def _load_radar_data(self):
+    def _load_lidar_data(self):
         """加载雷达数据"""
         if not self.db_manager or not self.current_scan_id:
             return
@@ -949,21 +949,21 @@ class RadarVisualizationWindow(QMainWindow):
             )
         
         # 获取所有Object按时间分组（用于时间点查询）
-        self.radar_objects_by_time = self.db_manager.get_all_objects_grouped(
+        self.lidar_objects_by_time = self.db_manager.get_all_objects_grouped(
             self.current_scan_id
         )
         
         # 提取所有时间戳
-        self.all_timestamps = sorted(self.radar_objects_by_time.keys())
+        self.all_timestamps = sorted(self.lidar_objects_by_time.keys())
         
         # 按测量计数器分组
         self.all_meas_counters = self.db_manager.get_measurement_counters(
             self.current_scan_id
         )
         
-        self.radar_objects_by_meas = {}
+        self.lidar_objects_by_meas = {}
         for mc in self.all_meas_counters:
-            self.radar_objects_by_meas[mc] = self.db_manager.get_objects_by_meas_counter(
+            self.lidar_objects_by_meas[mc] = self.db_manager.get_objects_by_meas_counter(
                 self.current_scan_id, mc
             )
         
@@ -1171,7 +1171,7 @@ class RadarVisualizationWindow(QMainWindow):
         
         self.video_label.setPixmap(scaled)
     
-    def _get_objects_at_video_time(self, position_ms: int) -> List[RadarObject]:
+    def _get_objects_at_video_time(self, position_ms: int) -> List[LidarObject]:
         """获取视频当前时间对应的雷达数据"""
         if not self.video_start_time:
             return []
@@ -1193,7 +1193,7 @@ class RadarVisualizationWindow(QMainWindow):
             return []
 
         closest_time = self.all_timestamps[idx]
-        return self.radar_objects_by_time.get(closest_time, [])
+        return self.lidar_objects_by_time.get(closest_time, [])
     
     def _binary_search_timestamp(self, target: datetime) -> int:
         """二分查找最近的时间戳索引"""
@@ -1267,7 +1267,7 @@ def main():
     palette.setColor(QPalette.HighlightedText, Qt.black)
     app.setPalette(palette)
     
-    window = RadarVisualizationWindow()
+    window = LidarVisualizationWindow()
     window.show()
     
     sys.exit(app.exec_())

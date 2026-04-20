@@ -6,11 +6,11 @@ import pymysql
 from datetime import datetime
 from typing import List, Optional, Dict, Any
 from dataclasses import dataclass
-from service.config import DatabaseConfig
+from config.config import DatabaseConfig
 
 
 @dataclass
-class RadarObject:
+class LidarObject:
     """雷达检测目标数据结构"""
     id: int
     scan_id: int
@@ -175,7 +175,7 @@ class DatabaseManager:
         scan_id: int, 
         timestamp: datetime,
         tolerance_ms: int = 50
-    ) -> List[RadarObject]:
+    ) -> List[LidarObject]:
         """
         获取指定时间戳的所有Object
         
@@ -205,7 +205,7 @@ class DatabaseManager:
         scan_id: int,
         start_time: datetime,
         end_time: datetime
-    ) -> List[RadarObject]:
+    ) -> List[LidarObject]:
         """获取时间范围内的所有Object"""
         self._ensure_connection()
         with self._connection.cursor() as cursor:
@@ -220,7 +220,7 @@ class DatabaseManager:
             rows = cursor.fetchall()
             return [self._row_to_object(row) for row in rows]
     
-    def get_all_objects_grouped(self, scan_id: int) -> Dict[datetime, List[RadarObject]]:
+    def get_all_objects_grouped(self, scan_id: int) -> Dict[datetime, List[LidarObject]]:
         """获取扫描记录中所有Object，按时间戳分组"""
         self._ensure_connection()
         with self._connection.cursor() as cursor:
@@ -259,7 +259,7 @@ class DatabaseManager:
         self, 
         scan_id: int, 
         meas_counter: int
-    ) -> List[RadarObject]:
+    ) -> List[LidarObject]:
         """根据测量计数器获取Object"""
         self._ensure_connection()
         with self._connection.cursor() as cursor:
@@ -276,7 +276,7 @@ class DatabaseManager:
         self, 
         scan_id: int, 
         object_id: int
-    ) -> List[RadarObject]:
+    ) -> List[LidarObject]:
         """
         获取指定Object的完整轨迹
         
@@ -288,7 +288,7 @@ class DatabaseManager:
             object_id: Object ID
         
         Returns:
-            按时间排序的RadarObject列表
+            按时间排序的LidarObject列表
         """
         self._ensure_connection()
         with self._connection.cursor() as cursor:
@@ -326,7 +326,7 @@ class DatabaseManager:
     def get_object_trajectories(
         self, 
         scan_id: int
-    ) -> Dict[int, List[RadarObject]]:
+    ) -> Dict[int, List[LidarObject]]:
         """
         获取所有Object的轨迹数据
         
@@ -334,7 +334,7 @@ class DatabaseManager:
             scan_id: 扫描记录ID
         
         Returns:
-            Dict[object_id, List[RadarObject]] - 每个Object的轨迹
+            Dict[object_id, List[LidarObject]] - 每个Object的轨迹
         """
         self._ensure_connection()
         with self._connection.cursor() as cursor:
@@ -355,9 +355,9 @@ class DatabaseManager:
                 result[obj_id].append(obj)
             return result
     
-    def _row_to_object(self, row: Dict[str, Any]) -> RadarObject:
-        """将数据库行转换为RadarObject"""
-        return RadarObject(
+    def _row_to_object(self, row: Dict[str, Any]) -> LidarObject:
+        """将数据库行转换为LidarObject"""
+        return LidarObject(
             id=row['id'],
             scan_id=row['scan_id'],
             timestamp=row['timestamp'],

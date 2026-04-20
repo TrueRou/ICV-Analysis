@@ -3,18 +3,18 @@
 服务模块包
 """
 
-from service.config import DatabaseConfig, RadarConfig
-from service.data_access import DatabaseManager, RadarObject
+from config.config import DatabaseConfig, LidarConfig
+from service.data_access import DatabaseManager, LidarObject
 from service.video_parser import VideoTimeParser, VideoPlayer
-from service.radar_overlay import RadarOverlayRenderer, RadarOverlayConfig
+from service.lidar_overlay import LidarOverlayRenderer, LidarOverlayConfig
 
 __all__ = [
     'DatabaseConfig',
-    'RadarConfig',
+    'LidarConfig',
     'DatabaseManager',
-    'RadarObject',
+    'LidarObject',
     'VideoTimeParser',
     'VideoPlayer',
-    'RadarOverlayRenderer',
-    'RadarOverlayConfig',
+    'LidarOverlayRenderer',
+    'LidarOverlayConfig',
 ]

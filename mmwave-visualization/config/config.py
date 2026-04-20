@@ -30,7 +30,7 @@ class DatabaseConfig:
 
 
 @dataclass
-class RadarConfig:
+class LidarConfig:
     """雷达可视化配置"""
     # 雷达检测范围 (米)
     max_range_long: float = 200.0  # 纵向最大距离

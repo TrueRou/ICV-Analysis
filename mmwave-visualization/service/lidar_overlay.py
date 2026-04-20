@@ -2,13 +2,14 @@
 """
 雷达可视化模块 - 在视频上绘制检测效果
 """
+import os
 import cv2
 import numpy as np
 from datetime import datetime, timedelta
 from typing import List, Optional, Tuple, Dict
 from dataclasses import dataclass, field
-from service.config import RadarConfig
-from service.data_access import RadarObject
+from config.config import LidarConfig
+from service.data_access import LidarObject
 
 
 @dataclass
@@ -29,11 +30,29 @@ class CameraConfig:
     
     # 雷达在世界坐标系中的位置 (米)
     # 实际毫米波雷达坐标（0，0，58.5）单位cm
-    radar_position: Tuple[float, float, float] = (0.0, 0.0, 0.585)
+    lidar_position: Tuple[float, float, float] = (0.0, 0.0, 0.585)
     
     # 相机在世界坐标系中的位置 (米)
     # 实际摄像头坐标（-1.5，-203.8，169.8）单位cm
     camera_position: Tuple[float, float, float] = (-0.015, -2.038, 1.698)
+    
+    @classmethod
+    def from_json(cls, json_path: str) -> "CameraConfig":
+        """从JSON文件加载配置"""
+        import json
+        with open(json_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        
+        intrinsics = data.get('camera_intrinsics', {})
+        return cls(
+            fx=intrinsics.get('fx', 2041.23),
+            fy=intrinsics.get('fy', 2038.77),
+            cx=intrinsics.get('cx', 997.69),
+            cy=intrinsics.get('cy', 544.68),
+            distortion_coeffs=data.get('distortion_coefficients', [-0.529, 0.375, 0, 0, 0]),
+            camera_position=tuple(data.get('camera_position', [-0.015, -2.038, 1.698])),
+            lidar_position=tuple(data.get('lidar_position', [0.0, 0.0, 0.585]))
+        )
     
     @property
     def camera_matrix(self) -> np.ndarray:
@@ -63,14 +82,22 @@ class CoordinateTransformer:
     """
     
     def __init__(self, camera_config: Optional[CameraConfig] = None):
-        self.config = camera_config or CameraConfig()
+        if camera_config is None:
+            # 尝试从config/camera_config.json加载
+            config_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'config', 'camera_config.json')
+            if os.path.exists(config_path):
+                self.config = CameraConfig.from_json(config_path)
+            else:
+                self.config = CameraConfig()
+        else:
+            self.config = camera_config
         
         # 计算相机相对于雷达的位置偏移
-        self.radar_pos = np.array(self.config.radar_position)
+        self.lidar_pos = np.array(self.config.lidar_position)
         self.camera_pos = np.array(self.config.camera_position)
-        self.offset = self.camera_pos - self.radar_pos
+        self.offset = self.camera_pos - self.lidar_pos
     
-    def radar_to_world(
+    def lidar_to_world(
         self, 
         dist_long: float, 
         dist_lat: float, 
@@ -88,9 +115,9 @@ class CoordinateTransformer:
             世界坐标系中的位置 [x, y, z]
         """
         # 雷达坐标系下的目标位置 [前, 右, 上]
-        radar_point = np.array([dist_long, dist_lat, height])
+        lidar_point = np.array([dist_long, dist_lat, height])
         # 加上雷达在世界坐标系中的位置
-        world_point = self.radar_pos + radar_point
+        world_point = self.lidar_pos + lidar_point
         return world_point
     
     def world_to_camera(self, world_point: np.ndarray) -> np.ndarray:
@@ -171,7 +198,7 @@ class CoordinateTransformer:
         
         return None
     
-    def radar_to_image(
+    def lidar_to_image(
         self,
         dist_long: float,
         dist_lat: float,
@@ -193,7 +220,7 @@ class CoordinateTransformer:
             图像坐标 或 None
         """
         # 雷达 -> 世界
-        world_point = self.radar_to_world(dist_long, dist_lat, height)
+        world_point = self.lidar_to_world(dist_long, dist_lat, height)
         
         # 世界 -> 相机
         camera_point = self.world_to_camera(world_point)
@@ -252,14 +279,14 @@ class CoordinateTransformer:
         corners_rotated = corners_local @ rotation.T
         
         # 加上目标中心位置
-        corners_radar = corners_rotated + np.array([dist_long, dist_lat])
+        corners_lidar = corners_rotated + np.array([dist_long, dist_lat])
         
         # 投影每个角点到图像
         image_corners = []
         center_projected = None
         
-        for corner in corners_radar:
-            img_point = self.radar_to_image(
+        for corner in corners_lidar:
+            img_point = self.lidar_to_image(
                 corner[0], corner[1], height,
                 image_width, image_height
             )
@@ -268,7 +295,7 @@ class CoordinateTransformer:
             
         # 如果没有角点投影成功，尝试投影中心点
         if not image_corners:
-            center = self.radar_to_image(
+            center = self.lidar_to_image(
                 dist_long, dist_lat, height,
                 image_width, image_height
             )
@@ -284,7 +311,7 @@ class CoordinateTransformer:
 
 
 @dataclass
-class RadarOverlayConfig:
+class LidarOverlayConfig:
     """雷达叠加显示配置"""
     # 叠加画布大小
     overlay_width: int = 400
@@ -338,7 +365,7 @@ class ObjectTrajectoryTracker:
     通过插值计算任意时间点的目标位置和状态
     """
     
-    def __init__(self, trajectory: List[RadarObject]):
+    def __init__(self, trajectory: List[LidarObject]):
         """
         初始化轨迹追踪器
         
@@ -355,7 +382,7 @@ class ObjectTrajectoryTracker:
                 ts_ms = obj.timestamp.timestamp() * 1000
                 self.timestamps.append(ts_ms)
     
-    def get_state_at_time(self, target_time: datetime) -> Optional[RadarObject]:
+    def get_state_at_time(self, target_time: datetime) -> Optional[LidarObject]:
         """
         获取指定时间点的Object状态（通过线性插值）
         
@@ -363,7 +390,7 @@ class ObjectTrajectoryTracker:
             target_time: 目标时间点
         
         Returns:
-            插值后的RadarObject，如果超出轨迹范围返回None
+            插值后的LidarObject，如果超出轨迹范围返回None
         """
         if not self.trajectory or not target_time:
             return None
@@ -393,11 +420,11 @@ class ObjectTrajectoryTracker:
     
     def _interpolate_objects(
         self, 
-        obj1: RadarObject, 
-        obj2: RadarObject, 
+        obj1: LidarObject, 
+        obj2: LidarObject, 
         ratio: float,
         target_time: datetime
-    ) -> RadarObject:
+    ) -> LidarObject:
         """
         在两个Object状态之间进行线性插值
         
@@ -417,7 +444,7 @@ class ObjectTrajectoryTracker:
             return a + (b - a) * t
         
         # 创建新的Object（插值结果）
-        return RadarObject(
+        return LidarObject(
             id=obj1.id,
             scan_id=obj1.scan_id,
             timestamp=target_time,
@@ -517,16 +544,16 @@ class ObjectTrajectoryTracker:
         return [(obj.dist_long, obj.dist_lat) for obj in self.trajectory]
 
 
-class RadarOverlayRenderer:
+class LidarOverlayRenderer:
     """
     雷达叠加渲染器
     
     在视频帧上绘制雷达检测效果
     """
     
-    def __init__(self, config: Optional[RadarOverlayConfig] = None):
-        self.config = config or RadarOverlayConfig()
-        self.radar_config = RadarConfig()
+    def __init__(self, config: Optional[LidarOverlayConfig] = None):
+        self.config = config or LidarOverlayConfig()
+        self.lidar_config = LidarConfig()
         
         # 坐标转换器（雷达坐标 -> 图像坐标）
         self.coord_transformer = CoordinateTransformer()
@@ -536,20 +563,35 @@ class RadarOverlayRenderer:
         
         # Object轨迹追踪器
         self._trajectory_trackers: Dict[int, ObjectTrajectoryTracker] = {}
+        
+        # 当前渲染对象
+        self._current_objects: List[LidarObject] = []
+        self._current_time: Optional[datetime] = None
     
-    def set_trajectories(self, trajectories: Dict[int, List[RadarObject]]):
+    def set_current_objects(self, objects: List[LidarObject], current_time: Optional[datetime] = None):
+        """
+        设置当前要渲染的对象
+        
+        Args:
+            objects: 当前对象列表
+            current_time: 当前时间
+        """
+        self._current_objects = objects
+        self._current_time = current_time
+    
+    def set_trajectories(self, trajectories: Dict[int, List[LidarObject]]):
         """
         设置所有Object的轨迹数据
         
         Args:
-            trajectories: Dict[object_id, List[RadarObject]]
+            trajectories: Dict[object_id, List[LidarObject]]
         """
         self._trajectory_trackers = {}
         for obj_id, trajectory in trajectories.items():
             if trajectory:
                 self._trajectory_trackers[obj_id] = ObjectTrajectoryTracker(trajectory)
     
-    def get_objects_at_time(self, target_time: datetime) -> List[RadarObject]:
+    def get_objects_at_time(self, target_time: datetime) -> List[LidarObject]:
         """
         获取指定时间点的所有Object状态（通过轨迹插值）
         
@@ -569,7 +611,7 @@ class RadarOverlayRenderer:
     def render(
         self, 
         frame: np.ndarray, 
-        objects: List[RadarObject],
+        objects: List[LidarObject],
         current_time: Optional[datetime] = None
     ) -> np.ndarray:
         """
@@ -598,7 +640,7 @@ class RadarOverlayRenderer:
         
         
         # 绘制雷达俯视图叠加层
-        overlay = self._create_radar_overlay(objects)
+        overlay = self._create_lidar_overlay(objects)
         
         # 将叠加层合并到视频帧
         result = self._blend_overlay(result, overlay)
@@ -608,7 +650,7 @@ class RadarOverlayRenderer:
     def _draw_objects_on_frame(
         self, 
         frame: np.ndarray,
-        objects: List[RadarObject],
+        objects: List[LidarObject],
         image_width: int,
         image_height: int
     ) -> np.ndarray:
@@ -627,9 +669,14 @@ class RadarOverlayRenderer:
         Returns:
             绘制后的视频帧
         """
+        import logging
+        logger = logging.getLogger(__name__)
+        
+        logger.info(f"Processing {len(objects)} objects for overlay")
+        
         for obj in objects:
             # 获取目标中心在图像中的位置
-            center_point = self.coord_transformer.radar_to_image(
+            center_point = self.coord_transformer.lidar_to_image(
                 dist_long=obj.dist_long,
                 dist_lat=obj.dist_lat,
                 height=self.config.default_object_height,
@@ -638,7 +685,10 @@ class RadarOverlayRenderer:
             )
             
             if center_point is None:
+                logger.warning(f"Object {obj.object_id}: center projection failed (dist_long={obj.dist_long}, dist_lat={obj.dist_lat})")
                 continue
+            
+            logger.debug(f"Object {obj.object_id}: center at {center_point}, dist=({obj.dist_long}, {obj.dist_lat})")
             
             # 获取目标颜色
             color = self._get_object_color(obj)
@@ -702,7 +752,7 @@ class RadarOverlayRenderer:
             if self.config.show_labels:
                 label = f"ID:{obj.object_id}"
                 if obj.object_class:
-                    class_name = self.radar_config.OBJECT_CLASS_VALUES.get(
+                    class_name = self.lidar_config.OBJECT_CLASS_VALUES.get(
                         int(obj.object_class), "?"
                     )
                     label += f" {class_name}"
@@ -721,7 +771,7 @@ class RadarOverlayRenderer:
         self,
         frame: np.ndarray,
         center: Tuple[float, float],
-        obj: RadarObject,
+        obj: LidarObject,
         color: Tuple[int, int, int],
         scale: float,
         use_default_size: bool = False
@@ -763,13 +813,13 @@ class RadarOverlayRenderer:
         distance = np.sqrt(obj.dist_long**2 + obj.dist_lat**2)
         box_size = int(
             max(
-                self.config.simple_bbox_min_size,
+                self.config.simple_bbox_min_size * 2,  # 增大最小尺寸
                 self.config.simple_bbox_max_size / max(distance / self.config.simple_bbox_base_distance, 1.0)
             ) * scale
         )
         
         # 限制最大尺寸
-        box_size = min(box_size, self.config.simple_bbox_max_size)
+        box_size = min(box_size, self.config.simple_bbox_max_size * 2)  # 增大最大尺寸
         
         half_size = box_size // 2
         x1, y1 = cx - half_size, cy - half_size
@@ -782,7 +832,7 @@ class RadarOverlayRenderer:
         cv2.line(frame, (x1, y1), (x2, y2), color, 1)
         cv2.line(frame, (x1, y2), (x2, y1), color, 1)
     
-    def _get_object_color(self, obj: RadarObject) -> Tuple[int, int, int]:
+    def _get_object_color(self, obj: LidarObject) -> Tuple[int, int, int]:
         """
         根据目标属性获取颜色
         
@@ -792,11 +842,11 @@ class RadarOverlayRenderer:
         Returns:
             BGR颜色元组
         """
-        if obj.dyn_prop in self.radar_config.DYN_PROP_VALUES:
-            return self.radar_config.DYN_PROP_VALUES[obj.dyn_prop][1]
+        if obj.dyn_prop in self.lidar_config.DYN_PROP_VALUES:
+            return self.lidar_config.DYN_PROP_VALUES[obj.dyn_prop][1]
         return (128, 128, 128)
     
-    def _create_radar_overlay(self, objects: List[RadarObject]) -> np.ndarray:
+    def _create_lidar_overlay(self, objects: List[LidarObject]) -> np.ndarray:
         """
         创建雷达俯视图叠加层
         
@@ -819,9 +869,9 @@ class RadarOverlayRenderer:
         self._draw_grid(overlay)
         
         # 绘制雷达位置（中心底部）
-        radar_pos = (width // 2, height - 20)
-        cv2.circle(overlay, radar_pos, 5, (0, 255, 0, 255), -1)
-        cv2.putText(overlay, "RADAR", (radar_pos[0] - 20, radar_pos[1] + 20),
+        lidar_pos = (width // 2, height - 20)
+        cv2.circle(overlay, lidar_pos, 5, (0, 255, 0, 255), -1)
+        cv2.putText(overlay, "RADAR", (lidar_pos[0] - 20, lidar_pos[1] + 20),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 0, 255), 1)
         
         # 更新轨迹历史
@@ -829,7 +879,7 @@ class RadarOverlayRenderer:
         
         # 绘制目标
         for obj in objects:
-            self._draw_object(overlay, obj, radar_pos)
+            self._draw_object(overlay, obj, lidar_pos)
         
         # 绘制统计信息
         self._draw_stats(overlay, objects)
@@ -864,7 +914,7 @@ class RadarOverlayRenderer:
             end_y = int(center[1] + 100 * np.sin(rad))
             cv2.line(overlay, center, (end_x, end_y), (80, 80, 80, 100), 1)
     
-    def _update_trails(self, objects: List[RadarObject]):
+    def _update_trails(self, objects: List[LidarObject]):
         """更新目标轨迹历史"""
         current_ids = set(obj.object_id for obj in objects)
         
@@ -889,8 +939,8 @@ class RadarOverlayRenderer:
     def _draw_object(
         self, 
         overlay: np.ndarray, 
-        obj: RadarObject,
-        radar_pos: Tuple[int, int]
+        obj: LidarObject,
+        lidar_pos: Tuple[int, int]
     ):
         """
         绘制单个目标
@@ -898,7 +948,7 @@ class RadarOverlayRenderer:
         Args:
             overlay: 叠加层图像
             obj: 雷达目标
-            radar_pos: 雷达在图像上的位置
+            lidar_pos: 雷达在图像上的位置
         """
         # 转换世界坐标到图像坐标
         x, y = self._world_to_overlay(obj.dist_long, obj.dist_lat)
@@ -944,7 +994,7 @@ class RadarOverlayRenderer:
     def _draw_bbox(
         self, 
         overlay: np.ndarray, 
-        obj: RadarObject,
+        obj: LidarObject,
         x: int, 
         y: int, 
         color: Tuple[int, int, int, int]
@@ -977,7 +1027,7 @@ class RadarOverlayRenderer:
             pt2 = (min(width - 1, x + box_size), min(height - 1, y + box_size))
             cv2.rectangle(overlay, pt1, pt2, (*color[:3], 255), 2)
     
-    def _draw_stats(self, overlay: np.ndarray, objects: List[RadarObject]):
+    def _draw_stats(self, overlay: np.ndarray, objects: List[LidarObject]):
         """绘制统计信息"""
         # 目标数量
         cv2.putText(overlay, f"Objects: {len(objects)}", (10, 20),
@@ -1010,10 +1060,10 @@ class RadarOverlayRenderer:
         
         return (x, y)
     
-    def _get_object_color(self, obj: RadarObject) -> Tuple[int, int, int, int]:
+    def _get_object_color(self, obj: LidarObject) -> Tuple[int, int, int, int]:
         """根据目标属性获取颜色"""
-        if obj.dyn_prop in self.radar_config.DYN_PROP_VALUES:
-            rgb = self.radar_config.DYN_PROP_VALUES[obj.dyn_prop][1]
+        if obj.dyn_prop in self.lidar_config.DYN_PROP_VALUES:
+            rgb = self.lidar_config.DYN_PROP_VALUES[obj.dyn_prop][1]
             return (*rgb, 255)
         return (128, 128, 128, 255)
     
@@ -1069,12 +1119,12 @@ class ObjectParameterRenderer:
     """
     
     def __init__(self):
-        self.radar_config = RadarConfig()
+        self.lidar_config = LidarConfig()
     
     def render_parameters_panel(
         self, 
         frame: np.ndarray, 
-        objects: List[RadarObject],
+        objects: List[LidarObject],
         position: str = "right"
     ) -> np.ndarray:
         """
@@ -1099,15 +1149,15 @@ class ObjectParameterRenderer:
             ("纵向速度(m/s)", "vrel_long", ".2f"),
             ("横向速度(m/s)", "vrel_lat", ".2f"),
             ("RCS(dBm²)", "rcs", ".1f"),
-            ("动态属性", "dyn_prop", "enum", self.radar_config.DYN_PROP_VALUES),
+            ("动态属性", "dyn_prop", "enum", self.lidar_config.DYN_PROP_VALUES),
             ("纵向加速度", "arel_long", ".2f"),
             ("横向加速度", "arel_lat", ".2f"),
             ("方向角(°)", "orientation_angle", ".1f"),
             ("长度(m)", "object_length", ".2f"),
             ("宽度(m)", "object_width", ".2f"),
-            ("分类", "object_class", "enum", self.radar_config.OBJECT_CLASS_VALUES),
-            ("存在概率", "prob_of_exist", "enum", self.radar_config.PROB_OF_EXIST_VALUES),
-            ("测量状态", "meas_state", "enum", self.radar_config.MEAS_STATE_VALUES),
+            ("分类", "object_class", "enum", self.lidar_config.OBJECT_CLASS_VALUES),
+            ("存在概率", "prob_of_exist", "enum", self.lidar_config.PROB_OF_EXIST_VALUES),
+            ("测量状态", "meas_state", "enum", self.lidar_config.MEAS_STATE_VALUES),
         ]
         
         # 计算面板尺寸
