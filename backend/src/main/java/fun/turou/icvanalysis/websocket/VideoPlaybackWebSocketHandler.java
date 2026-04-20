@@ -291,14 +291,9 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
             Map<Integer, String> slotImagePaths = new LinkedHashMap<>();
             slotImagePaths.put(0, frame.getImagePath());
-            // 固定规则：slot1(正前)与当前主画面帧同步，避免正前小窗出现静止
-            slotImagePaths.put(1, frame.getImagePath());
 
             for (int slot = 0; slot < FIXED_VIEW_POSITIONS.length; slot++) {
                 String position = FIXED_VIEW_POSITIONS[slot];
-                if ("正前".equals(position)) {
-                    continue;
-                }
                 List<VideoFrameRecord> positionFrames = surroundCameraFrames.get(position);
                 if (positionFrames == null || positionFrames.isEmpty()) {
                     continue;

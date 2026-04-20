@@ -14,14 +14,120 @@ const props = defineProps<{
 }>()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
-const THUMBNAIL_FPS = 8
+const THUMBNAIL_FPS_WORKER = 12
+const THUMBNAIL_FPS_FALLBACK = 8
+
+type DecodeResponseMessage =
+  | {
+    type: 'decoded'
+    requestId: number
+    bitmap: ImageBitmap
+    width: number
+    height: number
+  }
+  | {
+    type: 'error'
+    requestId: number
+    reason: string
+  }
 
 const latestFrameBuffer = ref<ArrayBuffer | null>(null)
 const isRendering = ref(false)
+const usingWorkerDecoder = ref(false)
 
 let renderRafId: number | null = null
 let renderDelayTimer: ReturnType<typeof setTimeout> | null = null
 let lastRenderedAt = 0
+let decoderWorker: Worker | null = null
+let decodeRequestSeq = 0
+let pendingDecodeTask: {
+  requestId: number
+  resolve: (value: { bitmap: ImageBitmap, width: number, height: number }) => void
+  reject: (reason?: unknown) => void
+} | null = null
+
+const initDecoderWorker = () => {
+  if (typeof Worker === 'undefined') return
+
+  try {
+    decoderWorker = new Worker(new URL('../workers/thumbnailDecoder.worker.ts', import.meta.url), { type: 'module' })
+    decoderWorker.onmessage = (event: MessageEvent<DecodeResponseMessage>) => {
+      const payload = event.data
+      if (!pendingDecodeTask) return
+      if (!payload || payload.requestId !== pendingDecodeTask.requestId) return
+
+      const currentTask = pendingDecodeTask
+      pendingDecodeTask = null
+
+      if (payload.type === 'decoded') {
+        currentTask.resolve({
+          bitmap: payload.bitmap,
+          width: payload.width,
+          height: payload.height,
+        })
+      } else {
+        currentTask.reject(new Error(payload.reason || 'worker decode failed'))
+      }
+    }
+
+    decoderWorker.onerror = () => {
+      if (pendingDecodeTask) {
+        pendingDecodeTask.reject(new Error('worker error'))
+        pendingDecodeTask = null
+      }
+      decoderWorker?.terminate()
+      decoderWorker = null
+      usingWorkerDecoder.value = false
+    }
+
+    usingWorkerDecoder.value = true
+  } catch {
+    decoderWorker = null
+    usingWorkerDecoder.value = false
+  }
+}
+
+const decodeByMainThread = async (buffer: ArrayBuffer) => {
+  const bitmap = await createImageBitmap(new Blob([buffer]))
+  return {
+    bitmap,
+    width: bitmap.width,
+    height: bitmap.height,
+  }
+}
+
+const decodeByWorker = (buffer: ArrayBuffer) => {
+  return new Promise<{ bitmap: ImageBitmap, width: number, height: number }>((resolve, reject) => {
+    if (!decoderWorker) {
+      reject(new Error('worker unavailable'))
+      return
+    }
+
+    if (pendingDecodeTask) {
+      pendingDecodeTask.reject(new Error('decode superseded'))
+      pendingDecodeTask = null
+    }
+
+    const requestId = ++decodeRequestSeq
+    pendingDecodeTask = { requestId, resolve, reject }
+    decoderWorker.postMessage({ type: 'decode', requestId, buffer }, [buffer])
+  })
+}
+
+const decodeFrame = async (buffer: ArrayBuffer) => {
+  if (usingWorkerDecoder.value && decoderWorker) {
+    try {
+      return await decodeByWorker(buffer)
+    } catch {
+      // worker path failed once: fallback to main thread for stability
+      usingWorkerDecoder.value = false
+      decoderWorker?.terminate()
+      decoderWorker = null
+    }
+  }
+
+  return decodeByMainThread(buffer)
+}
 
 async function flushLatestFrame() {
   if (isRendering.value || !latestFrameBuffer.value) return
@@ -34,7 +140,8 @@ async function flushLatestFrame() {
   latestFrameBuffer.value = null
 
   try {
-    const bitmap = await createImageBitmap(new Blob([buffer]))
+    const decoded = await decodeFrame(buffer)
+    const bitmap = decoded.bitmap
     const ctx = canvas.getContext('2d')
     if (!ctx) {
       bitmap.close()
@@ -49,9 +156,9 @@ async function flushLatestFrame() {
     }
 
     ctx.clearRect(0, 0, w, h)
-    const scale = Math.min(w / bitmap.width, h / bitmap.height)
-    const dw = bitmap.width * scale
-    const dh = bitmap.height * scale
+    const scale = Math.min(w / decoded.width, h / decoded.height)
+    const dw = decoded.width * scale
+    const dh = decoded.height * scale
     ctx.drawImage(bitmap, (w - dw) / 2, (h - dh) / 2, dw, dh)
     bitmap.close()
     lastRenderedAt = performance.now()
@@ -69,7 +176,8 @@ function scheduleRender() {
   if (renderRafId !== null || renderDelayTimer) return
   if (!latestFrameBuffer.value) return
 
-  const minInterval = 1000 / THUMBNAIL_FPS
+  const targetFps = usingWorkerDecoder.value ? THUMBNAIL_FPS_WORKER : THUMBNAIL_FPS_FALLBACK
+  const minInterval = 1000 / targetFps
   const waitMs = Math.max(0, minInterval - (performance.now() - lastRenderedAt))
   if (waitMs > 0) {
     renderDelayTimer = setTimeout(() => {
@@ -104,7 +212,15 @@ watch(() => props.frameBuffer, (buffer) => {
 
 onBeforeUnmount(() => {
   clearRenderSchedulers()
+  if (pendingDecodeTask) {
+    pendingDecodeTask.reject(new Error('component unmounted'))
+    pendingDecodeTask = null
+  }
+  decoderWorker?.terminate()
+  decoderWorker = null
 })
+
+initDecoderWorker()
 </script>
 
 <style scoped>

@@ -44,7 +44,7 @@ interface PlaybackCommand {
 const PACKET_MAGIC = 0x50424B32 // PBK2
 const FIXED_POSITIONS = ['正前', '左前', '右前', '左后', '右后', '正后'] as const
 type FixedPosition = typeof FIXED_POSITIONS[number]
-const SURROUND_FRAME_MIN_INTERVAL_MS = 120
+const SURROUND_FRAME_MIN_INTERVAL_MS = 100
 
 function createEmptySurroundBuffers(): Record<FixedPosition, ArrayBuffer | null> {
   return {
