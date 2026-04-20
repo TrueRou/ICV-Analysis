@@ -82,7 +82,7 @@ function toDataUrl(buffer: ArrayBuffer, mimeType = 'image/jpeg') {
   let binary = ''
   const bytes = new Uint8Array(buffer)
   for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i])
+    binary += String.fromCharCode(bytes[i] ?? 0)
   }
   return `data:${mimeType};base64,${btoa(binary)}`
 }
@@ -170,7 +170,6 @@ function formatDuration(ms: number) {
       <aside class="workspace__left">
         <ControlPanel
           :frame-buffers="monitor.surroundFrameBuffers"
-          :cameras="monitor.surroundCameras.value"
         />
 
         <div class="workspace__left-scroll">

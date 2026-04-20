@@ -2,7 +2,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useICVApi, type GnssData } from './useICVApi'
 import { useAuth } from './useAuth'
 import { usePlaybackWs } from './usePlaybackWs'
-import { useSurroundWs } from './useSurroundWs'
 import type { MonitorMode, TrackPoint, VideoPlaybackState } from '../types/monitor'
 
 function normalizeTimestamp(value?: string) {
@@ -81,9 +80,7 @@ interface VideoFile {
 export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   const api = useICVApi()
   const auth = useAuth()
-  const config = useRuntimeConfig()
   const playbackWs = usePlaybackWs()
-  const surroundWs = useSurroundWs()
 
   const mode = ref<MonitorMode>('playback')
   const allPoints = ref<TrackPoint[]>([])
@@ -319,7 +316,6 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   function startVideoPlayback(videoId: number, gnssStartTime?: string) {
     currentTrackPointIndex.value = 0
     playbackWs.connect()
-    surroundWs.connect()
     const waitAndStart = setInterval(() => {
       if (playbackWs.status.value === 'connected') {
         clearInterval(waitAndStart)
@@ -327,30 +323,19 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
       }
     }, 100)
     setTimeout(() => clearInterval(waitAndStart), 5000)
-    const waitAndStartSurround = setInterval(() => {
-      if (surroundWs.status.value === 'connected') {
-        clearInterval(waitAndStartSurround)
-        surroundWs.start(videoId)
-      }
-    }, 100)
-    setTimeout(() => clearInterval(waitAndStartSurround), 5000)
   }
 
   function stopVideoPlayback() {
     currentTrackPointIndex.value = 0
     playbackWs.stop()
     playbackWs.disconnect()
-    surroundWs.stop()
-    surroundWs.disconnect()
   }
 
   function toggleVideoPause() {
     if (playbackWs.currentFrame.value?.state === 'paused') {
       playbackWs.resume()
-      surroundWs.resume()
     } else {
       playbackWs.pause()
-      surroundWs.pause()
     }
   }
 
@@ -549,10 +534,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     wsStatus: playbackWs.status,
     wsError: playbackWs.errorMessage,
 
-    // Surround cameras
-    surroundCameras: surroundWs.cameras,
-    surroundFrameBuffers: surroundWs.frameBuffers,
-    surroundPlaybackState: surroundWs.playbackState,
+    surroundFrameBuffers: playbackWs.surroundFrameBuffers,
 
     // Methods
     login,
