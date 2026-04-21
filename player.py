@@ -26,7 +26,7 @@ class PlayerConfig:
     FRAME_INTERVAL     = 0.1          # 每帧停留时间（秒）
     MIN_DISTANCE       = 0.5
     MAX_DISTANCE       = 100.0
-    GROUND_Z_THRESHOLD = -1.5
+    GROUND_Z_THRESHOLD = -1.5           # z 轴阈值，低于此值的点被视为地面点
     FILTER_GROUND      = True
     WINDOW_WIDTH       = 1280
     WINDOW_HEIGHT      = 720

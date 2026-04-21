@@ -4,6 +4,7 @@ import math
 import csv
 import os
 import time
+import argparse
 from datetime import datetime, timedelta, timezone
 
 VERTICAL_ANGLES = [
@@ -157,4 +158,22 @@ def parse_c32_pcap(pcap_file, output_csv):
     print(f'   总耗时:    {elapsed:.2f} 秒')
     print(f'   输出文件:  {output_csv}')
 
-parse_c32_pcap('lidar.pcap', 'output.csv')
+if __name__ == '__main__':
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    default_pcap = os.path.join(script_dir, 'lidar.pcap')
+    default_csv = os.path.join(script_dir, 'output.csv')
+
+    parser = argparse.ArgumentParser(description='解析 C32 pcap 并导出 CSV')
+    parser.add_argument(
+        '--input',
+        default=default_pcap,
+        help='输入 pcap 文件路径（默认: lidar.pcap）'
+    )
+    parser.add_argument(
+        '--output',
+        default=default_csv,
+        help='输出 csv 文件路径（默认: output.csv）'
+    )
+    args = parser.parse_args()
+
+    parse_c32_pcap(args.input, args.output)
