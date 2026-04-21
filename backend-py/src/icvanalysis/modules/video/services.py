@@ -123,13 +123,14 @@ async def _process_record(record: VideoProcessRecord):
     video_path = record.video_path
     quality = record.compression_quality or settings.video_compression_quality
     frame_interval = record.frame_interval or settings.video_frame_interval
-    file_mtime = record.file_mtime or 0
+    file_mtime = record.file_mtime or None
 
     camera_id = original_name.rsplit(".", 1)[0] if "." in original_name else original_name
 
     mmwave_matcher: TimeMatcher | None = None
     laser_matcher: LaserFrameMatcher | None = None
     laser_transformer: LaserFusionTransformer | None = None
+    video_start_ts: float | None = None
     if FRONT_CAMERA_ID in camera_id:
         try:
             import cv2
@@ -142,6 +143,7 @@ async def _process_record(record: VideoProcessRecord):
                 mtime_dt = datetime.fromtimestamp(file_mtime) if file_mtime else datetime.fromtimestamp(Path(video_path).stat().st_mtime)
                 video_start = mtime_dt - timedelta(seconds=duration_s)
                 video_end = mtime_dt
+                video_start_ts = video_start.timestamp()
                 async with db_session() as mm_session:
                     mmwave_matcher = await _build_mmwave_matcher(mm_session, video_start, video_end)
                 if mmwave_matcher and not mmwave_matcher.empty:
@@ -169,6 +171,7 @@ async def _process_record(record: VideoProcessRecord):
         mmwave_matcher=mmwave_matcher,
         laser_matcher=laser_matcher,
         laser_transformer=laser_transformer,
+        video_start_ts=video_start_ts,
     )
     _active_processor = processor
 

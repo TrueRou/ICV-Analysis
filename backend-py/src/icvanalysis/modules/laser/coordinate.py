@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
+from loguru import logger
 
 from icvanalysis.infra.models import LaserLidarFusionConfig
 
@@ -72,7 +73,13 @@ class LaserFusionTransformer:
         intensities: np.ndarray,
         frame_shape: tuple[int, int] = (720, 1280),
     ) -> list[tuple[int, int]]:
+        diag = not hasattr(self, '_diag_logged')
+        if diag:
+            self._diag_logged = True
+
         if len(xyz) == 0:
+            if diag:
+                logger.warning("[laser diag] input xyz is empty")
             return []
 
         c = self.config
@@ -81,6 +88,17 @@ class LaserFusionTransformer:
         mask = (dist > c.min_distance) & (dist < c.max_distance) & (intensities > c.min_intensity)
         if c.filter_ground:
             mask &= rotated[:, 2] > c.ground_z_threshold
+
+        if diag:
+            n_total = len(xyz)
+            n_dist = int(((dist > c.min_distance) & (dist < c.max_distance)).sum())
+            n_int = int((intensities > c.min_intensity).sum())
+            n_after_mask = int(mask.sum())
+            logger.info(
+                "[laser diag] input={} pts, frame_shape={}, yaw={}, "
+                "after dist filter={}, after intensity filter={}, after combined mask={}",
+                n_total, frame_shape, c.yaw_deg, n_dist, n_int, n_after_mask,
+            )
 
         xyz_f = rotated[mask]
         if len(xyz_f) == 0:
@@ -97,6 +115,9 @@ class LaserFusionTransformer:
 
         front_mask = pts_cam[:, 2] > 1.0
         pts_cam = pts_cam[front_mask]
+        if diag:
+            logger.info("[laser diag] after front filter={}", len(pts_cam))
+
         if len(pts_cam) == 0:
             return []
 
@@ -107,4 +128,8 @@ class LaserFusionTransformer:
             u, v = int(pt[0][0]), int(pt[0][1])
             if 0 <= u < w and 0 <= v < h:
                 result.append((u, v))
+
+        if diag:
+            logger.info("[laser diag] after bounds filter={} (image {}x{})", len(result), w, h)
+
         return result

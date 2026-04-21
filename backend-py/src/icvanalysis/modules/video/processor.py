@@ -87,6 +87,7 @@ class VideoFrameProcessor:
         mmwave_matcher: TimeMatcher | None = None,
         laser_matcher: LaserFrameMatcher | None = None,
         laser_transformer: LaserFusionTransformer | None = None,
+        video_start_ts: float | None = None,
     ):
         self.camera_id = camera_id
         self.compression_quality = compression_quality or settings.video_compression_quality
@@ -97,6 +98,7 @@ class VideoFrameProcessor:
         self.mmwave_transformer = CoordinateTransformer() if mmwave_matcher else None
         self.laser_matcher = laser_matcher
         self.laser_transformer = laser_transformer
+        self.video_start_ts = video_start_ts
         self._cancelled = False
 
     def cancel(self):
@@ -165,7 +167,7 @@ class VideoFrameProcessor:
         matched = self.laser_matcher.match(abs_ts_s)
         if not matched:
             return None
-        overlay = draw_laser_overlay(frame.copy(), matched.xyz, matched.intensities, self.laser_transformer)
+        overlay, _ = draw_laser_overlay(frame.copy(), matched.xyz, matched.intensities, self.laser_transformer, laser_frame_index=matched.frame_index)
         tw, th = 1280, 720
         overlay = cv2.resize(overlay, (tw, th), interpolation=cv2.INTER_AREA)
         success, encoded = cv2.imencode(".jpg", overlay, [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -210,11 +212,12 @@ class VideoFrameProcessor:
         self._cancelled = False
 
         # 文件修改时间即视频录制结束时间，反推每帧的实际时间
-        if self.file_mtime is not None:
-            file_mtime = datetime.fromtimestamp(self.file_mtime)
+        if self.video_start_ts is not None:
+            video_start_time = datetime.fromtimestamp(self.video_start_ts)
+        elif self.file_mtime is not None:
+            video_start_time = datetime.fromtimestamp(self.file_mtime) - timedelta(seconds=duration)
         else:
-            file_mtime = datetime.fromtimestamp(path.stat().st_mtime)
-        video_start_time = file_mtime - timedelta(seconds=duration)
+            video_start_time = datetime.fromtimestamp(path.stat().st_mtime) - timedelta(seconds=duration)
 
         logger.info("开始处理视频: {} ({:.2f}MB, {} 帧, {:.1f}fps)", path.name, path.stat().st_size / 1024 / 1024, total_frames, fps)
 
@@ -250,13 +253,16 @@ class VideoFrameProcessor:
                         if mmwave_fd:
                             variants.append(mmwave_fd)
                     if self.laser_matcher:
-                        abs_ts_s = frame_dt.timestamp()
+                        laser_offset_s = 70 / fps if fps > 0 else 0
+                        abs_ts_s = frame_dt.timestamp() - laser_offset_s
                         laser_fd = self._produce_laser_variant(
                             frame, abs_ts_s, frame_uuid, self.camera_id,
                             frame_count, timestamp_ms, frame_dt,
                         )
                         if laser_fd:
                             variants.append(laser_fd)
+                        elif frame_count <= self.frame_interval * 3:
+                            logger.warning("laser variant 未生成: frame={}, abs_ts={:.3f}", frame_count, abs_ts_s)
                     if variants:
                         on_frame(variants)
                         stats.processed_frames += 1
@@ -269,7 +275,7 @@ class VideoFrameProcessor:
                         logger.info("进度: {:.1f}% | 已处理: {} 帧 | 速度: {:.1f} fps", progress, stats.processed_frames, rate)
                         last_log_time = now
                 except Exception as e:
-                    logger.warning("处理帧 {} 时出错: {}", frame_count, e)
+                    logger.opt(exception=True).warning("处理帧 {} 时出错: {}", frame_count, e)
                     stats.failed_frames += 1
         finally:
             cap.release()
