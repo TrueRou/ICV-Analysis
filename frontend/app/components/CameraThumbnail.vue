@@ -1,5 +1,5 @@
 <template>
-  <div class="cam-thumb" :class="{ 'cam-thumb--active': !!frameBuffer }">
+  <div class="cam-thumb" :class="{ 'cam-thumb--active': !!frameBuffer, 'cam-thumb--clickable': clickable, 'cam-thumb--main': active }">
     <canvas v-if="frameBuffer" ref="canvasRef" class="cam-thumb__canvas" />
     <span v-else class="cam-thumb__label">{{ position }}</span>
   </div>
@@ -11,6 +11,8 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 const props = defineProps<{
   frameBuffer: ArrayBuffer | null
   position: string
+  clickable?: boolean
+  active?: boolean
 }>()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -238,6 +240,21 @@ initDecoderWorker()
 
 .cam-thumb--active {
   border-color: rgba(59, 130, 246, 0.4);
+}
+
+.cam-thumb--clickable {
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.cam-thumb--clickable:hover {
+  transform: scale(1.06);
+  border-color: rgba(59, 130, 246, 0.5);
+}
+
+.cam-thumb--main {
+  border-color: rgba(59, 130, 246, 0.8);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
 }
 
 .cam-thumb__canvas {

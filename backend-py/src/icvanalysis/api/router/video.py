@@ -1,5 +1,6 @@
 from typing import Annotated
 
+import json
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
 from icvanalysis.api.schema.video import VideoProcessPublic
@@ -16,8 +17,6 @@ async def start_processing(
     file_mtime: int = Form(description="文件原始修改时间（秒时间戳）"),
     quality: int = Form(default=70, ge=1, le=100, description="JPEG 压缩质量"),
     frame_interval: int = Form(default=1, ge=1, description="抽帧间隔"),
-    target_width: int | None = Form(default=None, description="目标宽度"),
-    target_height: int | None = Form(default=None, description="目标高度"),
 ):
     """上传视频文件并启动处理任务"""
     try:
@@ -26,12 +25,43 @@ async def start_processing(
             file_mtime=file_mtime,
             quality=quality,
             frame_interval=frame_interval,
-            target_width=target_width,
-            target_height=target_height,
         )
         return ResponseHandler.success(record)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/process/batch", response_model=AppResponse[list[VideoProcessPublic]])
+async def start_batch_processing(
+    files: list[UploadFile] = File(description="视频文件列表"),
+    file_mtimes: str = Form(description="JSON 数组，每个文件的修改时间（秒时间戳），与 files 一一对应"),
+    srv: Annotated[VideoProcessService, Depends()] = None,
+    quality: int = Form(default=70, ge=1, le=100, description="JPEG 压缩质量"),
+    frame_interval: int = Form(default=1, ge=1, description="抽帧间隔"),
+):
+    """批量上传视频文件并启动处理任务"""
+    try:
+        mtimes = json.loads(file_mtimes)
+    except (json.JSONDecodeError, TypeError):
+        raise HTTPException(status_code=400, detail="file_mtimes 必须是合法的 JSON 数组")
+
+    if len(mtimes) != len(files):
+        raise HTTPException(status_code=400, detail="file_mtimes 数量必须与 files 数量一致")
+
+    records = []
+    for file, mtime in zip(files, mtimes):
+        try:
+            record = await srv.upload_and_process(
+                file=file,
+                file_mtime=int(mtime),
+                quality=quality,
+                frame_interval=frame_interval,
+            )
+            records.append(record)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"处理文件 {file.filename} 失败: {e}")
+
+    return ResponseHandler.success(records)
 
 
 @router.get("/processes", response_model=AppResponse[list[VideoProcessPublic]])

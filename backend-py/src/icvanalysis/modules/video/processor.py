@@ -1,8 +1,9 @@
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable, Tuple
+from typing import Callable
 
 import cv2
 import numpy as np
@@ -25,6 +26,21 @@ def extract_camera_position(filename: str) -> str:
 
 
 @dataclass
+class FrameVariantConfig:
+    name: str
+    resolution: tuple[int, int]
+    quality: int
+    enabled: bool = True
+    transform: Callable[[np.ndarray], np.ndarray] | None = None
+
+
+DEFAULT_VARIANTS = [
+    FrameVariantConfig(name="main", resolution=(1280, 720), quality=80),
+    FrameVariantConfig(name="thumbnail", resolution=(640, 360), quality=60),
+]
+
+
+@dataclass
 class FrameData:
     camera_id: str
     frame_number: int
@@ -35,6 +51,8 @@ class FrameData:
     height: int
     image_bytes: bytes
     image_size: int
+    frame_uuid: str = ""
+    variant: str = "main"
 
 
 @dataclass
@@ -57,32 +75,53 @@ class VideoFrameProcessor:
         self,
         camera_id: str = "uploaded",
         compression_quality: int | None = None,
-        target_resolution: Tuple[int, int] | None = None,
         frame_interval: int | None = None,
         file_mtime: int | None = None,
+        variants: list[FrameVariantConfig] | None = None,
     ):
         self.camera_id = camera_id
         self.compression_quality = compression_quality or settings.video_compression_quality
-        self.target_resolution = target_resolution
         self.frame_interval = frame_interval or settings.video_frame_interval
         self.file_mtime = file_mtime
+        self.variants = variants or DEFAULT_VARIANTS
         self._cancelled = False
 
     def cancel(self):
         self._cancelled = True
 
-    def _compress_frame(self, frame: np.ndarray) -> Tuple[bytes, int, int]:
-        if self.target_resolution:
-            tw, th = self.target_resolution
-            frame = cv2.resize(frame, (tw, th), interpolation=cv2.INTER_AREA)
+    def _produce_variants(self, frame: np.ndarray, frame_uuid: str, camera_id: str,
+                          frame_number: int, timestamp_ms: int, frame_datetime: datetime) -> list[FrameData]:
+        results: list[FrameData] = []
+        for vc in self.variants:
+            if not vc.enabled:
+                continue
+            work = frame.copy()
+            if vc.transform:
+                work = vc.transform(work)
+            tw, th = vc.resolution
+            work = cv2.resize(work, (tw, th), interpolation=cv2.INTER_AREA)
+            h, w = work.shape[:2]
+            success, encoded = cv2.imencode(".jpg", work, [cv2.IMWRITE_JPEG_QUALITY, vc.quality])
+            if not success:
+                logger.warning("帧编码失败: variant={}", vc.name)
+                continue
+            image_bytes = encoded.tobytes()
+            results.append(FrameData(
+                camera_id=camera_id,
+                frame_number=frame_number,
+                timestamp_ms=timestamp_ms,
+                frame_datetime=frame_datetime,
+                image_format="jpg",
+                width=w,
+                height=h,
+                image_bytes=image_bytes,
+                image_size=len(image_bytes),
+                frame_uuid=frame_uuid,
+                variant=vc.name,
+            ))
+        return results
 
-        h, w = frame.shape[:2]
-        success, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, self.compression_quality])
-        if not success:
-            raise RuntimeError("帧编码失败")
-        return encoded.tobytes(), w, h
-
-    def process_video(self, video_path: str, on_frame: Callable[[FrameData], None]) -> ProcessingStats:
+    def process_video(self, video_path: str, on_frame: Callable[[list[FrameData]], None]) -> ProcessingStats:
         """
         处理视频，每抽取一帧调用 on_frame 回调。
 
@@ -138,20 +177,14 @@ class VideoFrameProcessor:
                 frame_dt = video_start_time + timedelta(seconds=frame_seconds)
 
                 try:
-                    image_bytes, w, h = self._compress_frame(frame)
-                    frame_data = FrameData(
-                        camera_id=self.camera_id,
-                        frame_number=frame_count,
-                        timestamp_ms=timestamp_ms,
-                        frame_datetime=frame_dt,
-                        image_format="jpg",
-                        width=w,
-                        height=h,
-                        image_bytes=image_bytes,
-                        image_size=len(image_bytes),
+                    frame_uuid = str(uuid.uuid4())
+                    variants = self._produce_variants(
+                        frame, frame_uuid, self.camera_id,
+                        frame_count, timestamp_ms, frame_dt,
                     )
-                    on_frame(frame_data)
-                    stats.processed_frames += 1
+                    if variants:
+                        on_frame(variants)
+                        stats.processed_frames += 1
 
                     now = time.time()
                     if now - last_log_time >= 2.0:

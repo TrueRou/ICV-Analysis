@@ -207,6 +207,8 @@ function formatDuration(ms: number) {
       <aside class="workspace__left">
         <ControlPanel
           :frame-buffers="monitor.surroundFrameBuffers"
+          :main-position="monitor.mainPosition.value"
+          @switch-camera="monitor.switchCamera"
         />
 
         <div class="workspace__left-scroll">

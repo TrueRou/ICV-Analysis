@@ -105,6 +105,15 @@ public class ImageStorageService {
     }
 
     /**
+     * 将 main 变体路径转换为指定变体路径。
+     * 例如: camera_id/main/2026/04/21/uuid.jpg → camera_id/thumbnail/2026/04/21/uuid.jpg
+     */
+    public Path getVariantImagePath(String relativePath, String variant) {
+        String variantPath = relativePath.replaceFirst("/main/", "/" + variant + "/");
+        return Paths.get(filesystemPath, variantPath);
+    }
+
+    /**
      * 删除指定图片。
      *
      * @param relativePath 图片相对路径

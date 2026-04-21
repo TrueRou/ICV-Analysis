@@ -11,16 +11,23 @@ class ImageStorageService:
     def __init__(self, base_path: str | None = None):
         self.base_path = Path(base_path or settings.image_storage_path)
 
-    def store_image(self, camera_id: str, image_bytes: bytes, fmt: str = "jpg") -> str:
+    def store_image(
+        self,
+        camera_id: str,
+        image_bytes: bytes,
+        fmt: str = "jpg",
+        variant: str = "main",
+        file_uuid: str | None = None,
+    ) -> str:
         date_path = date.today().strftime("%Y/%m/%d")
-        filename = f"{uuid.uuid4()}.{fmt.lower()}"
-        directory = self.base_path / camera_id / date_path
+        filename = f"{file_uuid or uuid.uuid4()}.{fmt.lower()}"
+        directory = self.base_path / camera_id / variant / date_path
         directory.mkdir(parents=True, exist_ok=True)
 
         file_path = directory / filename
         file_path.write_bytes(image_bytes)
 
-        relative = f"{camera_id}/{date_path}/{filename}"
+        relative = f"{camera_id}/{variant}/{date_path}/{filename}"
         logger.debug("图片已保存: {}", relative)
         return relative
 

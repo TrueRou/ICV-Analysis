@@ -77,6 +77,8 @@ class VideoProcessRecord(SQLModel, table=True):
     bitrate: int | None = Field(default=None, sa_column=Column(BigInteger))
     output_directory: str | None = Field(default=None, sa_column=Column(String(500)))
     compression_quality: int | None = Field(default=None, sa_column=Column(Integer))
+    frame_interval: int | None = Field(default=None, sa_column=Column(Integer))
+    file_mtime: int | None = Field(default=None, sa_column=Column(BigInteger))
     target_width: int | None = Field(default=None, sa_column=Column(Integer))
     target_height: int | None = Field(default=None, sa_column=Column(Integer))
     status: str = Field(sa_column=Column(String(20), nullable=False))

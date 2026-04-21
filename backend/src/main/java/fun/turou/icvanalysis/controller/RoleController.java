@@ -12,7 +12,6 @@ import fun.turou.icvanalysis.payload.common.CommonResponse;
 import fun.turou.icvanalysis.payload.common.PermissionResponse;
 import fun.turou.icvanalysis.payload.common.RoleResponse;
 import fun.turou.icvanalysis.service.AuditService;
-import fun.turou.icvanalysis.service.AuthorizationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,7 +34,6 @@ import java.util.stream.Collectors;
 public class RoleController {
     private final RoleMapper roleMapper;
     private final JdbcTemplate jdbcTemplate;
-    private final AuthorizationService authorizationService;
     private final AuditService auditService;
 
     /**

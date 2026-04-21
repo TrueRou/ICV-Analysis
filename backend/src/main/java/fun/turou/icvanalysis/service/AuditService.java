@@ -1,6 +1,5 @@
 package fun.turou.icvanalysis.service;
 
-import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fun.turou.icvanalysis.entity.AuditLog;

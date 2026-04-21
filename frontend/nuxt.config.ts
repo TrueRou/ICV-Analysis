@@ -6,14 +6,22 @@ export default defineNuxtConfig({
   ssr: false,
   css: ['~/assets/css/main.css'],
   vite: {
-    plugins: [tailwindcss()]
+    plugins: [tailwindcss()],
+    optimizeDeps: {
+      include: [
+        'dayjs', // CJS
+        'dayjs/plugin/*.js',
+        'lodash-unified',
+        '@element-plus/icons-vue',
+      ]
+    }
   },
   modules: ['@element-plus/nuxt'],
   runtimeConfig: {
     public: {
       wsBase: 'http://localhost:8100',
-      amapKey: process.env.NUXT_PUBLIC_AMAP_KEY || '',
-      amapSecurityJsCode: process.env.NUXT_PUBLIC_AMAP_SECURITY_JS_CODE || '',
+      amapKey: '',
+      amapSecurityJsCode: '',
       amapServiceHost: '/api/amap-service'
     }
   },
@@ -30,5 +38,8 @@ export default defineNuxtConfig({
         prependPath: false
       }
     }
-  }
+  },
+  experimental: {
+    serverAppConfig: false,
+  },
 })
