@@ -335,8 +335,6 @@ interface VideoProcessCreateRequest {
   fileMtime?: number
   quality?: number
   frameInterval?: number
-  targetWidth?: number
-  targetHeight?: number
 }
 
 type VideoProcessResponse = VideoProcessPublic
@@ -865,8 +863,6 @@ export const useICVApi = () => {
     formData.append('file_mtime', String(toUnixSeconds(payload.fileMtime ?? payload.file.lastModified)))
     if (payload.quality !== undefined) formData.append('quality', String(payload.quality))
     if (payload.frameInterval !== undefined) formData.append('frame_interval', String(payload.frameInterval))
-    if (payload.targetWidth !== undefined) formData.append('target_width', String(payload.targetWidth))
-    if (payload.targetHeight !== undefined) formData.append('target_height', String(payload.targetHeight))
 
     const response = await fetch(`${pyApiBase}/video/process`, {
       method: 'POST',
@@ -884,13 +880,40 @@ export const useICVApi = () => {
     return result.data
   }
 
+  const batchCreateVideoProcess = async (
+    files: File[],
+    params: { quality?: number; frameInterval?: number } = {},
+  ): Promise<VideoProcessPublic[]> => {
+    const formData = new FormData()
+    for (const file of files) {
+      formData.append('files', file)
+    }
+    const mtimes = files.map(f => toUnixSeconds(f.lastModified))
+    formData.append('file_mtimes', JSON.stringify(mtimes))
+    if (params.quality !== undefined) formData.append('quality', String(params.quality))
+    if (params.frameInterval !== undefined) formData.append('frame_interval', String(params.frameInterval))
+
+    const response = await fetch(`${pyApiBase}/video/process/batch`, {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    const result: CommonResponse<VideoProcessPublic[]> = await response.json()
+    if (result.code !== 200) {
+      throw new Error(result.message || '批量上传失败')
+    }
+    return result.data || []
+  }
+
   const uploadVideoForProcessing = async (file: File, params: VideoUploadParams = {}): Promise<VideoProcessPublic> => {
     return createVideoProcess({
       file,
       quality: params.quality,
       frameInterval: params.frameInterval,
-      targetWidth: params.targetWidth,
-      targetHeight: params.targetHeight,
     })
   }
 
@@ -958,6 +981,7 @@ export const useICVApi = () => {
 
     // Video Process (Python)
     createVideoProcess,
+    batchCreateVideoProcess,
     uploadVideoForProcessing,
     listVideoProcesses,
     getVideoProcess,

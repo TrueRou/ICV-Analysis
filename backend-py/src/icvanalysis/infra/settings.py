@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -10,8 +11,8 @@ app_port = int(os.environ.get("UVICORN_PORT", 8000))
 app_debug = os.environ.get("ICV_DEBUG", "false").lower() == "true"
 log_level = os.environ.get("ICV_LOG_LEVEL", "INFO")
 storage_path = os.environ.get("ICV_STORAGE_PATH", "./.data")
-image_storage_path = os.environ.get("ICV_IMAGE_STORAGE_PATH", "./uploads/images")
-video_storage_path = os.environ.get("ICV_VIDEO_STORAGE_PATH", "./uploads/videos")
+image_storage_path = Path(storage_path) / "images"
+video_storage_path = Path(storage_path) / "videos"
 
 # database
 database_url = os.environ.get("ICV_DATABASE_URL", "mysql+asyncmy://root@localhost:3306/icvanalysis")

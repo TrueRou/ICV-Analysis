@@ -31,14 +31,16 @@ export interface PlaybackReadyInfo {
   hasGnss: boolean
   durationMs: number
   cameraId: string
+  mainPosition: string
 }
 
 interface PlaybackCommand {
-  action: 'start' | 'pause' | 'resume' | 'stop' | 'seek'
+  action: 'start' | 'pause' | 'resume' | 'stop' | 'seek' | 'switchCamera'
   videoId?: number
   fps?: number
   seekFrame?: number
   gnssStartTime?: string
+  position?: string
 }
 
 const PACKET_MAGIC = 0x50424B32 // PBK2
@@ -67,6 +69,7 @@ export const usePlaybackWs = () => {
   const gnssTrail = ref<GnssPoint[]>([])
   const errorMessage = ref('')
   const playbackInfo = ref<PlaybackReadyInfo | null>(null)
+  const mainPosition = ref<string>('正前')
 
   let socket: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -244,6 +247,9 @@ export const usePlaybackWs = () => {
         // "ready" message carries playback metadata, not a frame
         if (payload.message === 'ready') {
           playbackInfo.value = payload.data as PlaybackReadyInfo
+          if (playbackInfo.value.mainPosition) {
+            mainPosition.value = playbackInfo.value.mainPosition
+          }
           return
         }
       }
@@ -298,6 +304,10 @@ export const usePlaybackWs = () => {
   const resume = () => sendCommand({ action: 'resume' })
   const stop = () => sendCommand({ action: 'stop' })
   const seek = (frameIndex: number) => sendCommand({ action: 'seek', seekFrame: frameIndex })
+  const switchCamera = (position: string) => {
+    mainPosition.value = position
+    sendCommand({ action: 'switchCamera', position })
+  }
 
   return {
     status,
@@ -307,6 +317,7 @@ export const usePlaybackWs = () => {
     gnssTrail,
     errorMessage,
     playbackInfo,
+    mainPosition,
     connect,
     disconnect,
     sendCommand,
@@ -315,5 +326,6 @@ export const usePlaybackWs = () => {
     resume,
     stop,
     seek,
+    switchCamera,
   }
 }

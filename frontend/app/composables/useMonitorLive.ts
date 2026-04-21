@@ -560,6 +560,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     wsError: playbackWs.errorMessage,
 
     surroundFrameBuffers: playbackWs.surroundFrameBuffers,
+    mainPosition: playbackWs.mainPosition,
 
     // Methods
     login,
@@ -575,6 +576,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     stopVideoPlayback,
     toggleVideoPause,
     seekVideoFrame,
+    switchCamera: playbackWs.switchCamera,
     confirmGnssStartTime,
   }
 }

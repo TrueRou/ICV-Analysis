@@ -15,26 +15,26 @@
     </div>
 
     <div class="surround-grid">
-      <div class="surround-grid__cell surround-grid__cell--front">
-        <CameraThumbnail :frame-buffer="frameBuffers['正前'] ?? null" position="正前" />
+      <div class="surround-grid__cell surround-grid__cell--front" @click="$emit('switch-camera', '正前')">
+        <CameraThumbnail :frame-buffer="frameBuffers['正前'] ?? null" position="正前" :active="mainPosition === '正前'" clickable />
       </div>
-      <div class="surround-grid__cell surround-grid__cell--fl">
-        <CameraThumbnail :frame-buffer="frameBuffers['左前'] ?? null" position="左前" />
+      <div class="surround-grid__cell surround-grid__cell--fl" @click="$emit('switch-camera', '左前')">
+        <CameraThumbnail :frame-buffer="frameBuffers['左前'] ?? null" position="左前" :active="mainPosition === '左前'" clickable />
       </div>
       <div class="surround-grid__cell surround-grid__cell--car">
         <img src="../assets/images/car_transparent.png" alt="car" class="surround-grid__car" draggable="false" />
       </div>
-      <div class="surround-grid__cell surround-grid__cell--fr">
-        <CameraThumbnail :frame-buffer="frameBuffers['右前'] ?? null" position="右前" />
+      <div class="surround-grid__cell surround-grid__cell--fr" @click="$emit('switch-camera', '右前')">
+        <CameraThumbnail :frame-buffer="frameBuffers['右前'] ?? null" position="右前" :active="mainPosition === '右前'" clickable />
       </div>
-      <div class="surround-grid__cell surround-grid__cell--rl">
-        <CameraThumbnail :frame-buffer="frameBuffers['左后'] ?? null" position="左后" />
+      <div class="surround-grid__cell surround-grid__cell--rl" @click="$emit('switch-camera', '左后')">
+        <CameraThumbnail :frame-buffer="frameBuffers['左后'] ?? null" position="左后" :active="mainPosition === '左后'" clickable />
       </div>
-      <div class="surround-grid__cell surround-grid__cell--rr">
-        <CameraThumbnail :frame-buffer="frameBuffers['右后'] ?? null" position="右后" />
+      <div class="surround-grid__cell surround-grid__cell--rr" @click="$emit('switch-camera', '右后')">
+        <CameraThumbnail :frame-buffer="frameBuffers['右后'] ?? null" position="右后" :active="mainPosition === '右后'" clickable />
       </div>
-      <div class="surround-grid__cell surround-grid__cell--rear">
-        <CameraThumbnail :frame-buffer="frameBuffers['正后'] ?? null" position="正后" />
+      <div class="surround-grid__cell surround-grid__cell--rear" @click="$emit('switch-camera', '正后')">
+        <CameraThumbnail :frame-buffer="frameBuffers['正后'] ?? null" position="正后" :active="mainPosition === '正后'" clickable />
       </div>
     </div>
   </div>
@@ -45,6 +45,11 @@ import CameraThumbnail from './CameraThumbnail.vue'
 
 const props = defineProps<{
   frameBuffers?: Record<string, ArrayBuffer | null>
+  mainPosition?: string
+}>()
+
+defineEmits<{
+  'switch-camera': [position: string]
 }>()
 
 const router = useRouter()
