@@ -70,6 +70,13 @@ function formatClock(timestamp: string) {
   }).format(new Date(timestamp))
 }
 
+function sortTrackPointsByTimestamp(points: TrackPoint[]): TrackPoint[] {
+  return points
+    .map(point => ({ point, ts: Date.parse(point.timestamp) }))
+    .sort((a, b) => a.ts - b.ts)
+    .map(item => item.point)
+}
+
 interface VideoFile {
   id: number
   fileName: string
@@ -80,7 +87,6 @@ interface VideoFile {
 export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   const api = useICVApi()
   const auth = useAuth()
-  const config = useRuntimeConfig()
   const playbackWs = usePlaybackWs()
 
   const mode = ref<MonitorMode>('playback')
@@ -104,6 +110,9 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
   // Video playback state
   const videoFiles = ref<VideoFile[]>([])
+  const frontVideoFiles = computed(() =>
+    videoFiles.value.filter(f => f.fileName.includes('_正前_'))
+  )
   const selectedVideoId = ref<number | null>(null)
   const videosLoading = ref(false)
   const showVideo = ref(true)
@@ -114,6 +123,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   const currentTrackPointIndex = ref(0)
 
   let playbackTimer: ReturnType<typeof setInterval> | null = null
+  let playbackRangeRefreshTimer: ReturnType<typeof setTimeout> | null = null
 
   const playbackSpeedOptions = [
     { label: '0.5x', value: 0.5 },
@@ -259,13 +269,14 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
       const points = gnssData
         .map(toTrackPoint)
         .filter((point): point is TrackPoint => point !== null)
-        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
 
-      if (!points.length) {
+      const sortedPoints = sortTrackPointsByTimestamp(points)
+
+      if (!sortedPoints.length) {
         throw new Error('GNSS 接口已连接，但当前没有可展示的数据。')
       }
 
-      applyTrack(points)
+      applyTrack(sortedPoints)
       backendConnected.value = true
       await loadSourceSummary()
     }
@@ -299,9 +310,9 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
       const points = gnssData
         .map(toTrackPoint)
         .filter((point): point is TrackPoint => point !== null)
-        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+      const sortedPoints = sortTrackPointsByTimestamp(points)
 
-      displayedTrack.value = points.length ? points : allPoints.value.slice(playbackStart.value, playbackEnd.value + 1)
+      displayedTrack.value = sortedPoints.length ? sortedPoints : allPoints.value.slice(playbackStart.value, playbackEnd.value + 1)
       playbackIndex.value = 0
     }
     catch {
@@ -410,6 +421,18 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     playbackEnd.value = Math.max(start, end)
   }
 
+  function scheduleRefreshPlaybackRange() {
+    if (playbackRangeRefreshTimer) {
+      clearTimeout(playbackRangeRefreshTimer)
+      playbackRangeRefreshTimer = null
+    }
+
+    playbackRangeRefreshTimer = setTimeout(() => {
+      playbackRangeRefreshTimer = null
+      void refreshPlaybackRange()
+    }, 220)
+  }
+
   function seekPlayback(nextIndex: number) {
     playbackIndex.value = Math.min(Math.max(nextIndex, 0), Math.max(displayedTrack.value.length - 1, 0))
   }
@@ -446,7 +469,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
   watch([playbackStart, playbackEnd], async () => {
     if (mode.value === 'playback') {
-      await refreshPlaybackRange()
+      scheduleRefreshPlaybackRange()
     }
   })
 
@@ -480,6 +503,10 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
   onBeforeUnmount(() => {
     stopPlayback()
+    if (playbackRangeRefreshTimer) {
+      clearTimeout(playbackRangeRefreshTimer)
+      playbackRangeRefreshTimer = null
+    }
     stopVideoPlayback()
   })
 
@@ -511,6 +538,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
     // Video playback
     videoFiles,
+    frontVideoFiles,
     selectedVideoId,
     videosLoading,
     showVideo,
@@ -530,6 +558,8 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     videoPlaybackInfo: playbackWs.playbackInfo,
     wsStatus: playbackWs.status,
     wsError: playbackWs.errorMessage,
+
+    surroundFrameBuffers: playbackWs.surroundFrameBuffers,
 
     // Methods
     login,

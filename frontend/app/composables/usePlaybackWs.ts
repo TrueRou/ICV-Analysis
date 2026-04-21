@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 
 type WsStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
 
@@ -17,6 +17,7 @@ export interface GnssPoint {
 }
 
 export interface PlaybackFrameMessage {
+  frameSeq: number
   frameIndex: number
   totalFrames: number
   timestamp: number
@@ -40,12 +41,29 @@ interface PlaybackCommand {
   gnssStartTime?: string
 }
 
+const PACKET_MAGIC = 0x50424B32 // PBK2
+const FIXED_POSITIONS = ['正前', '左前', '右前', '左后', '右后', '正后'] as const
+type FixedPosition = typeof FIXED_POSITIONS[number]
+const SURROUND_FRAME_MIN_INTERVAL_MS = 100
+
+function createEmptySurroundBuffers(): Record<FixedPosition, ArrayBuffer | null> {
+  return {
+    正前: null,
+    左前: null,
+    右前: null,
+    左后: null,
+    右后: null,
+    正后: null,
+  }
+}
+
 export const usePlaybackWs = () => {
   const config = useRuntimeConfig()
 
   const status = ref<WsStatus>('disconnected')
   const currentFrame = ref<PlaybackFrameMessage | null>(null)
   const currentFrameBuffer = ref<ArrayBuffer | null>(null)
+  const surroundFrameBuffers = reactive<Record<FixedPosition, ArrayBuffer | null>>(createEmptySurroundBuffers())
   const gnssTrail = ref<GnssPoint[]>([])
   const errorMessage = ref('')
   const playbackInfo = ref<PlaybackReadyInfo | null>(null)
@@ -54,7 +72,11 @@ export const usePlaybackWs = () => {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempts = 0
   let manualClose = false
-  let pendingMeta: PlaybackFrameMessage | null = null
+  let latestPendingPacket: ArrayBuffer | null = null
+  let isParsingPacket = false
+  let lastSurroundFrameAt = 0
+
+  const decoder = new TextDecoder('utf-8')
 
   const normalizeBase = (baseURL: string) => baseURL.endsWith('/') ? baseURL.slice(0, -1) : baseURL
 
@@ -77,6 +99,101 @@ export const usePlaybackWs = () => {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
     }
+  }
+
+  const resetSurroundBuffers = () => {
+    for (const position of FIXED_POSITIONS) {
+      surroundFrameBuffers[position] = null
+    }
+  }
+
+  const parseAggregatedPacket = (buffer: ArrayBuffer) => {
+    const baseHeaderBytes = 16
+    if (buffer.byteLength < baseHeaderBytes) return
+
+    const view = new DataView(buffer)
+    const magic = view.getInt32(0, false)
+    if (magic !== PACKET_MAGIC) return
+
+    const jsonLength = view.getInt32(4, false)
+    const imageCount = view.getInt32(8, false)
+    const frameSeq = view.getInt32(12, false)
+
+    if (jsonLength < 0 || imageCount <= 0) return
+
+    const lengthTableStart = 16
+    const lengthTableBytes = imageCount * 4
+    const jsonStart = lengthTableStart + lengthTableBytes
+    const jsonEnd = jsonStart + jsonLength
+
+    if (jsonEnd > buffer.byteLength) return
+
+    const imageLengths: number[] = []
+    for (let i = 0; i < imageCount; i += 1) {
+      const len = view.getInt32(lengthTableStart + i * 4, false)
+      imageLengths.push(Math.max(0, len))
+    }
+
+    let metadata: PlaybackFrameMessage
+    try {
+      const jsonText = decoder.decode(buffer.slice(jsonStart, jsonEnd))
+      metadata = JSON.parse(jsonText) as PlaybackFrameMessage
+    }
+    catch {
+      return
+    }
+
+    if (metadata.frameSeq === undefined || metadata.frameSeq === null) {
+      metadata.frameSeq = frameSeq
+    }
+
+    currentFrame.value = metadata
+    if (metadata.gnss) {
+      gnssTrail.value.push(metadata.gnss)
+    }
+
+    const now = Date.now()
+    const canUpdateSurround = (now - lastSurroundFrameAt) >= SURROUND_FRAME_MIN_INTERVAL_MS
+
+    let imageOffset = jsonEnd
+    for (let slot = 0; slot < imageLengths.length; slot += 1) {
+      const imgLen = imageLengths[slot] ?? 0
+      const nextOffset = imageOffset + imgLen
+      if (nextOffset > buffer.byteLength) break
+
+      if (imgLen > 0) {
+        const slice = buffer.slice(imageOffset, nextOffset)
+        if (slot === 0) {
+          currentFrameBuffer.value = slice
+        } else {
+          const position = FIXED_POSITIONS[slot - 1]
+          if (position && canUpdateSurround) {
+            surroundFrameBuffers[position] = slice
+          }
+        }
+      }
+      imageOffset = nextOffset
+    }
+
+    if (canUpdateSurround) {
+      lastSurroundFrameAt = now
+    }
+  }
+
+  const processLatestPacket = () => {
+    while (latestPendingPacket) {
+      const packet = latestPendingPacket
+      latestPendingPacket = null
+      parseAggregatedPacket(packet)
+    }
+    isParsingPacket = false
+  }
+
+  const enqueuePacket = (buffer: ArrayBuffer) => {
+    latestPendingPacket = buffer
+    if (isParsingPacket) return
+    isParsingPacket = true
+    queueMicrotask(processLatestPacket)
   }
 
   const scheduleReconnect = () => {
@@ -105,36 +222,18 @@ export const usePlaybackWs = () => {
     }
 
     socket.onmessage = (event) => {
-      // binary message = image data, pair with pending metadata
       if (event.data instanceof ArrayBuffer) {
-        currentFrameBuffer.value = event.data
-
-        if (pendingMeta) {
-          currentFrame.value = pendingMeta
-          if (pendingMeta.gnss) {
-            gnssTrail.value = [...gnssTrail.value, pendingMeta.gnss]
-          }
-          pendingMeta = null
-        }
+        enqueuePacket(event.data)
         return
       }
 
       if (event.data instanceof Blob) {
         void event.data.arrayBuffer().then((buffer) => {
-          currentFrameBuffer.value = buffer
-
-          if (pendingMeta) {
-            currentFrame.value = pendingMeta
-            if (pendingMeta.gnss) {
-              gnssTrail.value = [...gnssTrail.value, pendingMeta.gnss]
-            }
-            pendingMeta = null
-          }
+          enqueuePacket(buffer)
         })
         return
       }
 
-      // text message = JSON metadata
       try {
         const payload = JSON.parse(event.data) as CommonResponse<any>
         if (payload.code !== 200 || !payload.data) {
@@ -146,18 +245,6 @@ export const usePlaybackWs = () => {
         if (payload.message === 'ready') {
           playbackInfo.value = payload.data as PlaybackReadyInfo
           return
-        }
-
-        // store as pending, will be applied when binary arrives
-        pendingMeta = payload.data as PlaybackFrameMessage
-
-        // for non-image states (finished/error), apply immediately
-        if (payload.data.state === 'finished' || payload.data.state === 'error') {
-          currentFrame.value = payload.data
-          if (payload.data.gnss) {
-            gnssTrail.value = [...gnssTrail.value, payload.data.gnss]
-          }
-          pendingMeta = null
         }
       }
       catch {
@@ -202,8 +289,8 @@ export const usePlaybackWs = () => {
     gnssTrail.value = []
     currentFrame.value = null
     currentFrameBuffer.value = null
+    resetSurroundBuffers()
     playbackInfo.value = null
-    pendingMeta = null
     sendCommand({ action: 'start', videoId, fps, gnssStartTime })
   }
 
@@ -216,6 +303,7 @@ export const usePlaybackWs = () => {
     status,
     currentFrame,
     currentFrameBuffer,
+    surroundFrameBuffers,
     gnssTrail,
     errorMessage,
     playbackInfo,

@@ -1,27 +1,30 @@
 package fun.turou.icvanalysis.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import fun.turou.icvanalysis.entity.GnssData;
-import fun.turou.icvanalysis.mapper.GnssDataMapper;
 import fun.turou.icvanalysis.service.IGnssParserService;
+import fun.turou.icvanalysis.websocket.GnssRealtimeWebSocketHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.MessagingException;
 import org.springframework.stereotype.Service;
 
-/**
- * GNSS MQTT 消息处理服务
- * <p>
- * 订阅 GNSS topic，解析 $GPCHC 格式数据并入库。
- */
+import java.time.Duration;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class GnssMqttService implements MessageHandler {
 
+    private static final String REDIS_KEY = "gnss:realtime:latest";
+
     private final IGnssParserService gnssParserService;
-    private final GnssDataMapper gnssDataMapper;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final ObjectMapper objectMapper;
+    private final GnssRealtimeWebSocketHandler gnssRealtimeWebSocketHandler;
 
     @Override
     public void handleMessage(Message<?> message) throws MessagingException {
@@ -37,9 +40,14 @@ public class GnssMqttService implements MessageHandler {
                 return;
             }
 
-            gnssDataMapper.insert(data);
-            log.debug("GNSS 数据入库成功 - Topic: {}, timestamp: {}, lat: {}, lon: {}",
-                    topic, data.getTimestamp(), data.getLatitude(), data.getLongitude());
+            try {
+                String json = objectMapper.writeValueAsString(data);
+                stringRedisTemplate.opsForValue().set(REDIS_KEY, json, Duration.ofSeconds(1));
+            } catch (Exception e) {
+                log.warn("GNSS 数据写入 Redis 失败: {}", e.getMessage());
+            }
+
+            gnssRealtimeWebSocketHandler.broadcast(data);
         } catch (Exception e) {
             log.error("处理 GNSS MQTT 消息失败 - Topic: {}, Error: {}", topic, e.getMessage(), e);
         }

@@ -21,20 +21,33 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
+
+    private static final int PACKET_MAGIC = 0x50424B32; // PBK2
+    private static final String[] FIXED_VIEW_POSITIONS = {"正前", "左前", "右前", "左后", "右后", "正后"};
+    private static final int FIXED_IMAGE_SLOTS = 7; // slot0=主画面, slot1..6=固定六视角
+    private static final Pattern FILENAME_PATTERN = Pattern.compile("^(.+?)_(正前|正后|左前|左后|右前|右后)_(\\d+)\\.mp4$");
 
     private final ObjectMapper objectMapper;
     private final VideoFileRecordMapper videoFileMapper;
@@ -159,7 +172,8 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             );
 
             long gnssStartMs = toEpochMs(gnssStart);
-            playbackFrames = buildPlaybackFramesWithOffset(frames, gnssList, gnssStartMs, firstMs);
+            Map<String, List<VideoFrameRecord>> surroundCameraFrames = findSurroundCameraFrames(video);
+            playbackFrames = buildPlaybackFramesWithOffset(frames, gnssList, gnssStartMs, firstMs, surroundCameraFrames);
         } else {
             // automatic mode: use frame datetime (wall-clock time) with tolerance
             LocalDateTime firstDatetime = frames.getFirst().getDatetime();
@@ -183,7 +197,8 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
             // use offset-based alignment with the actual datetime range
             long gnssStartMs = toEpochMs(firstDatetime);
-            playbackFrames = buildPlaybackFramesWithOffset(frames, gnssList, gnssStartMs, firstMs);
+            Map<String, List<VideoFrameRecord>> surroundCameraFrames = findSurroundCameraFrames(video);
+            playbackFrames = buildPlaybackFramesWithOffset(frames, gnssList, gnssStartMs, firstMs, surroundCameraFrames);
         }
 
         WebSocketSession decoratedSession = new ConcurrentWebSocketSessionDecorator(rawSession, 10_000, 5 * 1024 * 1024);
@@ -230,39 +245,6 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
     // --- GNSS matching ---
 
-    private List<PlaybackFrame> buildPlaybackFrames(List<VideoFrameRecord> frames, List<GnssData> gnssList) {
-        List<PlaybackFrame> result = new ArrayList<>(frames.size());
-        int gnssIdx = 0;
-        int totalFrames = frames.size();
-
-        for (int i = 0; i < totalFrames; i++) {
-            VideoFrameRecord frame = frames.get(i);
-            long frameMs = frame.getTimestamp();
-
-            GnssPoint gnssPoint = null;
-            if (!gnssList.isEmpty()) {
-                // advance gnssIdx to closest point
-                while (gnssIdx < gnssList.size() - 1) {
-                    long currentDiff = Math.abs(toEpochMs(gnssList.get(gnssIdx).getTimestamp()) - frameMs);
-                    long nextDiff = Math.abs(toEpochMs(gnssList.get(gnssIdx + 1).getTimestamp()) - frameMs);
-                    if (nextDiff < currentDiff) {
-                        gnssIdx++;
-                    } else {
-                        break;
-                    }
-                }
-                GnssData matched = gnssList.get(gnssIdx);
-                gnssPoint = new GnssPoint(
-                        matched.getLatitude(), matched.getLongitude(),
-                        matched.getAltitude(), matched.getHeading(), matched.getV()
-                );
-            }
-
-            result.add(new PlaybackFrame(i, totalFrames, frame.getTimestamp(), frame.getImagePath(), gnssPoint));
-        }
-        return result;
-    }
-
     private long toEpochMs(LocalDateTime ldt) {
         return ldt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }
@@ -271,10 +253,18 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
      * 偏移对齐模式：frame0 对应 gnssStartMs，后续帧按偏移量匹配最近 GNSS 点
      */
     private List<PlaybackFrame> buildPlaybackFramesWithOffset(
-            List<VideoFrameRecord> frames, List<GnssData> gnssList, long gnssStartMs, long firstFrameMs) {
+            List<VideoFrameRecord> frames,
+            List<GnssData> gnssList,
+            long gnssStartMs,
+            long firstFrameMs,
+            Map<String, List<VideoFrameRecord>> surroundCameraFrames) {
         List<PlaybackFrame> result = new ArrayList<>(frames.size());
         int gnssIdx = 0;
         int totalFrames = frames.size();
+        Map<String, Integer> surroundIndexes = new LinkedHashMap<>();
+        for (String position : FIXED_VIEW_POSITIONS) {
+            surroundIndexes.put(position, 0);
+        }
 
         for (int i = 0; i < totalFrames; i++) {
             VideoFrameRecord frame = frames.get(i);
@@ -299,9 +289,69 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
                 );
             }
 
-            result.add(new PlaybackFrame(i, totalFrames, frame.getTimestamp(), frame.getImagePath(), gnssPoint));
+            Map<Integer, String> slotImagePaths = new LinkedHashMap<>();
+            slotImagePaths.put(0, frame.getImagePath());
+
+            for (int slot = 0; slot < FIXED_VIEW_POSITIONS.length; slot++) {
+                String position = FIXED_VIEW_POSITIONS[slot];
+                List<VideoFrameRecord> positionFrames = surroundCameraFrames.get(position);
+                if (positionFrames == null || positionFrames.isEmpty()) {
+                    continue;
+                }
+                int currentPosIndex = surroundIndexes.get(position);
+                while (currentPosIndex < positionFrames.size() - 1) {
+                    long currentDiff = Math.abs(positionFrames.get(currentPosIndex).getTimestamp() - frame.getTimestamp());
+                    long nextDiff = Math.abs(positionFrames.get(currentPosIndex + 1).getTimestamp() - frame.getTimestamp());
+                    if (nextDiff < currentDiff) {
+                        currentPosIndex++;
+                    } else {
+                        break;
+                    }
+                }
+                surroundIndexes.put(position, currentPosIndex);
+                slotImagePaths.put(slot + 1, positionFrames.get(currentPosIndex).getImagePath());
+            }
+
+            result.add(new PlaybackFrame(i, totalFrames, frame.getTimestamp(), slotImagePaths, gnssPoint));
         }
         return result;
+    }
+
+    private Map<String, List<VideoFrameRecord>> findSurroundCameraFrames(VideoFileRecord mainVideo) {
+        Map<String, List<VideoFrameRecord>> cameraFrames = new LinkedHashMap<>();
+        for (String position : FIXED_VIEW_POSITIONS) {
+            cameraFrames.put(position, List.of());
+        }
+
+        Matcher matcher = FILENAME_PATTERN.matcher(mainVideo.getOriginalName());
+        if (!matcher.matches()) {
+            return cameraFrames;
+        }
+
+        String prefix = matcher.group(1);
+        String sequence = matcher.group(3);
+        List<VideoFileRecord> allFiles = videoFileMapper.selectListByQuery(QueryWrapper.create());
+
+        for (String position : FIXED_VIEW_POSITIONS) {
+            String targetName = prefix + "_" + position + "_" + sequence + ".mp4";
+            VideoFileRecord matchedFile = allFiles.stream()
+                    .filter(file -> targetName.equals(file.getOriginalName()))
+                    .findFirst()
+                    .orElse(null);
+            if (matchedFile == null) {
+                continue;
+            }
+
+            String surroundCameraId = matchedFile.getOriginalName().replace(".mp4", "");
+            List<VideoFrameRecord> surroundFrames = videoFrameMapper.selectListByQuery(
+                    QueryWrapper.create()
+                            .eq("camera_id", surroundCameraId)
+                            .orderBy("timestamp", true)
+            );
+            cameraFrames.put(position, surroundFrames != null ? surroundFrames : List.of());
+        }
+
+        return cameraFrames;
     }
 
     // --- session management ---
@@ -316,19 +366,52 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         session.sendMessage(new TextMessage(objectMapper.writeValueAsString(resp)));
     }
 
-    // --- helpers ---
+    private BinaryMessage buildAggregatedPacket(PlaybackFrameMessage message, PlaybackFrame frame)
+            throws IOException {
+        String metadataJson = objectMapper.writeValueAsString(message);
+        byte[] metadataBytes = metadataJson.getBytes(StandardCharsets.UTF_8);
 
-    private String extractCameraPosition(String filename) {
-        String[] positions = {"右前", "右后", "左前", "左后", "正前", "正后"};
-        for (String pos : positions) {
-            if (filename.contains(pos)) return pos;
+        byte[][] images = new byte[FIXED_IMAGE_SLOTS][];
+        Arrays.fill(images, new byte[0]);
+        for (int slot = 0; slot < FIXED_IMAGE_SLOTS; slot++) {
+            String imagePath = frame.slotImagePaths().get(slot);
+            if (imagePath == null || imagePath.isBlank()) {
+                continue;
+            }
+            images[slot] = readImageBytesOrEmpty(imagePath);
         }
-        String nameWithoutExt = filename;
-        int dot = filename.lastIndexOf('.');
-        if (dot > 0) nameWithoutExt = filename.substring(0, dot);
-        String[] parts = nameWithoutExt.split("_");
-        if (parts.length >= 2) return parts[1];
-        return nameWithoutExt;
+
+        int headerSize = 4 + 4 + 4 + 4 + (FIXED_IMAGE_SLOTS * 4);
+        int payloadSize = metadataBytes.length;
+        for (byte[] image : images) {
+            payloadSize += image.length;
+        }
+
+        ByteBuffer buffer = ByteBuffer.allocate(headerSize + payloadSize).order(ByteOrder.BIG_ENDIAN);
+        buffer.putInt(PACKET_MAGIC);
+        buffer.putInt(metadataBytes.length);
+        buffer.putInt(FIXED_IMAGE_SLOTS);
+        buffer.putInt(message.frameSeq());
+        for (byte[] image : images) {
+            buffer.putInt(image.length);
+        }
+        buffer.put(metadataBytes);
+        for (byte[] image : images) {
+            buffer.put(image);
+        }
+        return new BinaryMessage(buffer.array());
+    }
+
+    private byte[] readImageBytesOrEmpty(String relativeImagePath) {
+        try {
+            Path imagePath = imageStorageService.getImagePath(relativeImagePath);
+            if (Files.exists(imagePath)) {
+                return Files.readAllBytes(imagePath);
+            }
+        } catch (IOException e) {
+            log.debug("读取图片失败: path={}, err={}", relativeImagePath, e.getMessage());
+        }
+        return new byte[0];
     }
 
     // --- inner classes ---
@@ -355,11 +438,12 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             int frameIndex,
             int totalFrames,
             long timestamp,
-            String imagePath,
+            Map<Integer, String> slotImagePaths,
             GnssPoint gnss
     ) {}
 
     private record PlaybackFrameMessage(
+            int frameSeq,
             int frameIndex,
             int totalFrames,
             long timestamp,
@@ -376,21 +460,29 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
     ) {}
 
     private class PlaybackSession {
+        private static final long MAX_SCHEDULE_DELAY_MS = 2_000;
+        private static final long CATCH_UP_TOLERANCE_MS = 30;
+
         private final WebSocketSession session;
         private final List<PlaybackFrame> frames;
+        private final long firstFrameTimestamp;
         private volatile int currentIndex = 0;
         private volatile boolean paused = false;
+        private volatile int frameSeq = 0;
+        private volatile long wallClockBaseMs;
         private ScheduledExecutorService executor;
         private ScheduledFuture<?> scheduledTask;
 
         PlaybackSession(WebSocketSession session, List<PlaybackFrame> frames) {
             this.session = session;
             this.frames = frames;
+            this.firstFrameTimestamp = frames.isEmpty() ? 0 : frames.getFirst().timestamp();
         }
 
         void start() {
             executor = Executors.newSingleThreadScheduledExecutor();
-            scheduleFrame(0);
+            resetWallClockBase();
+            scheduleFrame(delayToCurrentFrame());
         }
 
         void pause() {
@@ -401,14 +493,19 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
         void resume() {
             paused = false;
-            scheduleFrame(0);
+            resetWallClockBase();
+            scheduleFrame(delayToCurrentFrame());
         }
 
         void seek(int frameIndex) {
             cancelTask();
             currentIndex = Math.max(0, Math.min(frameIndex, frames.size() - 1));
+            resetWallClockBase();
             sendCurrentFrame(paused ? "paused" : "playing");
-            if (!paused) scheduleFrame(delayToNext());
+            if (!paused && currentIndex < frames.size() - 1) {
+                currentIndex++;
+                scheduleFrame(delayToCurrentFrame());
+            }
         }
 
         void shutdown() {
@@ -423,11 +520,35 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             }
         }
 
-        private long delayToNext() {
-            if (currentIndex + 1 >= frames.size()) return 0;
-            long gap = frames.get(currentIndex + 1).timestamp() - frames.get(currentIndex).timestamp();
-            // clamp: at least 1ms, at most 2s (avoid stuck on bad data)
-            return Math.max(1, Math.min(gap, 2000));
+        private long mediaOffsetMs(int index) {
+            if (index < 0 || index >= frames.size()) return 0;
+            return Math.max(0, frames.get(index).timestamp() - firstFrameTimestamp);
+        }
+
+        private void resetWallClockBase() {
+            wallClockBaseMs = System.currentTimeMillis() - mediaOffsetMs(currentIndex);
+        }
+
+        private long delayToCurrentFrame() {
+            if (currentIndex < 0 || currentIndex >= frames.size()) return 0;
+            long targetWallClockMs = wallClockBaseMs + mediaOffsetMs(currentIndex);
+            long delay = targetWallClockMs - System.currentTimeMillis();
+            if (delay <= 0) {
+                return 0;
+            }
+            return Math.min(delay, MAX_SCHEDULE_DELAY_MS);
+        }
+
+        private void catchUpIfBehind() {
+            long now = System.currentTimeMillis();
+            while (currentIndex < frames.size() - 1) {
+                long nextTargetWallClockMs = wallClockBaseMs + mediaOffsetMs(currentIndex + 1);
+                if (nextTargetWallClockMs <= now - CATCH_UP_TOLERANCE_MS) {
+                    currentIndex++;
+                } else {
+                    break;
+                }
+            }
         }
 
         private void scheduleFrame(long delayMs) {
@@ -444,12 +565,12 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
 
+            catchUpIfBehind();
             sendFrameMessage(frames.get(currentIndex), "playing");
-            long delay = delayToNext();
             currentIndex++;
 
             if (currentIndex < frames.size()) {
-                scheduleFrame(delay);
+                scheduleFrame(delayToCurrentFrame());
             }
         }
 
@@ -463,18 +584,12 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             if (!session.isOpen()) return;
             try {
                 PlaybackFrameMessage msg = new PlaybackFrameMessage(
+                        frameSeq++,
                         frame.frameIndex(), frame.totalFrames(), frame.timestamp(),
                         frame.gnss(), state
                 );
-                CommonResponse<PlaybackFrameMessage> resp = CommonResponse.success(msg);
-                String json = objectMapper.writeValueAsString(resp);
-                session.sendMessage(new TextMessage(json));
-
-                Path imagePath = imageStorageService.getImagePath(frame.imagePath());
-                if (Files.exists(imagePath)) {
-                    byte[] imageBytes = Files.readAllBytes(imagePath);
-                    session.sendMessage(new BinaryMessage(imageBytes));
-                }
+                BinaryMessage packet = buildAggregatedPacket(msg, frame);
+                session.sendMessage(packet);
             } catch (IOException | IllegalStateException e) {
                 log.warn("发送回放帧失败: {}", e.getMessage());
                 shutdown();
