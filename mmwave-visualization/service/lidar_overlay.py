@@ -108,13 +108,14 @@ class CoordinateTransformer:
         
         Args:
             dist_long: 纵向距离 (米)，前方为正
-            dist_lat: 横向距离 (米)，右侧为正（与雷达数据一致）
+            dist_lat: 横向距离 (米)，左侧为正
             height: 高度 (米)，默认为0
-        
+                
         Returns:
             世界坐标系中的位置 [x, y, z]
         """
-        # 雷达坐标系下的目标位置 [前, 右, 上]
+        # 雷达坐标系: x=纵向(前方为正), y=横向(左侧为正)
+        # 转换为世界坐标系: x=前(正), y=右(正)
         lidar_point = np.array([dist_long, dist_lat, height])
         # 加上雷达在世界坐标系中的位置
         world_point = self.lidar_pos + lidar_point
@@ -192,9 +193,13 @@ class CoordinateTransformer:
         u = self.config.fx * x_distorted + self.config.cx
         v = self.config.fy * y_distorted + self.config.cy
         
-        # 检查是否在图像范围内
-        if 0 <= u <= image_width and 0 <= v <= image_height:
-            return (u, v)
+        # 放宽图像范围检查，允许部分超出边界的目标显示
+        margin = 500  # 允许超出边界的像素数
+        if -margin <= u <= image_width + margin and -margin <= v <= image_height + margin:
+            # 将坐标限制在图像范围内（用于实际绘制）
+            u_clipped = max(0, min(u, image_width))
+            v_clipped = max(0, min(v, image_height))
+            return (u_clipped, v_clipped)
         
         return None
     
@@ -212,7 +217,7 @@ class CoordinateTransformer:
         Args:
             dist_long: 纵向距离 (米)
             dist_lat: 横向距离 (米)
-            height: 高度 (米)
+            height: 目标高度 (米)
             image_width: 图像宽度
             image_height: 图像高度
         
@@ -228,88 +233,6 @@ class CoordinateTransformer:
         # 相机 -> 图像
         return self.camera_to_image(camera_point, image_width, image_height)
     
-    def project_bbox_to_image(
-        self,
-        dist_long: float,
-        dist_lat: float,
-        obj_length: float,
-        obj_width: float,
-        orientation_angle: float,
-        height: float = 0.0,
-        image_width: int = 1920,
-        image_height: int = 1080
-    ) -> Optional[List[Tuple[float, float]]]:
-        """
-        将目标边界框投影到图像
-        
-        Args:
-            dist_long: 目标中心纵向距离
-            dist_lat: 目标中心横向距离
-            obj_length: 目标长度 (米)
-            obj_width: 目标宽度 (米)
-            orientation_angle: 方向角 (度)
-            height: 目标高度 (米)
-            image_width: 图像宽度
-            image_height: 图像高度
-        
-        Returns:
-            四个角点的图像坐标列表，或None
-        """
-        # 计算目标四个角点在雷达坐标系中的位置
-        angle_rad = np.radians(orientation_angle)
-        half_l = obj_length / 2
-        half_w = obj_width / 2
-        
-        # 目标局部坐标系的四个角点
-        corners_local = np.array([
-            [half_l, half_w],   # 右前
-            [half_l, -half_w],  # 左前
-            [-half_l, -half_w], # 左后
-            [-half_l, half_w]   # 右后
-        ])
-        
-        # 旋转矩阵
-        cos_a, sin_a = np.cos(angle_rad), np.sin(angle_rad)
-        rotation = np.array([
-            [cos_a, -sin_a],
-            [sin_a, cos_a]
-        ])
-        
-        # 旋转后的角点
-        corners_rotated = corners_local @ rotation.T
-        
-        # 加上目标中心位置
-        corners_lidar = corners_rotated + np.array([dist_long, dist_lat])
-        
-        # 投影每个角点到图像
-        image_corners = []
-        center_projected = None
-        
-        for corner in corners_lidar:
-            img_point = self.lidar_to_image(
-                corner[0], corner[1], height,
-                image_width, image_height
-            )
-            if img_point:
-                image_corners.append(img_point)
-            
-        # 如果没有角点投影成功，尝试投影中心点
-        if not image_corners:
-            center = self.lidar_to_image(
-                dist_long, dist_lat, height,
-                image_width, image_height
-            )
-            if center:
-                center_projected = center
-        
-        
-        if image_corners:
-            return image_corners
-        elif center_projected:
-            return [center_projected]
-        return None
-
-
 @dataclass
 class LidarOverlayConfig:
     """雷达叠加显示配置"""
@@ -345,16 +268,9 @@ class LidarOverlayConfig:
     draw_bbox_on_frame: bool = True
     
     # 默认目标高度（米）
-    default_object_height: float = 0.5
+    default_object_height: float = 0
     
-    # 默认目标尺寸（当数据库中无尺寸信息时使用，单位：米）
-    default_object_length: float = 4.5  # 默认车长
-    default_object_width: float = 1.8   # 默认车宽
-    
-    # 简化框配置（像素）
-    simple_bbox_min_size: int = 20      # 最小框大小
-    simple_bbox_max_size: int = 100     # 最大框大小
-    simple_bbox_base_distance: float = 10.0  # 基准距离（米）
+
 
 
 class ObjectTrajectoryTracker:
@@ -638,12 +554,7 @@ class LidarOverlayRenderer:
         if self.config.draw_bbox_on_frame:
             result = self._draw_objects_on_frame(result, objects, w, h)
         
-        
-        # 绘制雷达俯视图叠加层
-        overlay = self._create_lidar_overlay(objects)
-        
-        # 将叠加层合并到视频帧
-        result = self._blend_overlay(result, overlay)
+       
         
         return result
     
@@ -675,7 +586,13 @@ class LidarOverlayRenderer:
         logger.info(f"Processing {len(objects)} objects for overlay")
         
         for obj in objects:
-            # 获取目标中心在图像中的位置
+            # 获取目标颜色
+            color = self._get_object_color(obj)
+            
+            # 计算目标距离
+            distance = np.sqrt(obj.dist_long**2 + obj.dist_lat**2)
+            
+            # 获取目标中心在图像中的位置（经过坐标转换）
             center_point = self.coord_transformer.lidar_to_image(
                 dist_long=obj.dist_long,
                 dist_lat=obj.dist_lat,
@@ -684,153 +601,80 @@ class LidarOverlayRenderer:
                 image_height=image_height
             )
             
+            # 如果相机投影失败，使用简化投影作为备用
             if center_point is None:
-                logger.warning(f"Object {obj.object_id}: center projection failed (dist_long={obj.dist_long}, dist_lat={obj.dist_lat})")
+                center_point = self._simple_project_to_image(
+                    obj.dist_long, obj.dist_lat, image_width, image_height
+                )
+            
+            # 如果仍然无法获取中心点，跳过
+            if center_point is None:
                 continue
             
-            logger.debug(f"Object {obj.object_id}: center at {center_point}, dist=({obj.dist_long}, {obj.dist_lat})")
-            
-            # 获取目标颜色
-            color = self._get_object_color(obj)
-            
-            # 计算目标框的缩放（基于距离）
-            distance = np.sqrt(obj.dist_long**2 + obj.dist_lat**2)
-            scale = max(0.5, min(2.0, 50.0 / max(distance, 1.0)))
-            
-            # 绘制目标边界框
-            # 检查是否有有效的尺寸信息（处理None和0的情况）
-            has_valid_size = (
-                obj.object_length is not None and 
-                obj.object_width is not None and
-                obj.object_length > 0 and 
-                obj.object_width > 0
-            )
-            
-            if has_valid_size:
-                corners = self.coord_transformer.project_bbox_to_image(
-                    dist_long=obj.dist_long,
-                    dist_lat=obj.dist_lat,
-                    obj_length=obj.object_length,
-                    obj_width=obj.object_width,
-                    orientation_angle=obj.orientation_angle,
-                    height=self.config.default_object_height,
-                    image_width=image_width,
-                    image_height=image_height
-                )
-                
-                if corners and len(corners) >= 3:
-                    # 绘制多边形边界框
-                    pts = np.array(corners, dtype=np.int32)
-                    cv2.polylines(frame, [pts], True, color, 2)
-                elif corners and len(corners) == 1:
-                    # 只有一个点，绘制点
-                    cx, cy = int(corners[0][0]), int(corners[0][1])
-                    cv2.circle(frame, (cx, cy), 5, color, -1)
-                else:
-                    # 如果边界框投影失败，使用中心点绘制简化框
-                    self._draw_simple_bbox(frame, center_point, obj, color, scale)
-            else:
-                # 没有尺寸信息，绘制简化框（使用默认尺寸）
-                self._draw_simple_bbox(frame, center_point, obj, color, scale, use_default_size=True)
-            
-            # 绘制目标中心点
+            # 绘制二维检测方框（基于中心点）
             cx, cy = int(center_point[0]), int(center_point[1])
-            cv2.circle(frame, (cx, cy), 4, color, -1)
-            cv2.circle(frame, (cx, cy), 6, (255, 255, 255), 1)
             
-            # 绘制速度矢量
-            if self.config.show_velocity:
-                vel_scale = 10 * scale
-                vx = int(obj.vrel_long * vel_scale)
-                vy = int(-obj.vrel_lat * vel_scale)  # 图像y轴向下
-                cv2.arrowedLine(
-                    frame, (cx, cy), (cx + vx, cy + vy),
-                    (0, 255, 255), 2, tipLength=0.3
-                )
+            # 固定大小的二维检测框（不使用 object_length、object_width）
+            box_size = 40  # 默认框大小 40x40 像素
+            half_size = box_size // 2
             
-            # 绘制标签
-            if self.config.show_labels:
-                label = f"ID:{obj.object_id}"
-                if obj.object_class:
-                    class_name = self.lidar_config.OBJECT_CLASS_VALUES.get(
-                        int(obj.object_class), "?"
-                    )
-                    label += f" {class_name}"
-                
-                # 添加距离信息
-                label += f" {distance:.1f}m"
-                
-                cv2.putText(
-                    frame, label, (cx + 8, cy - 8),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1
-                )
+            # 绘制二维矩形检测框
+            x1, y1 = cx - half_size, cy - half_size
+            x2, y2 = cx + half_size, cy + half_size
+            cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+            
+            # 绘制中心点标记
+            cv2.circle(frame, (cx, cy), 3, color, -1)
+            
+            # 绘制标签（ID和距离）
+            label = f"ID:{obj.object_id} {distance:.1f}m"
+            cv2.putText(
+                frame, label, (x1, y1 - 5),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1
+            )
         
         return frame
     
-    def _draw_simple_bbox(
+    def _simple_project_to_image(
         self,
-        frame: np.ndarray,
-        center: Tuple[float, float],
-        obj: LidarObject,
-        color: Tuple[int, int, int],
-        scale: float,
-        use_default_size: bool = False
-    ):
+        dist_long: float,
+        dist_lat: float,
+        image_width: int,
+        image_height: int
+    ) -> Optional[Tuple[float, float]]:
         """
-        绘制简化边界框（当无法投影完整边界框时使用）
+        简化投影：直接将雷达坐标映射到图像坐标
+        
+        当相机投影失败时作为备用方案，不经过相机参数，
+        只用 dist_long 和 dist_lat 直接映射。
         
         Args:
-            frame: 视频帧
-            center: 中心点图像坐标
-            obj: 目标对象
-            color: 颜色
-            scale: 缩放比例
-            use_default_size: 是否使用默认尺寸（无尺寸信息时使用）
+            dist_long: 纵向距离（米）
+            dist_lat: 横向距离（米）
+            image_width: 图像宽度
+            image_height: 图像高度
+        
+        Returns:
+            图像坐标 (u, v) 或 None
         """
-        cx, cy = int(center[0]), int(center[1])
+        # 定义显示范围（米）
+        range_long = 200.0  # 纵向显示范围
+        range_lat = 100.0   # 横向显示范围
         
-        if use_default_size:
-            # 使用默认尺寸投影边界框
-            corners = self.coord_transformer.project_bbox_to_image(
-                dist_long=obj.dist_long,
-                dist_lat=obj.dist_lat,
-                obj_length=self.config.default_object_length,
-                obj_width=self.config.default_object_width,
-                orientation_angle=obj.orientation_angle if obj.orientation_angle is not None else 0.0,
-                height=self.config.default_object_height,
-                image_width=frame.shape[1],
-                image_height=frame.shape[0]
-            )
-            
-            if corners and len(corners) >= 3:
-                # 使用投影后的多边形边界框
-                pts = np.array(corners, dtype=np.int32)
-                cv2.polylines(frame, [pts], True, color, 2)
-                return
-            # 只有中心点可投影时，继续使用简化框绘制默认尺寸检测框
+        # 归一化坐标
+        nx = dist_lat / range_lat    # 横向：-1 ~ 1
+        ny = dist_long / range_long  # 纵向：-1 ~ 1
         
-        # 根据距离估算框大小（像素级简化框）
-        distance = np.sqrt(obj.dist_long**2 + obj.dist_lat**2)
-        box_size = int(
-            max(
-                self.config.simple_bbox_min_size * 2,  # 增大最小尺寸
-                self.config.simple_bbox_max_size / max(distance / self.config.simple_bbox_base_distance, 1.0)
-            ) * scale
-        )
+        # 映射到图像坐标
+        # 雷达位置在图像底部中心，前方朝上
+        cx = image_width * 0.5 + nx * image_width * 0.4
+        cy = image_height * 0.8 - ny * image_height * 0.7
         
-        # 限制最大尺寸
-        box_size = min(box_size, self.config.simple_bbox_max_size * 2)  # 增大最大尺寸
+        # 限制在图像范围内
+        cx = max(0, min(cx, image_width))
+        cy = max(0, min(cy, image_height))
         
-        half_size = box_size // 2
-        x1, y1 = cx - half_size, cy - half_size
-        x2, y2 = cx + half_size, cy + half_size
-        
-        # 绘制矩形框
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-        
-        # 绘制对角线（表示这是简化框）
-        cv2.line(frame, (x1, y1), (x2, y2), color, 1)
-        cv2.line(frame, (x1, y2), (x2, y1), color, 1)
+        return (cx, cy)
     
     def _get_object_color(self, obj: LidarObject) -> Tuple[int, int, int]:
         """

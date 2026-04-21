@@ -286,6 +286,9 @@ class LidarVisualizationWindow(QMainWindow):
 
         # 加载雷达数据
         self._load_lidar_data()
+        
+        # 显示当前选择的scan_id
+        self.status_bar.showMessage(f"已选择扫描记录 ID: {self.current_scan_id}，请手动选择对应的视频文件", 3000)
 
     def _load_lidar_data(self):
         """加载雷达数据"""
@@ -386,8 +389,9 @@ class LidarVisualizationWindow(QMainWindow):
         # 如果还没有设置视频开始时间，尝试自动解析
         if not self.video_start_time:
             try:
-                self.video_start_time = self.video_time_parser.parse_video_time(video_path)
-                if self.video_start_time:
+                success, parsed_time = self.video_time_parser.set_video(video_path)
+                if success and parsed_time:
+                    self.video_start_time = parsed_time
                     self.video_info_label.setText(
                         f"{os.path.basename(video_path)}\n开始时间: {self.video_start_time}"
                     )

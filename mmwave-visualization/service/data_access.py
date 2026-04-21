@@ -15,7 +15,7 @@ class LidarObject:
     id: int
     scan_id: int
     timestamp: datetime
-    created_at: datetime
+    created_at: datetime   # 数据库记录创建时间
     
     # Object_0_Status (0x60A)
     meas_counter: int
@@ -147,12 +147,26 @@ class DatabaseManager:
         with self._connection.cursor() as cursor:
             sql = """
                 SELECT id, file_name, sensor_id, total_frames, 
-                       objects_stored, status, created_at
+                       objects_stored, status, created_at, video_file_path
                 FROM tbl_mm_wave_scan
                 WHERE id = %s
             """
             cursor.execute(sql, (scan_id,))
             return cursor.fetchone()
+    
+    def get_video_path_by_scan_id(self, scan_id: int) -> Optional[str]:
+        """根据scan_id获取对应的视频文件路径"""
+        self._ensure_connection()
+        with self._connection.cursor() as cursor:
+            sql = """
+                SELECT video_file_path FROM tbl_mm_wave_scan
+                WHERE id = %s AND video_file_path IS NOT NULL
+            """
+            cursor.execute(sql, (scan_id,))
+            result = cursor.fetchone()
+            if result and result['video_file_path']:
+                return result['video_file_path']
+            return None
     
     def get_time_range(self, scan_id: int) -> Optional[tuple]:
         """获取指定扫描的时间范围"""

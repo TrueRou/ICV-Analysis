@@ -167,7 +167,11 @@ class VideoPlayerWidget(QWidget):
         # 进度条
         self.progress_slider = QSlider(Qt.Horizontal)
         self.progress_slider.setRange(0, 100)
-        self.progress_slider.sliderMoved.connect(self.seek_video)
+        # 使用sliderPressed和valueChanged来处理拖动和点击
+        self.progress_slider.sliderPressed.connect(self._on_slider_pressed)
+        self.progress_slider.sliderReleased.connect(self._on_slider_released)
+        self.progress_slider.valueChanged.connect(self._on_slider_value_changed)
+        self._slider_dragging = False  # 标记是否正在拖动
         control_layout.addWidget(self.progress_slider)
 
         # 速度选择
@@ -244,8 +248,39 @@ class VideoPlayerWidget(QWidget):
         self.progress_slider.setValue(0)
         self.update_time_display(0, 0)
 
+    def _on_slider_pressed(self):
+        """进度条被按下（开始拖动）"""
+        self._slider_dragging = True
+        # 暂停播放以便拖动
+        if self.is_playing and self.video_thread:
+            self.video_thread.pause()
+    
+    def _on_slider_released(self):
+        """进度条被释放（结束拖动）"""
+        if self.video_thread:
+            position = self.progress_slider.value()
+            duration = self.video_thread.get_duration_ms()
+            position_ms = int(position / 100 * duration)
+            self.video_thread.seek(position_ms)
+            
+            # 更新显示
+            self.update_time_display(position_ms, duration)
+            
+        self._slider_dragging = False
+        # 如果之前正在播放，恢复播放
+        if self.is_playing and self.video_thread:
+            self.video_thread.resume()
+    
+    def _on_slider_value_changed(self, value: int):
+        """进度条值改变（拖动过程中）"""
+        if self._slider_dragging and self.video_thread:
+            # 拖动时实时更新时间显示
+            duration = self.video_thread.get_duration_ms()
+            position_ms = int(value / 100 * duration)
+            self.update_time_display(position_ms, duration)
+    
     def seek_video(self, position: int):
-        """跳转视频"""
+        """跳转视频（外部调用）"""
         if self.video_thread:
             duration = self.video_thread.get_duration_ms()
             position_ms = int(position / 100 * duration)
@@ -269,14 +304,15 @@ class VideoPlayerWidget(QWidget):
         # 显示帧
         self.display_frame(frame, position_ms)
 
-        # 更新进度
-        if self.video_thread:
+        # 更新进度（仅在非拖动状态下更新进度条）
+        if self.video_thread and not self._slider_dragging:
             progress = int(position_ms / self.video_thread.get_duration_ms() * 100) if self.video_thread.get_duration_ms() > 0 else 0
             self.progress_slider.setValue(progress)
 
-            self.position_changed.emit(position_ms)
+        self.position_changed.emit(position_ms)
 
-            # 更新时间显示
+        # 更新时间显示
+        if self.video_thread:
             self.update_time_display(position_ms, self.video_thread.get_duration_ms())
 
     def on_playback_finished(self):
