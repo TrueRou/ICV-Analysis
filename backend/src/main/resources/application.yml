@@ -66,8 +66,8 @@ mqtt:
 storage:
   type: ${STORAGE_TYPE:filesystem}
   filesystem:
-    path: ${STORAGE_FS_PATH:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/uploads/images}
-    videos: ${STORAGE_FS_VIDEOS:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/uploads/videos}
+    path: ${STORAGE_FS_PATH:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/.data/images}
+    videos: ${STORAGE_FS_VIDEOS:/Users/turou/Documents/GitHub/Group4-ICV-Analysis/backend-py/.data/videos}
 video:
   frame:
     batch:
