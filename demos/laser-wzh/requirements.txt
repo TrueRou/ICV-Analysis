@@ -1,0 +1,11 @@
+# 计算机视觉与数据处理依赖库，open3d只支持Python3.8-3.12！ffmpeg最好是全局配置
+opencv
+ffmpeg
+dpkt
+matplotlib
+open3d
+
+# 基础库
+numpy
+pandas
+pillow
