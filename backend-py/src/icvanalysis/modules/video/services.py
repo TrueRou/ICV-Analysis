@@ -228,23 +228,66 @@ class VideoProcessService:
         video_dir.mkdir(parents=True, exist_ok=True)
 
         original_name = file.filename or "unknown.mp4"
-        stored_name = f"{uuid.uuid4()}{Path(original_name).suffix}"
-        file_path = video_dir / stored_name
-
         content = await file.read()
-        file_path.write_bytes(content)
 
-        video_record = VideoFileRecord(
-            original_name=original_name,
-            stored_name=stored_name,
-            file_path=str(file_path),
-            file_size=len(content),
-            file_type=file.content_type,
-            upload_time=datetime.now(),
+        existing_stmt = (
+            select(VideoFileRecord)
+            .where(VideoFileRecord.original_name == original_name)
+            .order_by(VideoFileRecord.upload_time.desc())  # type: ignore
+            .limit(1)
         )
-        self.session.add(video_record)
-        await self.session.flush()
+        result = await self.session.exec(existing_stmt)
+        existing_record = result.first()
 
+        if existing_record:
+            logger.info("检测到同名文件 '{}'，复用已有记录并重新处理", original_name)
+
+            old_path = Path(existing_record.file_path)
+            if old_path.exists():
+                old_path.unlink()
+
+            stored_name = existing_record.stored_name
+            file_path = video_dir / stored_name
+            file_path.write_bytes(content)
+
+            existing_record.file_path = str(file_path)
+            existing_record.file_size = len(content)
+            existing_record.file_type = file.content_type
+            existing_record.upload_time = datetime.now()
+            self.session.add(existing_record)
+
+            camera_id = original_name.rsplit(".", 1)[0] if "." in original_name else original_name
+            old_frames_stmt = select(VideoFrameRecord).where(
+                VideoFrameRecord.camera_id == camera_id,
+                VideoFrameRecord.source_topic == "local",
+            )
+            old_frames_result = await self.session.exec(old_frames_stmt)
+            old_frames = list(old_frames_result.all())
+            for frame in old_frames:
+                image_storage_service.delete_image(frame.image_path)
+                thumb_path = frame.image_path.replace("/main/", "/thumbnail/")
+                image_storage_service.delete_image(thumb_path)
+                mmwave_path = frame.image_path.replace("/main/", "/mmwave/")
+                image_storage_service.delete_image(mmwave_path)
+                await self.session.delete(frame)
+
+            video_record = existing_record
+        else:
+            stored_name = f"{uuid.uuid4()}{Path(original_name).suffix}"
+            file_path = video_dir / stored_name
+            file_path.write_bytes(content)
+
+            video_record = VideoFileRecord(
+                original_name=original_name,
+                stored_name=stored_name,
+                file_path=str(file_path),
+                file_size=len(content),
+                file_type=file.content_type,
+                upload_time=datetime.now(),
+            )
+            self.session.add(video_record)
+
+        await self.session.flush()
         assert video_record.id is not None
 
         process_record = VideoProcessRecord(
