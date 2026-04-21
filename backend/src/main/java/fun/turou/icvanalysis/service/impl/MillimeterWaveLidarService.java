@@ -148,6 +148,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         Map<String, LidarObjectBuilder> objectBuilders = new HashMap<>();
         int[] measCounter = new int[1];
         int[] nofObjects = new int[1];
+        int[] interfaceVersion = new int[1];
         boolean[] hasStatus = new boolean[1];
         int storedCount = 0;
 
@@ -170,7 +171,10 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             switch (baseId) {
                 case MSG_OBJ_STATUS -> {
                     nofObjects[0] = extractUInt8(frame.data, 0);
-                    measCounter[0] = ((frame.data[2] & 0xFF) << 8) | (frame.data[3] & 0xFF);
+                    // measCounter: bit 8-23, 16bits → byte 1 + byte 2
+                    measCounter[0] = ((frame.data[1] & 0xFF) << 8) | (frame.data[2] & 0xFF);
+                    // interfaceVersion: bit 28-31, 4bits → byte 3 高4位
+                    interfaceVersion[0] = (frame.data[3] >> 4) & 0x0F;
                     hasStatus[0] = true;
 
                     // 采样：判断该测量周期是否保留
@@ -189,10 +193,9 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
 
-                    Integer interfaceVersion = hasStatus[0] ? ((frame.data[3] & 0xF0) >> 4) : null;
                     LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k ->
                         new LidarObjectBuilder(scanId, timestamp, hasStatus[0] ? measCounter[0] : null,
-                            hasStatus[0] ? nofObjects[0] : null, interfaceVersion, objectId));
+                            hasStatus[0] ? nofObjects[0] : null, hasStatus[0] ? interfaceVersion[0] : null, objectId));
 
                     builder.distLong = extractDistLong(frame.data);
                     builder.distLat = extractDistLat(frame.data);
@@ -209,15 +212,15 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
-                        // distLongRms: bit 11-15, 5 bits
-                        builder.distLongRms = extractUInt8(frame.data, 1) & 0x1F;
+                        // distLongRms: bit 11-15, 5 bits → byte 1 高5位
+                        builder.distLongRms = (extractUInt8(frame.data, 1) >> 3) & 0x1F;
 
                         // distLatRms: bit 8-10、22-23, 5 bits
-                        builder.distLatRms = ((extractUInt8(frame.data, 1) >> 5) & 0x07) |
+                        builder.distLatRms = (extractUInt8(frame.data, 1) & 0x07) |
                                 ((extractUInt8(frame.data, 2) >> 6) & 0x03) << 3;
 
                         // vrelLongRms: bit 17-21, 5 bits
-                        builder.vrelLongRms = (extractUInt8(frame.data, 2) >> 1) & 0x1F;
+                        builder.vrelLongRms = (extractUInt8(frame.data, 2) >> 2) & 0x1F;
 
                         // vrelLatRms: bit 16、28-31, 5 bits
                         builder.vrelLatRms = (extractUInt8(frame.data, 2) & 0x01) |
@@ -228,11 +231,10 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                                 ((extractUInt8(frame.data, 4) >> 7) & 0x01) << 4;
 
                         // arelLatRms: bit 34-38, 5 bits
-                        builder.arelLatRms = (extractUInt8(frame.data, 4) >> 2) & 0x1F;
+                        builder.arelLatRms = (extractUInt8(frame.data, 4) >> 1) & 0x1F;
 
-                        // orientationRms: bit 32-33、45-47, 5 bits
-                        builder.orientationRms = (extractUInt8(frame.data, 4) & 0x03) |
-                                ((extractUInt8(frame.data, 5) >> 5) & 0x07) << 2;
+                        // orientationRms: bit 45-47, 3 bits
+                        builder.orientationRms = (extractUInt8(frame.data, 5) >> 5) & 0x07;
 
                         // probOfExist: bit 53-55, 3 bits
                         builder.probOfExist = (extractUInt8(frame.data, 6) >> 5) & 0x07;
@@ -335,7 +337,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     }
 
     // Object_3_Extended (0x60D)
-    // Object_ArelLong: bit 8-15、19-23, 11 bits, res=0.01, offset=-10
+    // Object_ArelLong: bit 8-15、21-23, 11 bits, res=0.01, offset=-10
     private Double extractArelLong(byte[] data) {
         int raw = ((data[1] & 0xFF) << 3) | (((data[2] & 0xFF) >> 5) & 0x07);
         return raw * 0.01 - 10.0;
