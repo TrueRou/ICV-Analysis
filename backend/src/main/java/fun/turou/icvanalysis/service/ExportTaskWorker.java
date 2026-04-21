@@ -178,8 +178,8 @@ public class ExportTaskWorker {
         ExportSourceConfig sourceConfig = switch (dataset) {
             case "gnss.data" -> new ExportSourceConfig("tbl_gnss_data", "timestamp");
             case "lidar.scan" -> new ExportSourceConfig("tbl_laser_lidar_scan", "created_at");
-            case "lidar.frame" -> new ExportSourceConfig("tbl_laser_lidar_frame", "pcap_timestamp");
-            case "lidar.point" -> new ExportSourceConfig("tbl_laser_lidar_point", "real_timestamp_us");
+            case "lidar.frame" -> new ExportSourceConfig("tbl_laser_lidar_frame", "timestamp_start");
+            case "lidar.point" -> new ExportSourceConfig("tbl_laser_lidar_point", "timestamp");
             case "mmwave.scan" -> new ExportSourceConfig("tbl_mm_wave_scan", "created_at");
             case "mmwave.object" -> new ExportSourceConfig("tbl_mm_wave_object", "timestamp");
             default -> throw ICVAnalysisException.BAD_REQUEST.with("不支持的数据集: " + dataset);
@@ -204,14 +204,13 @@ public class ExportTaskWorker {
         }
 
         String timeColumn = context.sourceConfig().timeColumn();
-        boolean pointTimestamp = "lidar.point".equals(context.dataset());
 
         if (request.getStartTime() != null) {
-            conditions.add(pointTimestamp ? timeColumn + " >= ROUND(UNIX_TIMESTAMP(?) * 1000000)" : timeColumn + " >= ?");
+            conditions.add(timeColumn + " >= ?");
             params.add(request.getStartTime());
         }
         if (request.getEndTime() != null) {
-            conditions.add(pointTimestamp ? timeColumn + " <= ROUND(UNIX_TIMESTAMP(?) * 1000000)" : timeColumn + " <= ?");
+            conditions.add(timeColumn + " <= ?");
             params.add(request.getEndTime());
         }
     }
@@ -293,7 +292,7 @@ public class ExportTaskWorker {
 
     private void appendLidarPointFilter(String key, String value, List<String> conditions, List<Object> params) {
         switch (key) {
-            case "scan_id", "frame_id", "channel_index" -> {
+            case "scan_id", "frame_id" -> {
                 conditions.add(key + " = ?");
                 params.add(Integer.parseInt(value));
             }
@@ -359,7 +358,7 @@ public class ExportTaskWorker {
             case "gnss.data" -> Set.of("header", "status", "nsv1", "nsv2", "gps_week");
             case "lidar.scan" -> Set.of("capture_file");
             case "lidar.frame" -> Set.of("scan_id", "frame_index", "frame_index_start", "frame_index_end");
-            case "lidar.point" -> Set.of("scan_id", "frame_id", "channel_index");
+            case "lidar.point" -> Set.of("scan_id", "frame_id");
             case "mmwave.scan" -> Set.of("file_name", "sensor_id");
             case "mmwave.object" -> Set.of("scan_id", "meas_counter", "meas_counter_start", "meas_counter_end", "object_id");
             default -> Set.of();

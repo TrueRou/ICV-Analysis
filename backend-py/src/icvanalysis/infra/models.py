@@ -141,3 +141,79 @@ class MmWaveObject(SQLModel, table=True):
     object_width: float | None = Field(default=None, sa_column=Column(Double))
     object_class: int | None = Field(default=None, sa_column=Column(Integer))
     collision_warning: int | None = Field(default=None, sa_column=Column(Integer))
+
+
+class LaserLidarScan(SQLModel, table=True):
+    __tablename__ = "tbl_laser_lidar_scan"
+    __table_args__ = (
+        Index("idx_laser_scan_created_at", "created_at"),
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(Integer, primary_key=True, autoincrement=True))
+    capture_file: str | None = Field(default=None, sa_column=Column(String(255)))
+    imported_frames: int | None = Field(default=None, sa_column=Column(Integer))
+    imported_points: int | None = Field(default=None, sa_column=Column(Integer))
+    downsample_ratio: int | None = Field(default=None, sa_column=Column(Integer))
+    created_at: datetime = Field(sa_column=Column(DateTime(6), nullable=False, server_default=func.now()))
+
+
+class LaserLidarFrame(SQLModel, table=True):
+    __tablename__ = "tbl_laser_lidar_frame"
+    __table_args__ = (
+        Index("idx_laser_frame_scan_id", "scan_id"),
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(Integer, primary_key=True, autoincrement=True))
+    scan_id: int = Field(sa_column=Column(Integer, nullable=False))
+    frame_index: int | None = Field(default=None, sa_column=Column(Integer))
+    point_count: int | None = Field(default=None, sa_column=Column(Integer))
+    timestamp_start: float | None = Field(default=None, sa_column=Column(Double))
+    timestamp_end: float | None = Field(default=None, sa_column=Column(Double))
+
+
+class LaserLidarPoint(SQLModel, table=True):
+    __tablename__ = "tbl_laser_lidar_point"
+    __table_args__ = (
+        Index("idx_laser_point_scan_id", "scan_id"),
+        Index("idx_laser_point_frame_id", "frame_id"),
+        Index("idx_laser_point_timestamp", "timestamp"),
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(Integer, primary_key=True, autoincrement=True))
+    scan_id: int = Field(sa_column=Column(Integer, nullable=False))
+    frame_id: int = Field(sa_column=Column(Integer, nullable=False))
+    timestamp: float | None = Field(default=None, sa_column=Column(Double))
+    x: float | None = Field(default=None, sa_column=Column(Double))
+    y: float | None = Field(default=None, sa_column=Column(Double))
+    z: float | None = Field(default=None, sa_column=Column(Double))
+    intensity: int | None = Field(default=None, sa_column=Column(Integer))
+
+
+class LaserLidarFusionConfig(SQLModel, table=True):
+    __tablename__ = "tbl_laser_lidar_fusion_config"
+
+    id: int | None = Field(default=None, sa_column=Column(Integer, primary_key=True, autoincrement=True))
+    scan_id: int | None = Field(default=None, sa_column=Column(Integer))
+    name: str = Field(default="default", sa_column=Column(String(100), nullable=False))
+    yaw_deg: float = Field(default=-222.0, sa_column=Column(Double, nullable=False))
+    pitch_deg: float = Field(default=0.0, sa_column=Column(Double, nullable=False))
+    roll_deg: float = Field(default=0.0, sa_column=Column(Double, nullable=False))
+    trans_x: float = Field(default=-0.03, sa_column=Column(Double, nullable=False))
+    trans_y: float = Field(default=0.88, sa_column=Column(Double, nullable=False))
+    trans_z: float = Field(default=-0.18, sa_column=Column(Double, nullable=False))
+    camera_fx: float = Field(default=2041.23, sa_column=Column(Double, nullable=False))
+    camera_fy: float = Field(default=2038.77, sa_column=Column(Double, nullable=False))
+    camera_cx: float = Field(default=997.69, sa_column=Column(Double, nullable=False))
+    camera_cy: float = Field(default=544.68, sa_column=Column(Double, nullable=False))
+    dist_k1: float = Field(default=-0.529, sa_column=Column(Double, nullable=False))
+    dist_k2: float = Field(default=0.375, sa_column=Column(Double, nullable=False))
+    dist_p1: float = Field(default=0.0, sa_column=Column(Double, nullable=False))
+    dist_p2: float = Field(default=0.0, sa_column=Column(Double, nullable=False))
+    dist_k3: float = Field(default=0.0, sa_column=Column(Double, nullable=False))
+    point_size: int = Field(default=2, sa_column=Column(Integer, nullable=False))
+    min_intensity: int = Field(default=10, sa_column=Column(Integer, nullable=False))
+    min_distance: float = Field(default=0.2, sa_column=Column(Double, nullable=False))
+    max_distance: float = Field(default=500.0, sa_column=Column(Double, nullable=False))
+    filter_ground: bool = Field(default=False)
+    ground_z_threshold: float = Field(default=-2.5, sa_column=Column(Double, nullable=False))
+    created_at: datetime = Field(sa_column=Column(DateTime(6), nullable=False, server_default=func.now()))

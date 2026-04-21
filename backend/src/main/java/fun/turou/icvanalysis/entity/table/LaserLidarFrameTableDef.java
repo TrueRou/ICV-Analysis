@@ -5,9 +5,6 @@ import com.mybatisflex.core.table.TableDef;
 
 import java.io.Serial;
 
-/**
- * 激光雷达帧表定义层。
- */
 public class LaserLidarFrameTableDef extends TableDef {
 
     @Serial
@@ -18,17 +15,14 @@ public class LaserLidarFrameTableDef extends TableDef {
     public final QueryColumn ID = new QueryColumn(this, "id");
     public final QueryColumn SCAN_ID = new QueryColumn(this, "scan_id");
     public final QueryColumn FRAME_INDEX = new QueryColumn(this, "frame_index");
-    public final QueryColumn PACKET_INDEX = new QueryColumn(this, "packet_index");
     public final QueryColumn POINT_COUNT = new QueryColumn(this, "point_count");
-    public final QueryColumn PCAP_TIMESTAMP = new QueryColumn(this, "pcap_timestamp");
-    public final QueryColumn AZIMUTH_START_DEG = new QueryColumn(this, "azimuth_start_deg");
-    public final QueryColumn AZIMUTH_END_DEG = new QueryColumn(this, "azimuth_end_deg");
+    public final QueryColumn TIMESTAMP_START = new QueryColumn(this, "timestamp_start");
+    public final QueryColumn TIMESTAMP_END = new QueryColumn(this, "timestamp_end");
 
     public final QueryColumn ALL_COLUMNS = new QueryColumn(this, "*");
 
     public final QueryColumn[] DEFAULT_COLUMNS = new QueryColumn[] {
-            ID, SCAN_ID, FRAME_INDEX, PACKET_INDEX, POINT_COUNT,
-            PCAP_TIMESTAMP, AZIMUTH_START_DEG, AZIMUTH_END_DEG
+            ID, SCAN_ID, FRAME_INDEX, POINT_COUNT, TIMESTAMP_START, TIMESTAMP_END
     };
 
     public LaserLidarFrameTableDef() {
