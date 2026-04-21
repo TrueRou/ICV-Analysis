@@ -10,6 +10,9 @@ import numpy as np
 from loguru import logger
 
 from icvanalysis.infra import settings
+from icvanalysis.modules.mmwave.coordinate import CoordinateTransformer
+from icvanalysis.modules.mmwave.matcher import TimeMatcher
+from icvanalysis.modules.mmwave.renderer import draw_mmwave_overlay
 
 CAMERA_POSITIONS = ["右前", "右后", "左前", "左后", "正前", "正后"]
 
@@ -78,12 +81,15 @@ class VideoFrameProcessor:
         frame_interval: int | None = None,
         file_mtime: int | None = None,
         variants: list[FrameVariantConfig] | None = None,
+        mmwave_matcher: TimeMatcher | None = None,
     ):
         self.camera_id = camera_id
         self.compression_quality = compression_quality or settings.video_compression_quality
         self.frame_interval = frame_interval or settings.video_frame_interval
         self.file_mtime = file_mtime
         self.variants = variants or DEFAULT_VARIANTS
+        self.mmwave_matcher = mmwave_matcher
+        self.mmwave_transformer = CoordinateTransformer() if mmwave_matcher else None
         self._cancelled = False
 
     def cancel(self):
@@ -120,6 +126,29 @@ class VideoFrameProcessor:
                 variant=vc.name,
             ))
         return results
+
+    def _produce_mmwave_variant(
+        self, frame: np.ndarray, abs_ts_ms: int, frame_uuid: str,
+        camera_id: str, frame_number: int, timestamp_ms: int, frame_datetime: datetime,
+    ) -> FrameData | None:
+        assert self.mmwave_matcher is not None and self.mmwave_transformer is not None
+        objects = self.mmwave_matcher.match(abs_ts_ms)
+        if not objects:
+            return None
+        overlay = draw_mmwave_overlay(frame.copy(), objects, self.mmwave_transformer)
+        tw, th = 1280, 720
+        overlay = cv2.resize(overlay, (tw, th), interpolation=cv2.INTER_AREA)
+        success, encoded = cv2.imencode(".jpg", overlay, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if not success:
+            return None
+        image_bytes = encoded.tobytes()
+        return FrameData(
+            camera_id=camera_id, frame_number=frame_number,
+            timestamp_ms=timestamp_ms, frame_datetime=frame_datetime,
+            image_format="jpg", width=tw, height=th,
+            image_bytes=image_bytes, image_size=len(image_bytes),
+            frame_uuid=frame_uuid, variant="mmwave",
+        )
 
     def process_video(self, video_path: str, on_frame: Callable[[list[FrameData]], None]) -> ProcessingStats:
         """
@@ -182,6 +211,14 @@ class VideoFrameProcessor:
                         frame, frame_uuid, self.camera_id,
                         frame_count, timestamp_ms, frame_dt,
                     )
+                    if self.mmwave_matcher:
+                        abs_ts_ms = int(frame_dt.timestamp() * 1000)
+                        mmwave_fd = self._produce_mmwave_variant(
+                            frame, abs_ts_ms, frame_uuid, self.camera_id,
+                            frame_count, timestamp_ms, frame_dt,
+                        )
+                        if mmwave_fd:
+                            variants.append(mmwave_fd)
                     if variants:
                         on_frame(variants)
                         stats.processed_frames += 1

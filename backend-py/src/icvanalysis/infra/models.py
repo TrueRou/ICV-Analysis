@@ -86,3 +86,58 @@ class VideoProcessRecord(SQLModel, table=True):
     created_at: datetime = Field(sa_column=Column(DateTime, nullable=False, server_default=func.now()))
     updated_at: datetime | None = Field(default=None, sa_column=Column(DateTime))
     completed_at: datetime | None = Field(default=None, sa_column=Column(DateTime))
+
+
+class MmWaveScan(SQLModel, table=True):
+    __tablename__ = "tbl_mm_wave_scan"
+    __table_args__ = (
+        Index("idx_file_name", "file_name"),
+        Index("idx_mm_scan_created_at", "created_at"),
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(Integer, primary_key=True, autoincrement=True))
+    file_name: str | None = Field(default=None, sa_column=Column(String(255)))
+    sensor_id: int | None = Field(default=None, sa_column=Column(Integer))
+    total_frames: int | None = Field(default=None, sa_column=Column(Integer))
+    objects_stored: int | None = Field(default=None, sa_column=Column(Integer))
+    status: str | None = Field(default=None, sa_column=Column(String(20)))
+    created_at: datetime = Field(sa_column=Column(DateTime, nullable=False, server_default=func.now()))
+
+
+class MmWaveObject(SQLModel, table=True):
+    __tablename__ = "tbl_mm_wave_object"
+    __table_args__ = (
+        Index("idx_mm_obj_scan_id", "scan_id"),
+        Index("idx_mm_obj_timestamp", "timestamp"),
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(Integer, primary_key=True, autoincrement=True))
+    scan_id: int = Field(sa_column=Column(Integer, nullable=False))
+    timestamp: datetime | None = Field(default=None, sa_column=Column(DateTime(6)))
+    created_at: datetime = Field(sa_column=Column(DateTime, nullable=False, server_default=func.now()))
+    meas_counter: int | None = Field(default=None, sa_column=Column(Integer))
+    nof_objects: int | None = Field(default=None, sa_column=Column(Integer))
+    interface_version: int | None = Field(default=None, sa_column=Column(Integer))
+    object_id: int | None = Field(default=None, sa_column=Column(Integer))
+    dist_long: float | None = Field(default=None, sa_column=Column(Double))
+    dist_lat: float | None = Field(default=None, sa_column=Column(Double))
+    vrel_long: float | None = Field(default=None, sa_column=Column(Double))
+    vrel_lat: float | None = Field(default=None, sa_column=Column(Double))
+    rcs: float | None = Field(default=None, sa_column=Column(Double))
+    dyn_prop: int | None = Field(default=None, sa_column=Column(Integer))
+    dist_long_rms: int | None = Field(default=None, sa_column=Column(Integer))
+    dist_lat_rms: int | None = Field(default=None, sa_column=Column(Integer))
+    vrel_long_rms: int | None = Field(default=None, sa_column=Column(Integer))
+    vrel_lat_rms: int | None = Field(default=None, sa_column=Column(Integer))
+    arel_long_rms: int | None = Field(default=None, sa_column=Column(Integer))
+    arel_lat_rms: int | None = Field(default=None, sa_column=Column(Integer))
+    orientation_rms: int | None = Field(default=None, sa_column=Column(Integer))
+    prob_of_exist: int | None = Field(default=None, sa_column=Column(Integer))
+    meas_state: int | None = Field(default=None, sa_column=Column(Integer))
+    arel_long: float | None = Field(default=None, sa_column=Column(Double))
+    arel_lat: float | None = Field(default=None, sa_column=Column(Double))
+    orientation_angle: float | None = Field(default=None, sa_column=Column(Double))
+    object_length: float | None = Field(default=None, sa_column=Column(Double))
+    object_width: float | None = Field(default=None, sa_column=Column(Double))
+    object_class: int | None = Field(default=None, sa_column=Column(Integer))
+    collision_warning: int | None = Field(default=None, sa_column=Column(Integer))

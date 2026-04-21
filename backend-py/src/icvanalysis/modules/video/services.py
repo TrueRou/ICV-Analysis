@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -11,7 +11,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from icvanalysis.infra import settings
 from icvanalysis.infra.engine import get_db
-from icvanalysis.infra.models import ProcessStatus, VideoFileRecord, VideoFrameRecord, VideoProcessRecord
+from icvanalysis.infra.models import MmWaveObject, ProcessStatus, VideoFileRecord, VideoFrameRecord, VideoProcessRecord
+from icvanalysis.modules.mmwave.matcher import TimeMatcher
 from icvanalysis.modules.video.processor import FrameData, VideoFrameProcessor
 from icvanalysis.modules.video.storage import image_storage_service
 
@@ -20,6 +21,24 @@ _worker_event = asyncio.Event()
 _active_processor: VideoFrameProcessor | None = None
 
 POLL_INTERVAL = 5
+
+FRONT_CAMERA_ID = "正前"
+
+
+async def _build_mmwave_matcher(session: AsyncSession, video_start: datetime, video_end: datetime) -> TimeMatcher | None:
+    stmt = (
+        select(MmWaveObject)
+        .where(MmWaveObject.timestamp.is_not(None))  # type: ignore
+        .where(MmWaveObject.timestamp >= video_start)  # type: ignore
+        .where(MmWaveObject.timestamp <= video_end)  # type: ignore
+        .order_by(MmWaveObject.timestamp.asc())  # type: ignore
+    )
+    result = await session.exec(stmt)
+    objects = list(result.all())
+    if not objects:
+        return None
+    logger.info("加载 {} 条毫米波雷达对象用于叠加", len(objects))
+    return TimeMatcher.build(objects)
 
 
 async def _poll_next_pending() -> VideoProcessRecord | None:
@@ -51,11 +70,36 @@ async def _process_record(record: VideoProcessRecord):
 
     camera_id = original_name.rsplit(".", 1)[0] if "." in original_name else original_name
 
+    mmwave_matcher: TimeMatcher | None = None
+    if FRONT_CAMERA_ID in camera_id:
+        try:
+            import cv2
+            cap = cv2.VideoCapture(video_path)
+            if cap.isOpened():
+                total_frames = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+                vid_fps = cap.get(cv2.CAP_PROP_FPS)
+                duration_s = total_frames / vid_fps if vid_fps > 0 else 0
+                cap.release()
+                mtime_dt = datetime.fromtimestamp(file_mtime) if file_mtime else datetime.fromtimestamp(Path(video_path).stat().st_mtime)
+                video_start = mtime_dt - timedelta(seconds=duration_s)
+                video_end = mtime_dt
+                async with db_session() as mm_session:
+                    mmwave_matcher = await _build_mmwave_matcher(mm_session, video_start, video_end)
+                if mmwave_matcher and not mmwave_matcher.empty:
+                    logger.info("正前摄像头视频，已加载毫米波雷达数据用于叠加")
+                else:
+                    mmwave_matcher = None
+                    logger.info("正前摄像头视频，但未找到匹配的毫米波雷达数据")
+        except Exception as e:
+            logger.warning("加载毫米波雷达数据失败: {}", e)
+            mmwave_matcher = None
+
     processor = VideoFrameProcessor(
         camera_id=camera_id,
         compression_quality=quality,
         frame_interval=frame_interval,
         file_mtime=file_mtime,
+        mmwave_matcher=mmwave_matcher,
     )
     _active_processor = processor
 
@@ -184,23 +228,66 @@ class VideoProcessService:
         video_dir.mkdir(parents=True, exist_ok=True)
 
         original_name = file.filename or "unknown.mp4"
-        stored_name = f"{uuid.uuid4()}{Path(original_name).suffix}"
-        file_path = video_dir / stored_name
-
         content = await file.read()
-        file_path.write_bytes(content)
 
-        video_record = VideoFileRecord(
-            original_name=original_name,
-            stored_name=stored_name,
-            file_path=str(file_path),
-            file_size=len(content),
-            file_type=file.content_type,
-            upload_time=datetime.now(),
+        existing_stmt = (
+            select(VideoFileRecord)
+            .where(VideoFileRecord.original_name == original_name)
+            .order_by(VideoFileRecord.upload_time.desc())  # type: ignore
+            .limit(1)
         )
-        self.session.add(video_record)
-        await self.session.flush()
+        result = await self.session.exec(existing_stmt)
+        existing_record = result.first()
 
+        if existing_record:
+            logger.info("检测到同名文件 '{}'，复用已有记录并重新处理", original_name)
+
+            old_path = Path(existing_record.file_path)
+            if old_path.exists():
+                old_path.unlink()
+
+            stored_name = existing_record.stored_name
+            file_path = video_dir / stored_name
+            file_path.write_bytes(content)
+
+            existing_record.file_path = str(file_path)
+            existing_record.file_size = len(content)
+            existing_record.file_type = file.content_type
+            existing_record.upload_time = datetime.now()
+            self.session.add(existing_record)
+
+            camera_id = original_name.rsplit(".", 1)[0] if "." in original_name else original_name
+            old_frames_stmt = select(VideoFrameRecord).where(
+                VideoFrameRecord.camera_id == camera_id,
+                VideoFrameRecord.source_topic == "local",
+            )
+            old_frames_result = await self.session.exec(old_frames_stmt)
+            old_frames = list(old_frames_result.all())
+            for frame in old_frames:
+                image_storage_service.delete_image(frame.image_path)
+                thumb_path = frame.image_path.replace("/main/", "/thumbnail/")
+                image_storage_service.delete_image(thumb_path)
+                mmwave_path = frame.image_path.replace("/main/", "/mmwave/")
+                image_storage_service.delete_image(mmwave_path)
+                await self.session.delete(frame)
+
+            video_record = existing_record
+        else:
+            stored_name = f"{uuid.uuid4()}{Path(original_name).suffix}"
+            file_path = video_dir / stored_name
+            file_path.write_bytes(content)
+
+            video_record = VideoFileRecord(
+                original_name=original_name,
+                stored_name=stored_name,
+                file_path=str(file_path),
+                file_size=len(content),
+                file_type=file.content_type,
+                upload_time=datetime.now(),
+            )
+            self.session.add(video_record)
+
+        await self.session.flush()
         assert video_record.id is not None
 
         process_record = VideoProcessRecord(
