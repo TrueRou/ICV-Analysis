@@ -16,7 +16,6 @@
 | `lidar-parser/parse_c32.py` | 解析单个 PCAP（默认 `lidar-parser/lidar.pcap`） |
 | `player.py` | 大 CSV 流式点云回放（Open3D） |
 | `fusion.py` | 将 LiDAR 点云投影到视频帧（OpenCV + 时间同步 + 调参面板） |
-| `test/gen_test_data.py` | 生成模拟测试数据（单帧 / 多帧） |
 | `lidar/` | 原始 PCAP 数据目录 |
 | `lidar/output/` | 解析得到的 CSV 输出目录 |
 | `video/` | 视频输入目录 |
@@ -158,25 +157,8 @@ python fusion.py lidar-parser/output.csv video/162906_正前_000.mp4
 
 ---
 
-## 7. 测试数据
 
-```bash
-python test/gen_test_data.py
-```
-
-执行后会在当前工作目录生成：
-- `test_lidar_single.csv`
-- `test_lidar_multi.csv`
-
-可直接用来验证回放：
-
-```bash
-python player.py test_lidar_multi.csv intensity 0.1
-```
-
----
-
-## 8. 常见问题
+## 7. 常见问题
 
 ### Q1: open3d 安装失败
 
@@ -187,7 +169,7 @@ pip install open3d -i https://pypi.tuna.tsinghua.edu.cn/simple
 ### Q2: 播放窗口闪退或黑屏
 
 - 检查显卡驱动和 OpenGL 支持。
-- 先用 `test/gen_test_data.py` 生成的测试文件排除数据问题。
+- 先用 `lidar-parser/output.csv` 或 `lidar/output/*.csv` 排除数据问题。
 
 ### Q3: 融合时看不到点
 
