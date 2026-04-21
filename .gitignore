@@ -60,6 +60,7 @@ venv/
 
 # IDE files
 .idea/
+.vscode/
 
 # Large raw videos (do not push)
 video/
