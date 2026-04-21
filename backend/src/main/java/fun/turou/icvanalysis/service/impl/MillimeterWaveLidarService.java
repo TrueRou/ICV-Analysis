@@ -198,7 +198,8 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     builder.distLat = extractDistLat(frame.data);
                     builder.vrelLong = extractVrelLong(frame.data);
                     builder.vrelLat = extractVrelLat(frame.data);
-                    builder.dynProp = extractUInt8(frame.data, 6);
+                    // DynProp: bit 48-50, 3 bits
+                    builder.dynProp = extractUInt8(frame.data, 6) & 0x07;
                     builder.rcs = extractRcs(frame.data);
                 }
                 case MSG_OBJ_QUALITY -> {
@@ -208,15 +209,36 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
+                        // distLongRms: bit 11-15, 5 bits
                         builder.distLongRms = extractUInt8(frame.data, 1) & 0x1F;
-                        builder.distLatRms = (extractUInt8(frame.data, 1) >> 5) & 0x07;
-                        builder.vrelLongRms = extractUInt8(frame.data, 2) & 0x1F;
-                        builder.vrelLatRms = (extractUInt8(frame.data, 2) >> 5) & 0x07;
-                        builder.arelLongRms = extractUInt8(frame.data, 4) & 0x1F;
-                        builder.arelLatRms = (extractUInt8(frame.data, 4) >> 5) & 0x07;
-                        builder.orientationRms = extractUInt8(frame.data, 5) & 0x1F;
-                        builder.probOfExist = (extractUInt8(frame.data, 6) >> 2) & 0x07;
-                        builder.measState = extractUInt8(frame.data, 6) & 0x03;
+
+                        // distLatRms: bit 8-10、22-23, 5 bits
+                        builder.distLatRms = ((extractUInt8(frame.data, 1) >> 5) & 0x07) |
+                                ((extractUInt8(frame.data, 2) >> 6) & 0x03) << 3;
+
+                        // vrelLongRms: bit 17-21, 5 bits
+                        builder.vrelLongRms = (extractUInt8(frame.data, 2) >> 1) & 0x1F;
+
+                        // vrelLatRms: bit 16、28-31, 5 bits
+                        builder.vrelLatRms = (extractUInt8(frame.data, 2) & 0x01) |
+                                ((extractUInt8(frame.data, 3) >> 4) & 0x0F) << 1;
+
+                        // arelLongRms: bit 24-27、39, 5 bits
+                        builder.arelLongRms = (extractUInt8(frame.data, 3) & 0x0F) |
+                                ((extractUInt8(frame.data, 4) >> 7) & 0x01) << 4;
+
+                        // arelLatRms: bit 34-38, 5 bits
+                        builder.arelLatRms = (extractUInt8(frame.data, 4) >> 2) & 0x1F;
+
+                        // orientationRms: bit 32-33、45-47, 5 bits
+                        builder.orientationRms = (extractUInt8(frame.data, 4) & 0x03) |
+                                ((extractUInt8(frame.data, 5) >> 5) & 0x07) << 2;
+
+                        // probOfExist: bit 53-55, 3 bits
+                        builder.probOfExist = (extractUInt8(frame.data, 6) >> 5) & 0x07;
+
+                        // measState: bit 50-52, 3 bits
+                        builder.measState = (extractUInt8(frame.data, 6) >> 2) & 0x07;
                     }
                 }
                 case MSG_OBJ_EXTENDED -> {
@@ -231,7 +253,8 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                         builder.orientationAngle = extractOrientationAngle(frame.data);
                         builder.objectLength = extractObjectLength(frame.data);
                         builder.objectWidth = extractObjectWidth(frame.data);
-                        builder.objectClass = extractUInt8(frame.data, 7) & 0x07;
+                        // objectClass: bit 24-26, 3 bits -> byte[3] bit 0-2
+                        builder.objectClass = extractUInt8(frame.data, 3) & 0x07;
                     }
                 }
                 case MSG_OBJ_WARNING -> {
@@ -241,7 +264,8 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
-                        builder.collisionWarning = extractUInt8(frame.data, 2) & 0x03;
+                        // collisionWarning: bit 8-15, 8 bits -> byte[1]全部
+                        builder.collisionWarning = extractUInt8(frame.data, 1);
                     }
                 }
             }
@@ -276,35 +300,31 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         return canId - (sensorId * 0x10);
     }
 
-    // 数据提取辅助方法 - 大端序格式
+    // 数据提取辅助方法 - Motorola大端序格式
     // 物理值 = 原始值 * 解析度 + 偏移量
     
     // Object_1_General (0x60B)
-    // Object_DistLong: bit 19-31, 13 bits, res=0.2, offset=-500
+    // Object_DistLong: bit 8-15、19-23, 13 bits, res=0.2, offset=-500
     private Double extractDistLong(byte[] data) {
-        // bit 19-31: byte1[4:0] + byte2[7:3]
-        int raw = ((data[1] & 0x1F) << 8 | (data[2] & 0xFF)) >> 3;
+        int raw = ((data[1] & 0xFF) << 5) | ((data[2] & 0xFF) >> 3);
         return raw * 0.2 - 500.0;
     }
 
-    // Object_DistLat: bit 24-34, 11 bits, res=0.2, offset=-204.6
+    // Object_DistLat: bit 16-18、24-31, 11 bits, res=0.2, offset=-204.6
     private Double extractDistLat(byte[] data) {
-        // bit 24-34: byte2[7:0] + byte3[7:5]
-        int raw = ((data[2] & 0x07) << 8 | (data[3] & 0xFF)) >> 5;
+        int raw = ((data[2] & 0x07) << 8) | (data[3] & 0xFF);
         return raw * 0.2 - 204.6;
     }
 
-    // Object_VrelLong: bit 46-55, 10 bits, res=0.25, offset=-128
+    // Object_VrelLong: bit 32-39、46-47, 10 bits, res=0.25, offset=-128
     private Double extractVrelLong(byte[] data) {
-        // bit 46-55: byte5[7:6] + byte6[7:0]
-        int raw = ((data[5] & 0x03) << 8 | (data[6] & 0xFF)) >> 6;
+        int raw = ((data[4] & 0xFF) << 2) | (((data[5] & 0xFF) >> 6) & 0x03);
         return raw * 0.25 - 128.0;
     }
 
-    // Object_VrelLat: bit 53-61, 9 bits, res=0.25, offset=-64
+    // Object_VrelLat: bit 40-45、53-55, 9 bits, res=0.25, offset=-64
     private Double extractVrelLat(byte[] data) {
-        // bit 53-61: byte6[5:0] + byte7[7:5]
-        int raw = ((data[6] & 0x3F) << 8 | (data[7] & 0xFF)) >> 5;
+        int raw = ((data[5] & 0x3F) << 3) | (((data[6] & 0xFF) >> 5) & 0x07);
         return raw * 0.25 - 64.0;
     }
 
@@ -315,24 +335,21 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     }
 
     // Object_3_Extended (0x60D)
-    // Object_ArelLong: bit 21-31, 11 bits, res=0.01, offset=-10
+    // Object_ArelLong: bit 8-15、19-23, 11 bits, res=0.01, offset=-10
     private Double extractArelLong(byte[] data) {
-        // bit 21-31: byte2[7:6] + byte3[7:0]
-        int raw = ((data[2] & 0x03) << 8 | (data[3] & 0xFF)) >> 6;
+        int raw = ((data[1] & 0xFF) << 3) | (((data[2] & 0xFF) >> 5) & 0x07);
         return raw * 0.01 - 10.0;
     }
 
-    // Object_ArelLat: bit 28-36, 9 bits, res=0.01, offset=-2.5
+    // Object_ArelLat: bit 16-20、28-31, 9 bits, res=0.01, offset=-2.5
     private Double extractArelLat(byte[] data) {
-        // bit 28-36: byte3[5:0] + byte4[7:4]
-        int raw = ((data[3] & 0x3F) << 8 | (data[4] & 0xFF)) >> 4;
+        int raw = ((data[2] & 0x1F) << 4) | (((data[3] & 0xFF) >> 4) & 0x0F);
         return raw * 0.01 - 2.5;
     }
 
-    // Object_OrientationAngle: bit 46-55, 10 bits, res=0.4, offset=-180
+    // Object_OrientationAngle: bit 32-39、46-47, 10 bits, res=0.4, offset=-180
     private Double extractOrientationAngle(byte[] data) {
-        // bit 46-55: byte5[7:6] + byte6[7:0]
-        int raw = ((data[5] & 0x03) << 8 | (data[6] & 0xFF)) >> 6;
+        int raw = ((data[4] & 0xFF) << 2) | (((data[5] & 0xFF) >> 6) & 0x03);
         return raw * 0.4 - 180.0;
     }
 
@@ -347,6 +364,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         int raw = data[7] & 0xFF;
         return raw * 0.2;
     }
+
     // 提取无符号8位整数
     private int extractUInt8(byte[] data, int offset) {
         return data[offset] & 0xFF;
