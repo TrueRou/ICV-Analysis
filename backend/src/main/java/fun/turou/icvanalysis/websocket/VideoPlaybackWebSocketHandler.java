@@ -91,6 +91,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             case "stop" -> handleStop(sessionId);
             case "seek" -> handleSeek(sessionId, cmd.seekFrame != null ? cmd.seekFrame : 0);
             case "switchCamera" -> handleSwitchCamera(sessionId, cmd.position);
+            case "switchVariant" -> handleSwitchVariant(sessionId, cmd.variant);
             default -> sendError(session, "未知命令: " + cmd.action);
         }
     }
@@ -254,6 +255,13 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    private void handleSwitchVariant(String sessionId, String variant) {
+        PlaybackSession ps = sessions.get(sessionId);
+        if (ps != null && variant != null) {
+            ps.switchVariant(variant);
+        }
+    }
+
     // --- GNSS matching ---
 
     private long toEpochMs(LocalDateTime ldt) {
@@ -389,7 +397,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         session.sendMessage(new TextMessage(objectMapper.writeValueAsString(resp)));
     }
 
-    private BinaryMessage buildAggregatedPacket(PlaybackFrameMessage message, PlaybackFrame frame, String mainCameraPosition)
+    private BinaryMessage buildAggregatedPacket(PlaybackFrameMessage message, PlaybackFrame frame, String mainCameraPosition, String variant)
             throws IOException {
         String metadataJson = objectMapper.writeValueAsString(message);
         byte[] metadataBytes = metadataJson.getBytes(StandardCharsets.UTF_8);
@@ -397,10 +405,15 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         byte[][] images = new byte[FIXED_IMAGE_SLOTS][];
         Arrays.fill(images, new byte[0]);
 
-        // slot 0: main camera at full resolution (main variant)
+        // slot 0: main camera — use requested variant with fallback to main
         String mainPath = frame.cameraImagePaths().get(mainCameraPosition);
         if (mainPath != null && !mainPath.isBlank()) {
-            images[0] = readImageBytesOrEmpty(mainPath);
+            if (!"main".equals(variant)) {
+                byte[] variantBytes = readVariantImageBytesOrEmpty(mainPath, variant);
+                images[0] = variantBytes.length > 0 ? variantBytes : readImageBytesOrEmpty(mainPath);
+            } else {
+                images[0] = readImageBytesOrEmpty(mainPath);
+            }
         }
 
         // slots 1-6: all 6 positions as thumbnails
@@ -466,7 +479,8 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             Integer fps,
             Integer seekFrame,
             String gnssStartTime,
-            String position
+            String position,
+            String variant
     ) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -517,6 +531,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         private volatile int frameSeq = 0;
         private volatile long wallClockBaseMs;
         private volatile String mainCameraPosition;
+        private volatile String currentVariant = "main";
         private ScheduledExecutorService executor;
         private ScheduledFuture<?> scheduledTask;
 
@@ -529,6 +544,10 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
         void switchCamera(String position) {
             this.mainCameraPosition = position;
+        }
+
+        void switchVariant(String variant) {
+            this.currentVariant = variant;
         }
 
         void start() {
@@ -640,7 +659,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
                         frame.frameIndex(), frame.totalFrames(), frame.timestamp(),
                         frame.gnss(), state
                 );
-                BinaryMessage packet = buildAggregatedPacket(msg, frame, mainCameraPosition);
+                BinaryMessage packet = buildAggregatedPacket(msg, frame, mainCameraPosition, currentVariant);
                 session.sendMessage(packet);
             } catch (IOException | IllegalStateException e) {
                 log.warn("发送回放帧失败: {}", e.getMessage());

@@ -35,12 +35,13 @@ export interface PlaybackReadyInfo {
 }
 
 interface PlaybackCommand {
-  action: 'start' | 'pause' | 'resume' | 'stop' | 'seek' | 'switchCamera'
+  action: 'start' | 'pause' | 'resume' | 'stop' | 'seek' | 'switchCamera' | 'switchVariant'
   videoId?: number
   fps?: number
   seekFrame?: number
   gnssStartTime?: string
   position?: string
+  variant?: string
 }
 
 const PACKET_MAGIC = 0x50424B32 // PBK2
@@ -70,6 +71,7 @@ export const usePlaybackWs = () => {
   const errorMessage = ref('')
   const playbackInfo = ref<PlaybackReadyInfo | null>(null)
   const mainPosition = ref<string>('正前')
+  const currentVariant = ref<string>('main')
 
   let socket: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -297,6 +299,7 @@ export const usePlaybackWs = () => {
     currentFrameBuffer.value = null
     resetSurroundBuffers()
     playbackInfo.value = null
+    currentVariant.value = 'main'
     sendCommand({ action: 'start', videoId, fps, gnssStartTime })
   }
 
@@ -308,6 +311,10 @@ export const usePlaybackWs = () => {
     mainPosition.value = position
     sendCommand({ action: 'switchCamera', position })
   }
+  const switchVariant = (variant: string) => {
+    currentVariant.value = variant
+    sendCommand({ action: 'switchVariant', variant })
+  }
 
   return {
     status,
@@ -318,6 +325,7 @@ export const usePlaybackWs = () => {
     errorMessage,
     playbackInfo,
     mainPosition,
+    currentVariant,
     connect,
     disconnect,
     sendCommand,
@@ -327,5 +335,6 @@ export const usePlaybackWs = () => {
     stop,
     seek,
     switchCamera,
+    switchVariant,
   }
 }

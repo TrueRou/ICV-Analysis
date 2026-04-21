@@ -22,19 +22,6 @@ DYN_PROP_COLORS: dict[int, tuple[int, int, int]] = {
 _DEFAULT_COLOR = (128, 128, 128)
 
 
-def _simple_project(
-    dist_long: float,
-    dist_lat: float,
-    w: int,
-    h: int,
-) -> tuple[float, float] | None:
-    nx = dist_lat / 100.0
-    ny = dist_long / 200.0
-    cx = w * 0.5 + nx * w * 0.4
-    cy = h * 0.8 - ny * h * 0.7
-    return (max(0.0, min(cx, float(w))), max(0.0, min(cy, float(h))))
-
-
 def draw_mmwave_overlay(
     frame: np.ndarray,
     objects: list[MmWaveObject],
@@ -49,8 +36,6 @@ def draw_mmwave_overlay(
         distance = math.sqrt(obj.dist_long ** 2 + obj.dist_lat ** 2)
 
         pt = transformer.lidar_to_image(obj.dist_long, obj.dist_lat, image_width=w, image_height=h)
-        if pt is None:
-            pt = _simple_project(obj.dist_long, obj.dist_lat, w, h)
         if pt is None:
             continue
 

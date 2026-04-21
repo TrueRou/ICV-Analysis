@@ -29,6 +29,12 @@ let renderRafId: number | null = null
 let renderDelayTimer: ReturnType<typeof setTimeout> | null = null
 let lastFrameRenderedAt = 0
 
+const VARIANT_OPTIONS = [
+  { label: '原始', value: 'main' },
+  { label: '毫米波', value: 'mmwave' },
+  { label: '激光', value: 'laser' },
+] as const
+
 const videoGnssMatched = computed(() => {
   const info = monitor.videoPlaybackInfo.value
   if (!info) return null
@@ -278,6 +284,18 @@ function formatDuration(ms: number) {
               >
                 {{ isVideoPaused ? '▶' : '⏸' }}
               </button>
+
+              <div v-if="isVideoPlaying" class="variant-switcher">
+                <button
+                  v-for="opt in VARIANT_OPTIONS"
+                  :key="opt.value"
+                  class="variant-switcher__btn"
+                  :class="{ 'variant-switcher__btn--active': monitor.currentVariant.value === opt.value }"
+                  @click="monitor.switchVariant(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
 
               <div class="video-area__meta">
                 <template v-if="monitor.videoPlaybackInfo.value">
@@ -576,6 +594,34 @@ function formatDuration(ms: number) {
   color: #fff;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.variant-switcher {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.variant-switcher__btn {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.variant-switcher__btn:hover {
+  color: #e2e8f0;
+}
+
+.variant-switcher__btn--active {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
 }
 
 .video-area__frame {

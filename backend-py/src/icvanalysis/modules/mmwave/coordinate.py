@@ -42,12 +42,13 @@ class CoordinateTransformer:
         image_width: int = 1920,
         image_height: int = 1080,
     ) -> tuple[float, float] | None:
-        world_point = self.lidar_pos + np.array([dist_long, dist_lat, height])
+        # coordinate system: (lateral, forward, height)
+        world_point = self.lidar_pos + np.array([dist_lat, dist_long, height])
         relative = world_point - self.camera_pos
         camera_point = np.array([
-            relative[1],
-            -relative[2],
             relative[0],
+            -relative[2],
+            relative[1],
         ])
 
         if camera_point[2] <= 0:
