@@ -324,6 +324,9 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   // Video playback controls
   function startVideoPlayback(videoId: number, gnssStartTime?: string) {
     currentTrackPointIndex.value = 0
+    if (!allPoints.value.length) {
+      loadAllGnssData()
+    }
     playbackWs.connect()
     const waitAndStart = setInterval(() => {
       if (playbackWs.status.value === 'connected') {
@@ -498,7 +501,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
   )
 
   onMounted(async () => {
-    await Promise.all([loadAllGnssData(), loadVideoFiles()])
+    await loadVideoFiles()
   })
 
   onBeforeUnmount(() => {

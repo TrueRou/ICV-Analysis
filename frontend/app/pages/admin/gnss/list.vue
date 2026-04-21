@@ -109,7 +109,6 @@ const auth = useAuth()
 const loading = ref(false)
 const clearing = ref(false)
 const records = ref<GnssData[]>([])
-const allRecords = ref<GnssData[]>([])
 const query = reactive({
   startTime: '',
   endTime: '',
@@ -147,8 +146,7 @@ const formatSpeedKmh = (speedMs?: number | null) => {
 }
 
 const refreshPage = () => {
-  const start = (query.page - 1) * query.pageSize
-  records.value = allRecords.value.slice(start, start + query.pageSize)
+  loadData()
 }
 
 const loadData = async () => {
@@ -159,11 +157,14 @@ const loadData = async () => {
 
   loading.value = true
   try {
-    allRecords.value = query.startTime && query.endTime
-      ? await api.listGnssDataByTimeRange(query.startTime, query.endTime)
-      : await api.listAllGnssData()
-    query.total = allRecords.value.length
-    refreshPage()
+    const result = await api.listGnssDataPaged({
+      startTime: query.startTime || undefined,
+      endTime: query.endTime || undefined,
+      page: query.page,
+      pageSize: query.pageSize,
+    })
+    records.value = result.items
+    query.total = result.total
   }
   catch (error: any) {
     records.value = []

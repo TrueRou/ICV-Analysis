@@ -97,33 +97,17 @@ interface LoginLogResponse {
 interface LaserLidarImportResponse {
   scanId: number
   captureFile: string
-  importedPackets: number
-  importedPoints: number
   importedFrames: number
-  observedDifopPackets: number
-  motorRpm: number
-  horizontalCorrectionA1Deg: number
-  horizontalCorrectionA2Deg: number
-  horizontalCorrectionA3Deg: number
-  horizontalCorrectionA4Deg: number
-  echoMode: string
+  importedPoints: number
+  downsampleRatio: number
 }
 
 interface LaserLidarScanResponse {
   id: number
   captureFile: string
-  motorRpm: number
-  echoMode: string
-  horizontalCorrectionA1Deg: number
-  horizontalCorrectionA2Deg: number
-  horizontalCorrectionA3Deg: number
-  horizontalCorrectionA4Deg: number
-  importedPackets: number
-  importedPoints: number
   importedFrames: number
-  observedDifopPackets: number
-  startedAt: string
-  endedAt: string
+  importedPoints: number
+  downsampleRatio: number
   createdAt: string
 }
 
@@ -131,38 +115,20 @@ interface LaserLidarFrameResponse {
   id: number
   scanId: number
   frameIndex: number
-  packetIndex: number
   pointCount: number
-  packetUtcTime: string
-  pcapTimestamp: string
-  azimuthStartDeg: number
-  azimuthEndDeg: number
-  createdAt: string
+  timestampStart: number
+  timestampEnd: number
 }
 
 interface LaserLidarPointResponse {
   id: number
   scanId: number
   frameId: number
-  packetIndex: number
-  blockIndex: number
-  channelIndex: number
-  returnIndex: number
-  echoMode: string
-  deviceTimestampUs: number
-  packetUtcTime: string
-  firingTimeUtc: string
-  realTimestampUs: number
-  rawDistance: number
-  distanceMeters: number
+  timestamp: number
+  x: number
+  y: number
+  z: number
   intensity: number
-  relativeAzimuthDeg: number
-  horizontalCorrectionDeg: number
-  correctedAzimuthDeg: number
-  verticalAngleDeg: number
-  xxMeters: number
-  yyMeters: number
-  zzMeters: number
 }
 
 // GNSS 类型定义 - 直接对应后端 Entity
@@ -544,11 +510,11 @@ export const useICVApi = () => {
   /**
    * 导入 PCAP 文件
    */
-  const importLidarPcap = async (file: File, maxPackets?: number): Promise<LaserLidarImportResponse> => {
+  const importLidarPcap = async (file: File, downsampleRatio?: number): Promise<LaserLidarImportResponse> => {
     const formData = new FormData()
     formData.append('pcapFile', file)
-    if (maxPackets) {
-      formData.append('maxPackets', String(maxPackets))
+    if (downsampleRatio && downsampleRatio > 1) {
+      formData.append('downsampleRatio', String(downsampleRatio))
     }
 
     const response = await authorizedFetch(`${baseURL}/lidar/laser/import`, {
@@ -622,18 +588,16 @@ export const useICVApi = () => {
   const listLidarPoints = async (params: {
     scanId?: number
     frameId?: number
-    channelIndex?: number
-    startTime?: string
-    endTime?: string
+    startTime?: number
+    endTime?: number
     page?: number
     pageSize?: number
   }): Promise<PageResponse<LaserLidarPointResponse>> => {
     const query = new URLSearchParams()
     if (params.scanId) query.append('scanId', String(params.scanId))
     if (params.frameId) query.append('frameId', String(params.frameId))
-    if (params.channelIndex !== undefined) query.append('channelIndex', String(params.channelIndex))
-    if (params.startTime) query.append('startTime', params.startTime)
-    if (params.endTime) query.append('endTime', params.endTime)
+    if (params.startTime !== undefined) query.append('startTime', String(params.startTime))
+    if (params.endTime !== undefined) query.append('endTime', String(params.endTime))
     query.append('page', String(params.page || 1))
     query.append('size', String(params.pageSize || 100))
 
@@ -668,10 +632,34 @@ export const useICVApi = () => {
   }
 
   /**
-   * 获取所有 GNSS 数据（注意：后端暂无分页）
+   * 获取所有 GNSS 数据
    */
   const listAllGnssData = async (): Promise<GnssData[]> => {
     return request<GnssData[]>('/gnss/data')
+  }
+
+  /**
+   * 分页查询 GNSS 数据
+   */
+  const listGnssDataPaged = async (params: {
+    startTime?: string
+    endTime?: string
+    page?: number
+    pageSize?: number
+  }): Promise<PageResponse<GnssData>> => {
+    const query = new URLSearchParams()
+    if (params.startTime) query.append('startTime', params.startTime)
+    if (params.endTime) query.append('endTime', params.endTime)
+    query.append('page', String(params.page ?? 1))
+    query.append('size', String(params.pageSize ?? 20))
+    return request<PageResponse<GnssData>>(`/gnss/data/paged?${query}`)
+  }
+
+  /**
+   * 获取 GNSS 数据总数
+   */
+  const getGnssDataCount = async (): Promise<number> => {
+    return request<number>('/gnss/data/count')
   }
 
   /**
@@ -961,6 +949,8 @@ export const useICVApi = () => {
     // GNSS
     uploadGnssFile,
     listAllGnssData,
+    listGnssDataPaged,
+    getGnssDataCount,
     getGnssDataById,
     listGnssDataByTimeRange,
     deleteAllGnssData,

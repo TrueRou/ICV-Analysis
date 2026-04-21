@@ -9,11 +9,7 @@ import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
 
 import java.io.Serial;
-import java.time.LocalDateTime;
 
-/**
- * 激光雷达帧实体。
- */
 @Accessors(chain = true)
 @Data(staticConstructor = "create")
 @EqualsAndHashCode(callSuper = true)
@@ -30,13 +26,9 @@ public class LaserLidarFrame extends Model<LaserLidarFrame> {
 
     private Integer frameIndex;
 
-    private Integer packetIndex;
-
     private Integer pointCount;
 
-    private LocalDateTime pcapTimestamp;
+    private Double timestampStart;
 
-    private Double azimuthStartDeg;
-
-    private Double azimuthEndDeg;
+    private Double timestampEnd;
 }

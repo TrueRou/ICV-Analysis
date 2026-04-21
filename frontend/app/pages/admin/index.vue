@@ -50,13 +50,13 @@ const stats = reactive({
 const loadDashboard = async () => {
   loading.value = true
   try {
-    const [scans, gnss] = await Promise.all([
+    const [scans, gnssCount] = await Promise.all([
       api.listLidarScans({ page: 1, pageSize: 1 }),
-      api.listAllGnssData()
+      api.getGnssDataCount()
     ])
 
     stats.scanTotal = scans.total || 0
-    stats.gnssTotal = gnss.length || 0
+    stats.gnssTotal = gnssCount || 0
 
     const firstScan = scans.items?.[0]
     if (firstScan?.id) {

@@ -10,8 +10,8 @@
         </template>
 
         <ElForm label-width="120px" class="import-form">
-          <ElFormItem label="最大包数">
-            <ElInputNumber v-model="form.maxPackets" :min="0" />
+          <ElFormItem label="抽稀比例">
+            <ElInputNumber v-model="form.downsampleRatio" :min="1" />
           </ElFormItem>
           <ElFormItem label="数据文件">
             <ElUpload
@@ -42,11 +42,9 @@
         <ElDescriptions :column="1" border>
           <ElDescriptionsItem label="Scan ID">{{ result?.scanId ?? '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="采集文件">{{ result?.captureFile ?? '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="导入包数">{{ result?.importedPackets ?? '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="导入帧数">{{ result?.importedFrames ?? '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="导入点数">{{ result?.importedPoints ?? '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="电机转速">{{ result?.motorRpm ?? '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="回波模式">{{ result?.echoMode ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="抽稀比例">{{ result?.downsampleRatio ?? '-' }}</ElDescriptionsItem>
         </ElDescriptions>
       </ElCard>
     </ElCol>
@@ -80,7 +78,7 @@ const file = ref<File | null>(null)
 const result = ref<LaserLidarImportResponse | null>(null)
 
 const form = reactive({
-  maxPackets: 0
+  downsampleRatio: 1
 })
 
 const handleFileChange: UploadProps['onChange'] = (uploadFile) => {
@@ -106,7 +104,7 @@ const submitImport = async () => {
   try {
     result.value = await api.importLidarPcap(
       file.value,
-      form.maxPackets > 0 ? form.maxPackets : undefined
+      form.downsampleRatio > 1 ? form.downsampleRatio : undefined
     )
     ElMessage.success('数据导入成功')
   }
@@ -119,7 +117,7 @@ const submitImport = async () => {
 }
 
 const resetForm = () => {
-  form.maxPackets = 0
+  form.downsampleRatio = 1
   file.value = null
   result.value = null
   uploadRef.value?.clearFiles()

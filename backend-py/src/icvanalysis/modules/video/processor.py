@@ -10,6 +10,9 @@ import numpy as np
 from loguru import logger
 
 from icvanalysis.infra import settings
+from icvanalysis.modules.laser.coordinate import LaserFusionTransformer
+from icvanalysis.modules.laser.matcher import LaserFrameMatcher
+from icvanalysis.modules.laser.renderer import draw_laser_overlay
 from icvanalysis.modules.mmwave.coordinate import CoordinateTransformer
 from icvanalysis.modules.mmwave.matcher import TimeMatcher
 from icvanalysis.modules.mmwave.renderer import draw_mmwave_overlay
@@ -82,6 +85,8 @@ class VideoFrameProcessor:
         file_mtime: int | None = None,
         variants: list[FrameVariantConfig] | None = None,
         mmwave_matcher: TimeMatcher | None = None,
+        laser_matcher: LaserFrameMatcher | None = None,
+        laser_transformer: LaserFusionTransformer | None = None,
     ):
         self.camera_id = camera_id
         self.compression_quality = compression_quality or settings.video_compression_quality
@@ -90,6 +95,8 @@ class VideoFrameProcessor:
         self.variants = variants or DEFAULT_VARIANTS
         self.mmwave_matcher = mmwave_matcher
         self.mmwave_transformer = CoordinateTransformer() if mmwave_matcher else None
+        self.laser_matcher = laser_matcher
+        self.laser_transformer = laser_transformer
         self._cancelled = False
 
     def cancel(self):
@@ -148,6 +155,29 @@ class VideoFrameProcessor:
             image_format="jpg", width=tw, height=th,
             image_bytes=image_bytes, image_size=len(image_bytes),
             frame_uuid=frame_uuid, variant="mmwave",
+        )
+
+    def _produce_laser_variant(
+        self, frame: np.ndarray, abs_ts_s: float, frame_uuid: str,
+        camera_id: str, frame_number: int, timestamp_ms: int, frame_datetime: datetime,
+    ) -> FrameData | None:
+        assert self.laser_matcher is not None and self.laser_transformer is not None
+        matched = self.laser_matcher.match(abs_ts_s)
+        if not matched:
+            return None
+        overlay = draw_laser_overlay(frame.copy(), matched.xyz, matched.intensities, self.laser_transformer)
+        tw, th = 1280, 720
+        overlay = cv2.resize(overlay, (tw, th), interpolation=cv2.INTER_AREA)
+        success, encoded = cv2.imencode(".jpg", overlay, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if not success:
+            return None
+        image_bytes = encoded.tobytes()
+        return FrameData(
+            camera_id=camera_id, frame_number=frame_number,
+            timestamp_ms=timestamp_ms, frame_datetime=frame_datetime,
+            image_format="jpg", width=tw, height=th,
+            image_bytes=image_bytes, image_size=len(image_bytes),
+            frame_uuid=frame_uuid, variant="laser",
         )
 
     def process_video(self, video_path: str, on_frame: Callable[[list[FrameData]], None]) -> ProcessingStats:
@@ -219,6 +249,14 @@ class VideoFrameProcessor:
                         )
                         if mmwave_fd:
                             variants.append(mmwave_fd)
+                    if self.laser_matcher:
+                        abs_ts_s = frame_dt.timestamp()
+                        laser_fd = self._produce_laser_variant(
+                            frame, abs_ts_s, frame_uuid, self.camera_id,
+                            frame_count, timestamp_ms, frame_dt,
+                        )
+                        if laser_fd:
+                            variants.append(laser_fd)
                     if variants:
                         on_frame(variants)
                         stats.processed_frames += 1

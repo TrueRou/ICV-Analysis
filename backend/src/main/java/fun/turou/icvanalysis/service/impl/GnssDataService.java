@@ -1,10 +1,12 @@
 package fun.turou.icvanalysis.service.impl;
 
+import com.mybatisflex.core.query.QueryCondition;
 import com.mybatisflex.core.query.QueryWrapper;
 import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.mapper.GnssDataMapper;
 import fun.turou.icvanalysis.payload.GnssParseResult;
+import fun.turou.icvanalysis.payload.common.PageResponse;
 import fun.turou.icvanalysis.service.IGnssParserService;
 import fun.turou.icvanalysis.service.IGnssDataService;
 import lombok.RequiredArgsConstructor;
@@ -242,6 +244,43 @@ public class GnssDataService implements IGnssDataService {
     @Override
     public List<GnssData> listAll() {
         return gnssDataMapper.selectAll();
+    }
+
+    @Override
+    public PageResponse<GnssData> listPaged(String startTime, String endTime, int page, int size) {
+        QueryCondition condition = null;
+        if (startTime != null && !startTime.isBlank()) {
+            condition = GNSS_DATA.TIMESTAMP.ge(parseDateTime(startTime));
+        }
+        if (endTime != null && !endTime.isBlank()) {
+            QueryCondition endCond = GNSS_DATA.TIMESTAMP.le(parseDateTime(endTime));
+            condition = condition == null ? endCond : condition.and(endCond);
+        }
+
+        List<GnssData> all = condition == null
+                ? gnssDataMapper.selectAll()
+                : gnssDataMapper.selectListByCondition(condition);
+        all.sort((a, b) -> {
+            if (a.getTimestamp() == null || b.getTimestamp() == null) return 0;
+            return b.getTimestamp().compareTo(a.getTimestamp());
+        });
+
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.max(size, 1);
+        int fromIndex = Math.min((safePage - 1) * safeSize, all.size());
+        int toIndex = Math.min(fromIndex + safeSize, all.size());
+
+        PageResponse<GnssData> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal((long) all.size());
+        response.setItems(all.subList(fromIndex, toIndex));
+        return response;
+    }
+
+    @Override
+    public long count() {
+        return gnssDataMapper.selectCountByCondition(GNSS_DATA.ID.ge(0));
     }
 
     @Override

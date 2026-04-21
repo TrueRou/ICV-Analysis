@@ -10,9 +10,6 @@ import lombok.experimental.Accessors;
 
 import java.io.Serial;
 
-/**
- * 激光雷达点云明细实体。
- */
 @Accessors(chain = true)
 @Data(staticConstructor = "create")
 @EqualsAndHashCode(callSuper = true)
@@ -29,37 +26,13 @@ public class LaserLidarPoint extends Model<LaserLidarPoint> {
 
     private Integer frameId;
 
-    private Integer packetIndex;
+    private Double timestamp;
 
-    private Integer blockIndex;
+    private Double x;
 
-    private Integer channelIndex;
+    private Double y;
 
-    private Integer returnIndex;
-
-    private Long deviceTimestampUs;
-
-    private Double channelFiringOffsetUs;
-
-    private Long realTimestampUs;
-
-    private Integer rawDistance;
-
-    private Double distanceMeters;
+    private Double z;
 
     private Integer intensity;
-
-    private Double relativeAzimuthDeg;
-
-    private Double horizontalCorrectionDeg;
-
-    private Double correctedAzimuthDeg;
-
-    private Double verticalAngleDeg;
-
-    private Double xMeters;
-
-    private Double yMeters;
-
-    private Double zMeters;
 }

@@ -6,9 +6,13 @@ import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.internal.exception.ICVAnalysisException;
 import fun.turou.icvanalysis.payload.GnssParseResult;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
+import fun.turou.icvanalysis.payload.common.PageResponse;
 import fun.turou.icvanalysis.service.IGnssDataService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -29,6 +33,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @RequestMapping("/gnss")
 @SaCheckLogin
+@Validated
 public class GnssDataController {
 
     private final IGnssDataService gnssDataService;
@@ -74,6 +79,20 @@ public class GnssDataController {
     public CommonResponse<List<GnssData>> listAll() {
         List<GnssData> dataList = gnssDataService.listAll();
         return CommonResponse.success(dataList);
+    }
+
+    @GetMapping("/data/paged")
+    public CommonResponse<PageResponse<GnssData>> listPaged(
+            @RequestParam(value = "startTime", required = false) String startTime,
+            @RequestParam(value = "endTime", required = false) String endTime,
+            @RequestParam(value = "page", defaultValue = "1") @Min(1) Integer page,
+            @RequestParam(value = "size", defaultValue = "20") @Min(1) @Max(1000) Integer size) {
+        return CommonResponse.success(gnssDataService.listPaged(startTime, endTime, page, size));
+    }
+
+    @GetMapping("/data/count")
+    public CommonResponse<Long> count() {
+        return CommonResponse.success(gnssDataService.count());
     }
 
     /**

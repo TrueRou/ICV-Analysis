@@ -28,10 +28,20 @@
     </ElForm>
 
     <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
-      <ElTableColumn prop="pcapTimestamp" label="时间" min-width="120" />
       <ElTableColumn prop="id" label="FrameID" width="120" />
+      <ElTableColumn prop="scanId" label="ScanID" width="120" />
       <ElTableColumn prop="frameIndex" label="帧索引" width="120" />
       <ElTableColumn prop="pointCount" label="点数" width="120" />
+      <ElTableColumn label="起始时间" min-width="160">
+        <template #default="{ row }">
+          {{ row.timestampStart ? new Date(row.timestampStart * 1000).toLocaleString() : '-' }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="结束时间" min-width="160">
+        <template #default="{ row }">
+          {{ row.timestampEnd ? new Date(row.timestampEnd * 1000).toLocaleString() : '-' }}
+        </template>
+      </ElTableColumn>
       <ElTableColumn label="功能菜单" width="120" fixed="right">
         <template #default="scope">
           <ElButton link type="primary" @click="router.push(`/admin/lidar/points?scanId=${scope.row.scanId}&frameId=${scope.row.id}`)">查看点数据</ElButton>
@@ -72,8 +82,8 @@ const total = ref(0)
 const exportingMode = ref<ExportMode | null>(null)
 
 const LIDAR_FRAME_FIELDS: Record<ExportMode, string[]> = {
-  summary: ['id', 'scan_id', 'frame_index', 'point_count', 'pcap_timestamp'],
-  detail: ['id', 'scan_id', 'frame_index', 'packet_index', 'point_count', 'pcap_timestamp', 'azimuth_start_deg', 'azimuth_end_deg']
+  summary: ['id', 'scan_id', 'frame_index', 'point_count', 'timestamp_start', 'timestamp_end'],
+  detail: ['id', 'scan_id', 'frame_index', 'point_count', 'timestamp_start', 'timestamp_end']
 }
 
 const query = reactive<any>({

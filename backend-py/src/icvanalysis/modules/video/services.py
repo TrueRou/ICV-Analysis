@@ -11,9 +11,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from icvanalysis.infra import settings
 from icvanalysis.infra.engine import get_db
-from icvanalysis.infra.models import MmWaveObject, ProcessStatus, VideoFileRecord, VideoFrameRecord, VideoProcessRecord
+from icvanalysis.infra.models import LaserLidarFrame, LaserLidarFusionConfig, LaserLidarPoint, MmWaveObject, ProcessStatus, VideoFileRecord, VideoFrameRecord, VideoProcessRecord
+from icvanalysis.modules.laser.coordinate import FusionConfig, LaserFusionTransformer
+from icvanalysis.modules.laser.matcher import FrameData as LaserFrameData, LaserFrameMatcher
 from icvanalysis.modules.mmwave.matcher import TimeMatcher
-from icvanalysis.modules.video.processor import FrameData, VideoFrameProcessor
+from icvanalysis.modules.video.processor import FrameData as VideoFrameData, VideoFrameProcessor
 from icvanalysis.modules.video.storage import image_storage_service
 
 _worker_task: asyncio.Task | None = None
@@ -39,6 +41,61 @@ async def _build_mmwave_matcher(session: AsyncSession, video_start: datetime, vi
         return None
     logger.info("加载 {} 条毫米波雷达对象用于叠加", len(objects))
     return TimeMatcher.build(objects)
+
+
+async def _build_laser_matcher(session: AsyncSession, video_start: datetime, video_end: datetime) -> tuple[LaserFrameMatcher | None, LaserFusionTransformer | None]:
+    start_ts = video_start.timestamp()
+    end_ts = video_end.timestamp()
+
+    frame_stmt = (
+        select(LaserLidarFrame)
+        .where(LaserLidarFrame.timestamp_end.is_not(None))  # type: ignore
+        .where(LaserLidarFrame.timestamp_start <= end_ts)  # type: ignore
+        .where(LaserLidarFrame.timestamp_end >= start_ts)  # type: ignore
+        .order_by(LaserLidarFrame.timestamp_start.asc())  # type: ignore
+    )
+    result = await session.exec(frame_stmt)
+    frames = list(result.all())
+    if not frames:
+        return None, None
+
+    frame_data_list: list[LaserFrameData] = []
+    for f in frames:
+        point_stmt = (
+            select(LaserLidarPoint)
+            .where(LaserLidarPoint.frame_id == f.id)
+            .order_by(LaserLidarPoint.timestamp.asc())  # type: ignore
+        )
+        pt_result = await session.exec(point_stmt)
+        points = list(pt_result.all())
+        if not points:
+            continue
+        import numpy as np
+        xyz = np.array([[p.x, p.y, p.z] for p in points], dtype=np.float32)
+        intensities = np.array([p.intensity for p in points], dtype=np.float32)
+        frame_data_list.append(LaserFrameData(
+            frame_index=f.frame_index or 0,
+            timestamp_start=f.timestamp_start or 0.0,
+            timestamp_end=f.timestamp_end or 0.0,
+            xyz=xyz,
+            intensities=intensities,
+        ))
+
+    if not frame_data_list:
+        return None, None
+
+    logger.info("加载 {} 帧激光雷达数据用于叠加", len(frame_data_list))
+
+    config_stmt = (
+        select(LaserLidarFusionConfig)
+        .where(LaserLidarFusionConfig.scan_id == frames[0].scan_id)
+        .limit(1)
+    )
+    config_result = await session.exec(config_stmt)
+    config_row = config_result.first()
+    fusion_config = FusionConfig.from_db(config_row) if config_row else FusionConfig()
+
+    return LaserFrameMatcher(frame_data_list), LaserFusionTransformer(fusion_config)
 
 
 async def _poll_next_pending() -> VideoProcessRecord | None:
@@ -71,6 +128,8 @@ async def _process_record(record: VideoProcessRecord):
     camera_id = original_name.rsplit(".", 1)[0] if "." in original_name else original_name
 
     mmwave_matcher: TimeMatcher | None = None
+    laser_matcher: LaserFrameMatcher | None = None
+    laser_transformer: LaserFusionTransformer | None = None
     if FRONT_CAMERA_ID in camera_id:
         try:
             import cv2
@@ -90,9 +149,17 @@ async def _process_record(record: VideoProcessRecord):
                 else:
                     mmwave_matcher = None
                     logger.info("正前摄像头视频，但未找到匹配的毫米波雷达数据")
+                async with db_session() as laser_session:
+                    laser_matcher, laser_transformer = await _build_laser_matcher(laser_session, video_start, video_end)
+                if laser_matcher and not laser_matcher.empty:
+                    logger.info("正前摄像头视频，已加载激光雷达数据用于叠加")
+                else:
+                    laser_matcher = None
+                    logger.info("正前摄像头视频，但未找到匹配的激光雷达数据")
         except Exception as e:
-            logger.warning("加载毫米波雷达数据失败: {}", e)
+            logger.warning("加载传感器数据失败: {}", e)
             mmwave_matcher = None
+            laser_matcher = None
 
     processor = VideoFrameProcessor(
         camera_id=camera_id,
@@ -100,13 +167,15 @@ async def _process_record(record: VideoProcessRecord):
         frame_interval=frame_interval,
         file_mtime=file_mtime,
         mmwave_matcher=mmwave_matcher,
+        laser_matcher=laser_matcher,
+        laser_transformer=laser_transformer,
     )
     _active_processor = processor
 
-    frame_buffer: list[list[FrameData]] = []
+    frame_buffer: list[list[VideoFrameData]] = []
     batch_size = 100
 
-    def on_frame(variants: list[FrameData]):
+    def on_frame(variants: list[VideoFrameData]):
         frame_buffer.append(variants)
 
     try:
@@ -269,6 +338,8 @@ class VideoProcessService:
                 image_storage_service.delete_image(thumb_path)
                 mmwave_path = frame.image_path.replace("/main/", "/mmwave/")
                 image_storage_service.delete_image(mmwave_path)
+                laser_path = frame.image_path.replace("/main/", "/laser/")
+                image_storage_service.delete_image(laser_path)
                 await self.session.delete(frame)
 
             video_record = existing_record

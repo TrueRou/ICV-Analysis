@@ -11,12 +11,6 @@
         <ElFormItem label="捕获文件">
           <ElInput v-model="query.captureFile" placeholder="capture 文件名" clearable />
         </ElFormItem>
-        <ElFormItem label="开始时间">
-          <ElDatePicker v-model="query.startTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" placeholder="开始时间" clearable />
-        </ElFormItem>
-        <ElFormItem label="结束时间">
-          <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" placeholder="结束时间" clearable />
-        </ElFormItem>
         <ElFormItem>
           <ElSpace>
             <ElButton type="primary" @click="onSearch">查询</ElButton>
@@ -30,9 +24,9 @@
       <ElTable v-loading="loading" :data="sessions" border stripe style="width: 100%">
         <ElTableColumn prop="id" label="ScanID" width="100" />
         <ElTableColumn prop="captureFile" label="捕获文件" min-width="200" show-overflow-tooltip />
-        <ElTableColumn prop="importedPackets" label="包数" width="100" />
         <ElTableColumn prop="importedFrames" label="帧数" width="100" />
         <ElTableColumn prop="importedPoints" label="点数" width="120" />
+        <ElTableColumn prop="downsampleRatio" label="降采样率" width="120" />
         <ElTableColumn prop="createdAt" label="导入时间" min-width="180" />
         <ElTableColumn label="功能菜单" width="130" fixed="right">
           <template #default="scope">
@@ -64,14 +58,10 @@
       <ElDescriptions :column="2" border>
         <ElDescriptionsItem label="Scan ID">{{ detail?.id || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="Capture File">{{ detail?.captureFile || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Imported Packets">{{ detail?.importedPackets || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="Imported Frames">{{ detail?.importedFrames || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="Imported Points">{{ detail?.importedPoints || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Motor RPM">{{ detail?.motorRpm || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Echo Mode">{{ detail?.echoMode || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Downsample Ratio">{{ detail?.downsampleRatio || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="Created At">{{ detail?.createdAt || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Started At">{{ detail?.startedAt || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Ended At">{{ detail?.endedAt || '-' }}</ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
   </ElCard>
@@ -99,27 +89,20 @@ const canImport = computed(() => {
 // Sessions list section
 const loading = ref(false)
 const sessions = ref<any[]>([])
-const query = reactive({ captureFile: '', startTime: '', endTime: '' })
+const query = reactive({ captureFile: '' })
 const pager = reactive({ page: 1, pageSize: 20, total: 0 })
 const exportingMode = ref<ExportMode | null>(null)
 
 const LIDAR_SCAN_FIELDS: Record<ExportMode, string[]> = {
-  summary: ['id', 'capture_file', 'motor_rpm', 'echo_mode', 'imported_packets', 'imported_frames', 'imported_points', 'created_at'],
-  detail: ['id', 'capture_file', 'motor_rpm', 'echo_mode', 'horizontal_correction_a1_deg', 'horizontal_correction_a2_deg', 'horizontal_correction_a3_deg', 'horizontal_correction_a4_deg', 'imported_packets', 'imported_frames', 'imported_points', 'observed_difop_packets', 'started_at', 'ended_at', 'created_at']
+  summary: ['id', 'capture_file', 'imported_frames', 'imported_points', 'downsample_ratio', 'created_at'],
+  detail: ['id', 'capture_file', 'imported_frames', 'imported_points', 'downsample_ratio', 'created_at']
 }
 
 const loadSessions = async () => {
-  if ((query.startTime && !query.endTime) || (!query.startTime && query.endTime)) {
-    ElMessage.warning('请同时填写开始和结束时间')
-    return
-  }
-
   loading.value = true
   try {
     const data = await api.listLidarScans({
       captureFile: query.captureFile || undefined,
-      startTime: query.startTime || undefined,
-      endTime: query.endTime || undefined,
       page: pager.page,
       pageSize: pager.pageSize
     })
@@ -141,8 +124,6 @@ const onSearch = async () => {
 
 const resetFilters = async () => {
   query.captureFile = ''
-  query.startTime = ''
-  query.endTime = ''
   pager.page = 1
   await loadSessions()
 }
@@ -199,11 +180,6 @@ const triggerDownload = async (taskId: number, fallbackName: string) => {
 }
 
 const exportByMode = async (mode: ExportMode) => {
-  if ((query.startTime && !query.endTime) || (!query.startTime && query.endTime)) {
-    ElMessage.warning('导出前请同时填写开始和结束时间')
-    return
-  }
-
   exportingMode.value = mode
   try {
     const created = await api.createExportTask({
@@ -212,12 +188,8 @@ const exportByMode = async (mode: ExportMode) => {
       dataset: 'lidar.scan',
       mode,
       fields: LIDAR_SCAN_FIELDS[mode],
-      startTime: query.startTime || undefined,
-      endTime: query.endTime || undefined,
       filters: {
         captureFile: query.captureFile || undefined,
-        startTime: query.startTime || undefined,
-        endTime: query.endTime || undefined,
       },
     })
 

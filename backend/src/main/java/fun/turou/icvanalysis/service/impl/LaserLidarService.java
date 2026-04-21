@@ -25,14 +25,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static fun.turou.icvanalysis.entity.table.LaserLidarFrameTableDef.LASER_LIDAR_FRAME;
@@ -49,20 +47,26 @@ public class LaserLidarService implements ILaserLidarService {
     private static final int DATA_BLOCK_COUNT = 12;
     private static final int BLOCK_SIZE = 100;
     private static final int CHANNEL_COUNT = 32;
-    private static final int CHANNEL_SIZE = 3;
     private static final int DEFAULT_BATCH_SIZE = 1024;
-    private static final int MSOP_SOURCE_PORT = 2369;
-    private static final int MSOP_DESTINATION_PORT = 2368;
-    private static final int DIFOP_SOURCE_PORT = 2368;
-    private static final int DIFOP_DESTINATION_PORT = 2369;
-    private static final double DISTANCE_RESOLUTION_METERS = 0.004d;
+    private static final double DISTANCE_RESOLUTION = 0.01d;
+    private static final double MIN_DISTANCE = 1.0d;
+    private static final double MAX_DISTANCE = 80.0d;
     private static final int[] VERTICAL_ANGLES = {
             -16, 0, -15, 1, -14, 2, -13, 3,
             -12, 4, -11, 5, -10, 6, -9, 7,
             -8, 8, -7, 9, -6, 10, -5, 11,
             -4, 12, -3, 13, -2, 14, -1, 15
     };
-    private static final Integer DEFAULT_MAX_PACKETS = 50;
+    private static final double[] V_SIN = new double[32];
+    private static final double[] V_COS = new double[32];
+
+    static {
+        for (int i = 0; i < 32; i++) {
+            double rad = Math.toRadians(VERTICAL_ANGLES[i]);
+            V_SIN[i] = Math.sin(rad);
+            V_COS[i] = Math.cos(rad);
+        }
+    }
 
     private final LaserLidarScanMapper lidarScanMapper;
     private final LaserLidarFrameMapper lidarFrameMapper;
@@ -70,13 +74,9 @@ public class LaserLidarService implements ILaserLidarService {
 
     @Override
     @Transactional
-    public LaserLidarImportResponse importFromPcap(MultipartFile pcapFile, Integer maxPackets, Integer samplingRatio) {
+    public LaserLidarImportResponse importFromPcap(MultipartFile pcapFile, Integer downsampleRatio) {
         validateUpload(pcapFile);
-        int actualMaxPackets = maxPackets == null ? DEFAULT_MAX_PACKETS : maxPackets;
-        if (actualMaxPackets <= 0) {
-            throw ICVAnalysisException.BAD_REQUEST.with("maxPackets 必须大于 0");
-        }
-        int actualSamplingRatio = samplingRatio == null || samplingRatio < 1 ? 1 : samplingRatio;
+        int ratio = downsampleRatio == null || downsampleRatio < 1 ? 1 : downsampleRatio;
 
         String originalFilename = pcapFile.getOriginalFilename();
         String captureFile = (originalFilename == null || originalFilename.isBlank())
@@ -87,64 +87,144 @@ public class LaserLidarService implements ILaserLidarService {
         try {
             tempFile = Files.createTempFile("laser-lidar-upload-", ".pcap");
             pcapFile.transferTo(tempFile);
-
-            DifopMetadata metadata = readFirstDifopMetadata(tempFile);
-                LaserLidarScan scan = createScan(captureFile, metadata);
-                ImportStats stats = importMsopPackets(tempFile, metadata, actualMaxPackets, actualSamplingRatio, scan);
-                scan.setEchoMode(stats.echoMode())
-                    .setImportedPackets(stats.importedPackets())
-                    .setImportedPoints(stats.importedPoints())
-                    .setImportedFrames(stats.importedFrames())
-                    .setObservedDifopPackets(stats.observedDifopPackets())
-                    .setEndedAt(stats.endTime());
-                lidarScanMapper.update(scan);
-
-            int recommendedRatio = Math.max(1, (int) (stats.totalPointsInFile() / 50_000L));
-
-            LaserLidarImportResponse response = new LaserLidarImportResponse();
-                response.setScanId(scan.getId());
-            response.setCaptureFile(captureFile);
-            response.setImportedPackets(stats.importedPackets());
-            response.setImportedPoints(stats.importedPoints());
-                response.setImportedFrames(stats.importedFrames());
-            response.setObservedDifopPackets(stats.observedDifopPackets());
-            response.setMotorRpm(metadata.motorRpm());
-            response.setHorizontalCorrectionA1Deg(metadata.a1Deg());
-            response.setHorizontalCorrectionA2Deg(metadata.a2Deg());
-                response.setHorizontalCorrectionA3Deg(metadata.a3Deg());
-                response.setHorizontalCorrectionA4Deg(metadata.a4Deg());
-            response.setEchoMode(stats.echoMode());
-            response.setTotalPointsInFile(stats.totalPointsInFile());
-            response.setSamplingRatio(actualSamplingRatio);
-            response.setLimitReached(stats.limitReached());
-            response.setRecommendedSamplingRatio(recommendedRatio);
-            return response;
+            ImportResult result = parsePcap(tempFile, captureFile, ratio);
+            return result.toResponse();
         } catch (IOException e) {
             throw ICVAnalysisException.INTERNAL_SERVER_ERROR.with("保存上传文件失败: " + e.getMessage());
         } finally {
             if (tempFile != null) {
-                try {
-                    Files.deleteIfExists(tempFile);
-                } catch (IOException ignored) {
-                }
+                try { Files.deleteIfExists(tempFile); } catch (IOException ignored) {}
             }
         }
     }
 
+    private ImportResult parsePcap(Path pcapPath, String captureFile, int ratio) {
+        LaserLidarScan scan = LaserLidarScan.create()
+                .setCaptureFile(captureFile)
+                .setDownsampleRatio(ratio)
+                .setImportedFrames(0)
+                .setImportedPoints(0)
+                .setCreatedAt(LocalDateTime.now());
+        lidarScanMapper.insertSelective(scan);
+
+        int frameIndex = 0;
+        double lastAzimuth = -1.0;
+        int pointCount = 0;
+        int totalImportedPoints = 0;
+        Map<Integer, FrameAccumulator> frameAccumulators = new HashMap<>();
+
+        try (InputStream is = new BufferedInputStream(Files.newInputStream(pcapPath))) {
+            skipFully(is, PCAP_GLOBAL_HEADER_SIZE);
+            while (true) {
+                long tsSec = readUint32LE(is);
+                long tsUsec = readUint32LE(is);
+                int inclLen = readInt32LE(is);
+                readInt32LE(is); // origLen
+                double timestamp = tsSec + tsUsec / 1_000_000.0;
+
+                byte[] pktData = readFully(is, inclLen);
+                if (pktData.length < ETHERNET_IP_UDP_HEADER_SIZE + UDP_PAYLOAD_SIZE) continue;
+
+                byte[] payload = new byte[UDP_PAYLOAD_SIZE];
+                System.arraycopy(pktData, ETHERNET_IP_UDP_HEADER_SIZE, payload, 0, UDP_PAYLOAD_SIZE);
+
+                for (int b = 0; b < DATA_BLOCK_COUNT; b++) {
+                    int off = b * BLOCK_SIZE;
+                    int flag = u8(payload[off]) | (u8(payload[off + 1]) << 8);
+                    if (flag != 0xEEFF) continue;
+
+                    double azDeg = readUint16LE(payload, off + 2) / 100.0;
+
+                    if (lastAzimuth > 300.0 && azDeg < 60.0) {
+                        frameIndex++;
+                    }
+                    lastAzimuth = azDeg;
+
+                    double azRad = Math.toRadians(azDeg);
+                    double cosAz = Math.cos(azRad);
+                    double sinAz = Math.sin(azRad);
+
+                    for (int ch = 0; ch < CHANNEL_COUNT; ch++) {
+                        pointCount++;
+                        if (ratio > 1 && (pointCount % ratio) != 0) continue;
+
+                        int cOff = off + 4 + ch * 3;
+                        double dist = readUint16LE(payload, cOff) * DISTANCE_RESOLUTION;
+                        int intensity = u8(payload[cOff + 2]);
+
+                        if (dist <= MIN_DISTANCE || dist >= MAX_DISTANCE) continue;
+
+                        double x = round3(dist * V_COS[ch] * sinAz);
+                        double y = round3(dist * V_COS[ch] * cosAz);
+                        double z = round3(dist * V_SIN[ch]);
+
+                        FrameAccumulator acc = frameAccumulators.computeIfAbsent(frameIndex,
+                                k -> new FrameAccumulator(k));
+                        acc.addPoint(timestamp, x, y, z, intensity);
+                        totalImportedPoints++;
+                    }
+                }
+            }
+        } catch (EOFException ignored) {
+        } catch (IOException e) {
+            throw ICVAnalysisException.INTERNAL_SERVER_ERROR.with("解析 PCAP 失败: " + e.getMessage());
+        }
+
+        // Create frame records first, then batch-insert points with correct frame_id
+        for (FrameAccumulator acc : frameAccumulators.values()) {
+            LaserLidarFrame frame = LaserLidarFrame.create()
+                    .setScanId(scan.getId())
+                    .setFrameIndex(acc.frameIndex)
+                    .setPointCount(acc.points.size())
+                    .setTimestampStart(acc.tsStart)
+                    .setTimestampEnd(acc.tsEnd);
+            lidarFrameMapper.insertSelective(frame);
+
+            List<LaserLidarPoint> batch = new ArrayList<>(DEFAULT_BATCH_SIZE);
+            for (RawPoint rp : acc.points) {
+                batch.add(LaserLidarPoint.create()
+                        .setScanId(scan.getId())
+                        .setFrameId(frame.getId())
+                        .setTimestamp(rp.timestamp)
+                        .setX(rp.x).setY(rp.y).setZ(rp.z)
+                        .setIntensity(rp.intensity));
+                if (batch.size() >= DEFAULT_BATCH_SIZE) {
+                    flushPoints(batch);
+                }
+            }
+            if (!batch.isEmpty()) {
+                flushPoints(batch);
+            }
+        }
+
+        scan.setImportedFrames(frameAccumulators.size())
+                .setImportedPoints(totalImportedPoints);
+        lidarScanMapper.update(scan);
+
+        return new ImportResult(scan.getId(), captureFile, frameAccumulators.size(),
+                totalImportedPoints, ratio);
+    }
+
+    private void flushPoints(List<LaserLidarPoint> batch) {
+        lidarPointMapper.insertBatch(batch);
+        batch.clear();
+    }
+
     @Override
-    public PageResponse<LaserLidarScanResponse> listScans(String captureFile, LocalDateTime startTime, LocalDateTime endTime,
+    public PageResponse<LaserLidarScanResponse> listScans(String captureFile, Double startTime, Double endTime,
             Integer page, Integer size) {
         QueryCondition condition = null;
         if (captureFile != null && !captureFile.isBlank()) {
             condition = and(condition, LASER_LIDAR_SCAN.CAPTURE_FILE.like("%" + captureFile.trim() + "%"));
         }
         if (startTime != null) {
-            condition = and(condition, LASER_LIDAR_SCAN.CREATED_AT.ge(startTime));
+            condition = and(condition, LASER_LIDAR_SCAN.CREATED_AT.ge(
+                    LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond((long) Math.floor(startTime)), java.time.ZoneOffset.UTC)));
         }
         if (endTime != null) {
-            condition = and(condition, LASER_LIDAR_SCAN.CREATED_AT.le(endTime));
+            condition = and(condition, LASER_LIDAR_SCAN.CREATED_AT.le(
+                    LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond((long) Math.ceil(endTime)), java.time.ZoneOffset.UTC)));
         }
-
         List<LaserLidarScan> scans = condition == null ? lidarScanMapper.selectAll() : lidarScanMapper.selectListByCondition(condition);
         scans.sort(Comparator.comparing(LaserLidarScan::getId).reversed());
         return toPageResponse(scans, page, size, this::toScanResponse);
@@ -153,9 +233,7 @@ public class LaserLidarService implements ILaserLidarService {
     @Override
     public LaserLidarScanResponse getScan(Integer scanId) {
         LaserLidarScan scan = lidarScanMapper.selectOneById(scanId);
-        if (scan == null) {
-            throw ICVAnalysisException.NOT_FOUND.with("scan 不存在");
-        }
+        if (scan == null) throw ICVAnalysisException.NOT_FOUND.with("scan 不存在");
         return toScanResponse(scan);
     }
 
@@ -163,39 +241,21 @@ public class LaserLidarService implements ILaserLidarService {
     public PageResponse<LaserLidarFrameResponse> listFrames(Integer scanId, Integer frameIndexStart, Integer frameIndexEnd,
             Integer page, Integer size) {
         QueryCondition condition = LASER_LIDAR_FRAME.SCAN_ID.eq(scanId);
-        if (frameIndexStart != null) {
-            condition = and(condition, LASER_LIDAR_FRAME.FRAME_INDEX.ge(frameIndexStart));
-        }
-        if (frameIndexEnd != null) {
-            condition = and(condition, LASER_LIDAR_FRAME.FRAME_INDEX.le(frameIndexEnd));
-        }
+        if (frameIndexStart != null) condition = and(condition, LASER_LIDAR_FRAME.FRAME_INDEX.ge(frameIndexStart));
+        if (frameIndexEnd != null) condition = and(condition, LASER_LIDAR_FRAME.FRAME_INDEX.le(frameIndexEnd));
         List<LaserLidarFrame> frames = lidarFrameMapper.selectListByCondition(condition);
         frames.sort(Comparator.comparing(LaserLidarFrame::getFrameIndex));
         return toPageResponse(frames, page, size, this::toFrameResponse);
     }
 
     @Override
-    public PageResponse<LaserLidarPointResponse> listPoints(Integer scanId, Integer frameId, Integer channelIndex,
-            LocalDateTime startTime, LocalDateTime endTime, Integer page, Integer size) {
+    public PageResponse<LaserLidarPointResponse> listPoints(Integer scanId, Integer frameId,
+            Double startTime, Double endTime, Integer page, Integer size) {
         QueryCondition condition = null;
-        if (scanId != null) {
-            condition = and(condition, LASER_LIDAR_POINT.SCAN_ID.eq(scanId));
-        }
-        if (frameId != null) {
-            condition = and(condition, LASER_LIDAR_POINT.FRAME_ID.eq(frameId));
-        }
-        if (channelIndex != null) {
-            condition = and(condition, LASER_LIDAR_POINT.CHANNEL_INDEX.eq(channelIndex));
-        }
-        if (startTime != null) {
-            long startUs = startTime.toInstant(ZoneOffset.UTC).toEpochMilli() * 1000L;
-            condition = and(condition, LASER_LIDAR_POINT.REAL_TIMESTAMP_US.ge(startUs));
-        }
-        if (endTime != null) {
-            long endUs = endTime.toInstant(ZoneOffset.UTC).toEpochMilli() * 1000L;
-            condition = and(condition, LASER_LIDAR_POINT.REAL_TIMESTAMP_US.le(endUs));
-        }
-
+        if (scanId != null) condition = and(condition, LASER_LIDAR_POINT.SCAN_ID.eq(scanId));
+        if (frameId != null) condition = and(condition, LASER_LIDAR_POINT.FRAME_ID.eq(frameId));
+        if (startTime != null) condition = and(condition, LASER_LIDAR_POINT.TIMESTAMP.ge(startTime));
+        if (endTime != null) condition = and(condition, LASER_LIDAR_POINT.TIMESTAMP.le(endTime));
         List<LaserLidarPoint> points = condition == null ? lidarPointMapper.selectAll() : lidarPointMapper.selectListByCondition(condition);
         points.sort(Comparator.comparing(LaserLidarPoint::getId).reversed());
         return toPageResponse(points, page, size, this::toPointResponse);
@@ -215,470 +275,90 @@ public class LaserLidarService implements ILaserLidarService {
         }
     }
 
-    private DifopMetadata readFirstDifopMetadata(Path pcapPath) {
-        try (InputStream inputStream = new BufferedInputStream(Files.newInputStream(pcapPath))) {
-            skipFully(inputStream, PCAP_GLOBAL_HEADER_SIZE);
-            while (true) {
-                PacketHeader packetHeader = readPacketHeader(inputStream);
-                byte[] packetBytes = readPacketBytes(inputStream, packetHeader.includedLength());
-                if (packetBytes.length < ETHERNET_IP_UDP_HEADER_SIZE + UDP_PAYLOAD_SIZE) {
-                    continue;
-                }
-                int sourcePort = readUnsignedShortBigEndian(packetBytes, 34);
-                int destinationPort = readUnsignedShortBigEndian(packetBytes, 36);
-                if (sourcePort != DIFOP_SOURCE_PORT || destinationPort != DIFOP_DESTINATION_PORT) {
-                    continue;
-                }
-                byte[] payload = slicePayload(packetBytes);
-                return parseDifop(payload);
-            }
-        } catch (EOFException e) {
-            throw ICVAnalysisException.NOT_FOUND.with("PCAP 中未找到设备信息包(DIFOP)");
-        } catch (IOException e) {
-            throw ICVAnalysisException.INTERNAL_SERVER_ERROR.with("读取 PCAP 失败: " + e.getMessage());
+    private static double round3(double v) {
+        return Math.round(v * 1000.0) / 1000.0;
+    }
+
+    private static int u8(byte b) {
+        return Byte.toUnsignedInt(b);
+    }
+
+    private static int readUint16LE(byte[] buf, int off) {
+        return u8(buf[off]) | (u8(buf[off + 1]) << 8);
+    }
+
+    private long readUint32LE(InputStream is) throws IOException {
+        byte[] b = readFully(is, 4);
+        return (u8(b[0]) | (u8(b[1]) << 8) | (u8(b[2]) << 16) | ((long) u8(b[3]) << 24)) & 0xFFFFFFFFL;
+    }
+
+    private int readInt32LE(InputStream is) throws IOException {
+        byte[] b = readFully(is, 4);
+        return u8(b[0]) | (u8(b[1]) << 8) | (u8(b[2]) << 16) | (u8(b[3]) << 24);
+    }
+
+    private byte[] readFully(InputStream is, int len) throws IOException {
+        byte[] buf = new byte[len];
+        int off = 0;
+        while (off < len) {
+            int n = is.read(buf, off, len - off);
+            if (n < 0) throw new EOFException();
+            off += n;
         }
+        return buf;
     }
 
-    private LaserLidarScan createScan(String captureFile, DifopMetadata metadata) {
-        LaserLidarScan scan = LaserLidarScan.create()
-                .setCaptureFile(captureFile)
-                .setMotorRpm(metadata.motorRpm())
-                .setHorizontalCorrectionA1Deg(metadata.a1Deg())
-                .setHorizontalCorrectionA2Deg(metadata.a2Deg())
-                .setHorizontalCorrectionA3Deg(metadata.a3Deg())
-                .setHorizontalCorrectionA4Deg(metadata.a4Deg())
-                .setImportedPackets(0)
-                .setImportedPoints(0)
-                .setImportedFrames(0)
-                .setObservedDifopPackets(0)
-                .setStartedAt(LocalDateTime.now())
-                .setCreatedAt(LocalDateTime.now());
-        lidarScanMapper.insertSelective(scan);
-        return scan;
-    }
-
-    private ImportStats importMsopPackets(Path pcapPath, DifopMetadata metadata, int maxPackets, int samplingRatio,
-            LaserLidarScan scan) {
-        int importedPackets = 0;
-        int importedPoints = 0;
-        long totalPointsInFile = 0;
-        int importedFrames = 0;
-        int observedDifopPackets = 0;
-        String echoMode = "UNKNOWN";
-        LocalDateTime endTime = null;
-        boolean limitReached = false;
-        List<LaserLidarPoint> pointBatch = new ArrayList<>(DEFAULT_BATCH_SIZE);
-
-        try (InputStream inputStream = new BufferedInputStream(Files.newInputStream(pcapPath))) {
-            skipFully(inputStream, PCAP_GLOBAL_HEADER_SIZE);
-            int packetIndex = 0;
-            while (importedPackets < maxPackets) {
-                PacketHeader packetHeader = readPacketHeader(inputStream);
-                byte[] packetBytes = readPacketBytes(inputStream, packetHeader.includedLength());
-                if (packetBytes.length < ETHERNET_IP_UDP_HEADER_SIZE + UDP_PAYLOAD_SIZE) {
-                    continue;
-                }
-                int sourcePort = readUnsignedShortBigEndian(packetBytes, 34);
-                int destinationPort = readUnsignedShortBigEndian(packetBytes, 36);
-                if (sourcePort == DIFOP_SOURCE_PORT && destinationPort == DIFOP_DESTINATION_PORT) {
-                    observedDifopPackets++;
-                    continue;
-                }
-                if (sourcePort != MSOP_SOURCE_PORT || destinationPort != MSOP_DESTINATION_PORT) {
-                    continue;
-                }
-
-                byte[] payload = slicePayload(packetBytes);
-                echoMode = resolveEchoMode(Byte.toUnsignedInt(payload[1204]));
-        PacketPersistResult result = persistMsopPacket(payload, packetHeader, packetIndex, metadata,
-            scan.getId(), samplingRatio, pointBatch);
-        importedPoints += result.sampledPoints();
-        totalPointsInFile += result.totalPoints();
-        importedFrames++;
-        endTime = result.packetUtcTime() != null ? result.packetUtcTime() : endTime;
-                importedPackets++;
-                packetIndex++;
-
-        flushPointBatch(pointBatch, false);
-            }
-            limitReached = true;
-        flushPointBatch(pointBatch, true);
-        } catch (EOFException ignored) {
-        flushPointBatch(pointBatch, true);
-        } catch (IOException e) {
-            throw ICVAnalysisException.INTERNAL_SERVER_ERROR.with("解析 PCAP 失败: " + e.getMessage());
-        }
-
-    return new ImportStats(importedPackets, importedPoints, totalPointsInFile, importedFrames,
-        observedDifopPackets, echoMode, endTime, limitReached);
-    }
-
-    private PacketPersistResult persistMsopPacket(byte[] payload, PacketHeader packetHeader,
-        int packetIndex, DifopMetadata metadata, Integer scanId, int samplingRatio,
-        List<LaserLidarPoint> pointBatch) {
-        PacketContext packetContext = buildPacketContext(payload, packetHeader, metadata);
-    boolean dualEcho = "DUAL".equals(packetContext.echoMode());
-
-    double frameAzimuthStart = normalizeAzimuth(
-        readUnsignedShortLittleEndian(payload, 2) / 100.0d + resolveHorizontalCorrection(0, metadata));
-    int lastBlockOffset = (DATA_BLOCK_COUNT - 1) * BLOCK_SIZE;
-    int lastAzimuthRaw = readUnsignedShortLittleEndian(payload, lastBlockOffset + 2);
-    int nextLastAzimuthRaw = resolveNextAzimuthRaw(payload, DATA_BLOCK_COUNT - 1, lastAzimuthRaw, dualEcho);
-    double lastAzimuthStep = normalizedAzimuthDiff(lastAzimuthRaw, nextLastAzimuthRaw) / (double) CHANNEL_COUNT;
-    double frameAzimuthEnd = normalizeAzimuth(
-        ((lastAzimuthRaw + lastAzimuthStep * (CHANNEL_COUNT - 1)) / 100.0d)
-            + resolveHorizontalCorrection(CHANNEL_COUNT - 1, metadata));
-
-    long pcapBaseUs = packetHeader.timestampSeconds() * 1_000_000L + packetHeader.timestampMicros();
-
-    LaserLidarFrame frame = LaserLidarFrame.create()
-        .setScanId(scanId)
-        .setFrameIndex(packetIndex)
-        .setPacketIndex(packetIndex)
-        .setPointCount(DATA_BLOCK_COUNT * CHANNEL_COUNT)
-        .setPcapTimestamp(packetContext.pcapTimestamp())
-        .setAzimuthStartDeg(frameAzimuthStart)
-        .setAzimuthEndDeg(frameAzimuthEnd);
-    lidarFrameMapper.insertSelective(frame);
-
-        int sampledPoints = 0;
-        int totalPoints = 0;
-        for (int blockIndex = 0; blockIndex < DATA_BLOCK_COUNT; blockIndex++) {
-            int blockOffset = blockIndex * BLOCK_SIZE;
-            validateBlockFlag(payload, blockOffset, packetIndex, blockIndex);
-            int currentAzimuthRaw = readUnsignedShortLittleEndian(payload, blockOffset + 2);
-        int nextAzimuthRaw = resolveNextAzimuthRaw(payload, blockIndex, currentAzimuthRaw, dualEcho);
-            double azimuthStep = normalizedAzimuthDiff(currentAzimuthRaw, nextAzimuthRaw) / (double) CHANNEL_COUNT;
-        int returnIndex = dualEcho ? (blockIndex % 2) + 1 : 1;
-
-        double blockEndOffsetUs = dualEcho
-            ? (6 - (blockIndex / 2 + 1)) * 49.152d
-            : (12 - (blockIndex + 1)) * 49.152d;
-
-            for (int channelIndex = 0; channelIndex < CHANNEL_COUNT; channelIndex++) {
-                int channelOffset = blockOffset + 4 + channelIndex * CHANNEL_SIZE;
-                int rawDistance = readUnsignedShortLittleEndian(payload, channelOffset);
-                int intensity = Byte.toUnsignedInt(payload[channelOffset + 2]);
-                double distanceMeters = rawDistance * DISTANCE_RESOLUTION_METERS;
-                double relativeAzimuthDeg = normalizeAzimuth((currentAzimuthRaw + azimuthStep * channelIndex) / 100.0d);
-                double horizontalCorrectionDeg = resolveHorizontalCorrection(channelIndex, metadata);
-                double correctedAzimuthDeg = normalizeAzimuth(relativeAzimuthDeg + horizontalCorrectionDeg);
-                double verticalAngleDeg = VERTICAL_ANGLES[channelIndex];
-                Point3d point3d = convertToCartesian(distanceMeters, verticalAngleDeg, correctedAzimuthDeg);
-        double firingOffsetUs = blockEndOffsetUs + (CHANNEL_COUNT - 1 - channelIndex) * 1.536d;
-        long realTimestampUs = pcapBaseUs - Math.round(firingOffsetUs);
-
-                totalPoints++;
-                if (totalPoints % samplingRatio != 0 && samplingRatio > 1) {
-                    continue;
-                }
-
-                LaserLidarPoint point = LaserLidarPoint.create()
-            .setScanId(scanId)
-            .setFrameId(frame.getId())
-                        .setPacketIndex(packetIndex)
-                        .setBlockIndex(blockIndex)
-                        .setChannelIndex(channelIndex)
-                        .setReturnIndex(returnIndex)
-                        .setDeviceTimestampUs(packetContext.deviceTimestampUs())
-                        .setChannelFiringOffsetUs(firingOffsetUs)
-                        .setRealTimestampUs(realTimestampUs)
-                        .setRawDistance(rawDistance)
-                        .setDistanceMeters(distanceMeters)
-                        .setIntensity(intensity)
-                        .setRelativeAzimuthDeg(relativeAzimuthDeg)
-                        .setHorizontalCorrectionDeg(horizontalCorrectionDeg)
-                        .setCorrectedAzimuthDeg(correctedAzimuthDeg)
-                        .setVerticalAngleDeg(verticalAngleDeg)
-                        .setXMeters(point3d.x())
-                        .setYMeters(point3d.y())
-                        .setZMeters(point3d.z());
-                pointBatch.add(point);
-                sampledPoints++;
-            }
-        }
-        return new PacketPersistResult(sampledPoints, totalPoints, packetContext.packetUtcTime());
-    }
-
-    private void flushPointBatch(List<LaserLidarPoint> pointBatch, boolean force) {
-        if (pointBatch.isEmpty()) {
-            return;
-        }
-        if (!force && pointBatch.size() < DEFAULT_BATCH_SIZE) {
-            return;
-        }
-        lidarPointMapper.insertBatch(pointBatch);
-        pointBatch.clear();
-    }
-
-    private PacketContext buildPacketContext(byte[] payload, PacketHeader packetHeader,
-            DifopMetadata metadata) {
-        long deviceTimestampUs = Integer.toUnsignedLong(readIntLittleEndian(payload, 1200));
-        String echoMode = resolveEchoMode(Byte.toUnsignedInt(payload[1204]));
-        return new PacketContext(
-                deviceTimestampUs,
-                resolvePacketUtcTime(deviceTimestampUs, metadata.utcDateTime()),
-                LocalDateTime.ofInstant(
-                        Instant.ofEpochSecond(packetHeader.timestampSeconds(), packetHeader.timestampMicros() * 1000L),
-                        ZoneOffset.UTC),
-                echoMode);
-    }
-
-    private DifopMetadata parseDifop(byte[] payload) {
-        if (!matches(payload, 0, new byte[] {(byte) 0xA5, (byte) 0xFF, 0x00, 0x5A, 0x11, 0x11, 0x55, 0x55})) {
-            throw ICVAnalysisException.BAD_REQUEST.with("DIFOP 包头不符合 C32 协议");
-        }
-        if (!matches(payload, 1204, new byte[] {0x0F, (byte) 0xF0})) {
-            throw ICVAnalysisException.BAD_REQUEST.with("DIFOP 包尾不符合 C32 协议");
-        }
-
-        int motorRpm = readUnsignedShortBigEndian(payload, 8);
-        LocalDateTime utcDateTime = parseUtc(payload, 52);
-        double a1 = readUnsignedShortBigEndian(payload, 186) / 100.0d;
-        double a3 = readUnsignedShortBigEndian(payload, 188) / 100.0d;
-        double a2 = readUnsignedShortBigEndian(payload, 190) / 100.0d;
-        double a4 = readUnsignedShortBigEndian(payload, 192) / 100.0d;
-        return new DifopMetadata(motorRpm, utcDateTime, a1, a2, a3, a4);
-    }
-
-    private LocalDateTime parseUtc(byte[] payload, int offset) {
-        int year = 2000 + Byte.toUnsignedInt(payload[offset]);
-        int month = Byte.toUnsignedInt(payload[offset + 1]);
-        int day = Byte.toUnsignedInt(payload[offset + 2]);
-        int hour = Byte.toUnsignedInt(payload[offset + 3]);
-        int minute = Byte.toUnsignedInt(payload[offset + 4]);
-        int second = Byte.toUnsignedInt(payload[offset + 5]);
-        if (month == 0 || day == 0) {
-            return null;
-        }
-        return LocalDateTime.of(LocalDate.of(year, month, day), LocalTime.of(hour, minute, second));
-    }
-
-    private LocalDateTime resolvePacketUtcTime(long deviceTimestampUs, LocalDateTime utcDateTime) {
-        if (utcDateTime == null) {
-            return null;
-        }
-        if (deviceTimestampUs < 1_000_000L) {
-            return utcDateTime.withNano(0).plusNanos(deviceTimestampUs * 1_000L);
-        }
-        if (deviceTimestampUs < 3_600_000_000L) {
-            return utcDateTime.withMinute(0).withSecond(0).withNano(0).plusNanos(deviceTimestampUs * 1_000L);
-        }
-        return utcDateTime;
-    }
-
-    private double resolveHorizontalCorrection(int channelIndex, DifopMetadata metadata) {
-        boolean rightColumn = channelIndex % 2 == 0;
-        boolean innerSide = (channelIndex / 2) % 2 == 1;
-        if (rightColumn) {
-            return innerSide ? metadata.a4Deg() : metadata.a2Deg();
-        }
-        return innerSide ? metadata.a3Deg() : metadata.a1Deg();
-    }
-
-    private Point3d convertToCartesian(double distanceMeters, double verticalAngleDeg, double horizontalAngleDeg) {
-        double verticalRadians = Math.toRadians(verticalAngleDeg);
-        double horizontalRadians = Math.toRadians(horizontalAngleDeg);
-        double x = distanceMeters * Math.cos(verticalRadians) * Math.cos(horizontalRadians);
-        double y = distanceMeters * Math.cos(verticalRadians) * Math.sin(horizontalRadians);
-        double z = distanceMeters * Math.sin(verticalRadians);
-        return new Point3d(x, y, z);
-    }
-
-    private int resolveNextAzimuthRaw(byte[] payload, int blockIndex, int currentAzimuthRaw, boolean dualEcho) {
-        if (dualEcho) {
-            int currentPairIndex = blockIndex / 2;
-            int nextPairBlock = (currentPairIndex + 1) * 2;
-            if (nextPairBlock < DATA_BLOCK_COUNT) {
-                return readUnsignedShortLittleEndian(payload, nextPairBlock * BLOCK_SIZE + 2);
-            }
-            int previousPairBlock = (currentPairIndex - 1) * 2;
-            if (previousPairBlock >= 0) {
-                int previousAzimuthRaw = readUnsignedShortLittleEndian(payload, previousPairBlock * BLOCK_SIZE + 2);
-                return normalizeAzimuthRaw(currentAzimuthRaw + normalizedAzimuthDiff(previousAzimuthRaw, currentAzimuthRaw));
-            }
-            return currentAzimuthRaw;
-        }
-        if (blockIndex < DATA_BLOCK_COUNT - 1) {
-            return readUnsignedShortLittleEndian(payload, (blockIndex + 1) * BLOCK_SIZE + 2);
-        }
-        if (blockIndex > 0) {
-            int previousAzimuthRaw = readUnsignedShortLittleEndian(payload, (blockIndex - 1) * BLOCK_SIZE + 2);
-            return normalizeAzimuthRaw(currentAzimuthRaw + normalizedAzimuthDiff(previousAzimuthRaw, currentAzimuthRaw));
-        }
-        return currentAzimuthRaw;
-    }
-
-    private double normalizedAzimuthDiff(int currentAzimuthRaw, int nextAzimuthRaw) {
-        int diff = nextAzimuthRaw - currentAzimuthRaw;
-        if (diff < 0) {
-            diff += 36000;
-        }
-        return diff;
-    }
-
-    private double normalizeAzimuth(double degrees) {
-        double normalized = degrees % 360.0d;
-        return normalized < 0 ? normalized + 360.0d : normalized;
-    }
-
-    private int normalizeAzimuthRaw(double raw) {
-        int normalized = (int) Math.round(raw) % 36000;
-        return normalized < 0 ? normalized + 36000 : normalized;
-    }
-
-    private void validateBlockFlag(byte[] payload, int blockOffset, int packetIndex, int blockIndex) {
-        if (Byte.toUnsignedInt(payload[blockOffset]) != 0xFF || Byte.toUnsignedInt(payload[blockOffset + 1]) != 0xEE) {
-            throw ICVAnalysisException.BAD_REQUEST.with(
-                    "MSOP 数据块标志非法: packet=" + packetIndex + ", block=" + blockIndex);
-        }
-    }
-
-    private byte[] slicePayload(byte[] packetBytes) {
-        byte[] payload = new byte[UDP_PAYLOAD_SIZE];
-        System.arraycopy(packetBytes, ETHERNET_IP_UDP_HEADER_SIZE, payload, 0, UDP_PAYLOAD_SIZE);
-        return payload;
-    }
-
-    private PacketHeader readPacketHeader(InputStream inputStream) throws IOException {
-        byte[] header = readFully(inputStream, PCAP_PACKET_HEADER_SIZE);
-        return new PacketHeader(
-                readIntLittleEndian(header, 0) & 0xffffffffL,
-                readIntLittleEndian(header, 4) & 0xffffffffL,
-                readIntLittleEndian(header, 8),
-                readIntLittleEndian(header, 12));
-    }
-
-    private byte[] readPacketBytes(InputStream inputStream, int length) throws IOException {
-        return readFully(inputStream, length);
-    }
-
-    private byte[] readFully(InputStream inputStream, int length) throws IOException {
-        byte[] bytes = new byte[length];
-        int offset = 0;
-        while (offset < length) {
-            int read = inputStream.read(bytes, offset, length - offset);
-            if (read < 0) {
-                throw new EOFException();
-            }
-            offset += read;
-        }
-        return bytes;
-    }
-
-    private void skipFully(InputStream inputStream, int length) throws IOException {
+    private void skipFully(InputStream is, int len) throws IOException {
         long skipped = 0;
-        while (skipped < length) {
-            long current = inputStream.skip(length - skipped);
-            if (current <= 0) {
-                if (inputStream.read() == -1) {
-                    throw new EOFException();
-                }
-                current = 1;
+        while (skipped < len) {
+            long n = is.skip(len - skipped);
+            if (n <= 0) {
+                if (is.read() == -1) throw new EOFException();
+                n = 1;
             }
-            skipped += current;
+            skipped += n;
         }
     }
 
-    private boolean matches(byte[] source, int offset, byte[] expected) {
-        for (int i = 0; i < expected.length; i++) {
-            if (source[offset + i] != expected[i]) {
-                return false;
-            }
-        }
-        return true;
+    private QueryCondition and(QueryCondition a, QueryCondition b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return a.and(b);
     }
 
-    private String resolveEchoMode(int factoryByte) {
-        return switch (factoryByte) {
-            case 0x37 -> "STRONGEST";
-            case 0x38 -> "LAST";
-            case 0x39 -> "DUAL";
-            default -> "UNKNOWN";
-        };
+    private LaserLidarScanResponse toScanResponse(LaserLidarScan s) {
+        LaserLidarScanResponse r = new LaserLidarScanResponse();
+        r.setId(s.getId());
+        r.setCaptureFile(s.getCaptureFile());
+        r.setImportedFrames(s.getImportedFrames());
+        r.setImportedPoints(s.getImportedPoints());
+        r.setDownsampleRatio(s.getDownsampleRatio());
+        r.setCreatedAt(s.getCreatedAt());
+        return r;
     }
 
-    private int readUnsignedShortLittleEndian(byte[] bytes, int offset) {
-        return Byte.toUnsignedInt(bytes[offset]) | (Byte.toUnsignedInt(bytes[offset + 1]) << 8);
+    private LaserLidarFrameResponse toFrameResponse(LaserLidarFrame f) {
+        LaserLidarFrameResponse r = new LaserLidarFrameResponse();
+        r.setId(f.getId());
+        r.setScanId(f.getScanId());
+        r.setFrameIndex(f.getFrameIndex());
+        r.setPointCount(f.getPointCount());
+        r.setTimestampStart(f.getTimestampStart());
+        r.setTimestampEnd(f.getTimestampEnd());
+        return r;
     }
 
-    private int readUnsignedShortBigEndian(byte[] bytes, int offset) {
-        return (Byte.toUnsignedInt(bytes[offset]) << 8) | Byte.toUnsignedInt(bytes[offset + 1]);
-    }
-
-    private int readIntLittleEndian(byte[] bytes, int offset) {
-        return Byte.toUnsignedInt(bytes[offset])
-                | (Byte.toUnsignedInt(bytes[offset + 1]) << 8)
-                | (Byte.toUnsignedInt(bytes[offset + 2]) << 16)
-                | (Byte.toUnsignedInt(bytes[offset + 3]) << 24);
-    }
-
-    private QueryCondition and(QueryCondition source, QueryCondition next) {
-        if (source == null) {
-            return next;
-        }
-        if (next == null) {
-            return source;
-        }
-        return source.and(next);
-    }
-
-    private LaserLidarScanResponse toScanResponse(LaserLidarScan scan) {
-        LaserLidarScanResponse response = new LaserLidarScanResponse();
-        response.setId(scan.getId());
-        response.setCaptureFile(scan.getCaptureFile());
-        response.setMotorRpm(scan.getMotorRpm());
-        response.setEchoMode(scan.getEchoMode());
-        response.setHorizontalCorrectionA1Deg(scan.getHorizontalCorrectionA1Deg());
-        response.setHorizontalCorrectionA2Deg(scan.getHorizontalCorrectionA2Deg());
-        response.setHorizontalCorrectionA3Deg(scan.getHorizontalCorrectionA3Deg());
-        response.setHorizontalCorrectionA4Deg(scan.getHorizontalCorrectionA4Deg());
-        response.setImportedPackets(scan.getImportedPackets());
-        response.setImportedPoints(scan.getImportedPoints());
-        response.setImportedFrames(scan.getImportedFrames());
-        response.setObservedDifopPackets(scan.getObservedDifopPackets());
-        response.setStartedAt(scan.getStartedAt());
-        response.setEndedAt(scan.getEndedAt());
-        response.setCreatedAt(scan.getCreatedAt());
-        return response;
-    }
-
-    private LaserLidarFrameResponse toFrameResponse(LaserLidarFrame frame) {
-        LaserLidarFrameResponse response = new LaserLidarFrameResponse();
-        response.setId(frame.getId());
-        response.setScanId(frame.getScanId());
-        response.setFrameIndex(frame.getFrameIndex());
-        response.setPacketIndex(frame.getPacketIndex());
-        response.setPointCount(frame.getPointCount());
-        response.setPcapTimestamp(frame.getPcapTimestamp());
-        response.setAzimuthStartDeg(frame.getAzimuthStartDeg());
-        response.setAzimuthEndDeg(frame.getAzimuthEndDeg());
-        return response;
-    }
-
-    private LaserLidarPointResponse toPointResponse(LaserLidarPoint point) {
-        LaserLidarPointResponse response = new LaserLidarPointResponse();
-        response.setId(point.getId());
-        response.setScanId(point.getScanId());
-        response.setFrameId(point.getFrameId());
-        response.setPacketIndex(point.getPacketIndex());
-        response.setBlockIndex(point.getBlockIndex());
-        response.setChannelIndex(point.getChannelIndex());
-        response.setReturnIndex(point.getReturnIndex());
-        response.setDeviceTimestampUs(point.getDeviceTimestampUs());
-        response.setChannelFiringOffsetUs(point.getChannelFiringOffsetUs());
-        response.setRealTimestampUs(point.getRealTimestampUs());
-        response.setRawDistance(point.getRawDistance());
-        response.setDistanceMeters(point.getDistanceMeters());
-        response.setIntensity(point.getIntensity());
-        response.setRelativeAzimuthDeg(point.getRelativeAzimuthDeg());
-        response.setHorizontalCorrectionDeg(point.getHorizontalCorrectionDeg());
-        response.setCorrectedAzimuthDeg(point.getCorrectedAzimuthDeg());
-        response.setVerticalAngleDeg(point.getVerticalAngleDeg());
-        response.setXxMeters(point.getXMeters());
-        response.setYyMeters(point.getYMeters());
-        response.setZzMeters(point.getZMeters());
-        return response;
+    private LaserLidarPointResponse toPointResponse(LaserLidarPoint p) {
+        LaserLidarPointResponse r = new LaserLidarPointResponse();
+        r.setId(p.getId());
+        r.setScanId(p.getScanId());
+        r.setFrameId(p.getFrameId());
+        r.setTimestamp(p.getTimestamp());
+        r.setX(p.getX());
+        r.setY(p.getY());
+        r.setZ(p.getZ());
+        r.setIntensity(p.getIntensity());
+        return r;
     }
 
     private <T, R> PageResponse<R> toPageResponse(List<T> source, Integer page, Integer size,
@@ -687,7 +367,6 @@ public class LaserLidarService implements ILaserLidarService {
         int safeSize = size == null || size < 1 ? 20 : size;
         int fromIndex = Math.min((safePage - 1) * safeSize, source.size());
         int toIndex = Math.min(fromIndex + safeSize, source.size());
-
         List<R> items = source.subList(fromIndex, toIndex).stream().map(mapper).toList();
         PageResponse<R> response = new PageResponse<>();
         response.setPage(safePage);
@@ -697,24 +376,33 @@ public class LaserLidarService implements ILaserLidarService {
         return response;
     }
 
-    private record PacketHeader(long timestampSeconds, long timestampMicros, int includedLength, int originalLength) {
+    private record RawPoint(double timestamp, double x, double y, double z, int intensity) {}
+
+    private static class FrameAccumulator {
+        final int frameIndex;
+        double tsStart = Double.MAX_VALUE;
+        double tsEnd = Double.MIN_VALUE;
+        final List<RawPoint> points = new ArrayList<>();
+        FrameAccumulator(int frameIndex) {
+            this.frameIndex = frameIndex;
+        }
+        void addPoint(double ts, double x, double y, double z, int intensity) {
+            points.add(new RawPoint(ts, x, y, z, intensity));
+            if (ts < tsStart) tsStart = ts;
+            if (ts > tsEnd) tsEnd = ts;
+        }
     }
 
-        private record DifopMetadata(int motorRpm, LocalDateTime utcDateTime, double a1Deg, double a2Deg, double a3Deg,
-            double a4Deg) {
-    }
-
-    private record PacketContext(long deviceTimestampUs,
-            LocalDateTime packetUtcTime, LocalDateTime pcapTimestamp, String echoMode) {
-    }
-
-    private record Point3d(double x, double y, double z) {
-    }
-
-    private record ImportStats(int importedPackets, int importedPoints, long totalPointsInFile, int importedFrames,
-            int observedDifopPackets, String echoMode, LocalDateTime endTime, boolean limitReached) {
-    }
-
-    private record PacketPersistResult(int sampledPoints, int totalPoints, LocalDateTime packetUtcTime) {
+    private record ImportResult(int scanId, String captureFile, int importedFrames,
+            int importedPoints, int downsampleRatio) {
+        LaserLidarImportResponse toResponse() {
+            LaserLidarImportResponse r = new LaserLidarImportResponse();
+            r.setScanId(scanId);
+            r.setCaptureFile(captureFile);
+            r.setImportedFrames(importedFrames);
+            r.setImportedPoints(importedPoints);
+            r.setDownsampleRatio(downsampleRatio);
+            return r;
+        }
     }
 }

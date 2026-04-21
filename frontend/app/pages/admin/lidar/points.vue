@@ -14,14 +14,11 @@
       <ElFormItem label="FrameID">
         <ElInputNumber v-model="query.frameId" :min="1" :controls="false" />
       </ElFormItem>
-      <ElFormItem label="通道">
-        <ElInputNumber v-model="query.channelIndex" :min="0" :controls="false" />
+      <ElFormItem label="开始时间(Unix秒)">
+        <ElInputNumber v-model="query.startTime" :min="0" :controls="false" placeholder="开始时间" />
       </ElFormItem>
-      <ElFormItem label="开始时间">
-        <ElDatePicker v-model="query.startTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" placeholder="开始时间" />
-      </ElFormItem>
-      <ElFormItem label="结束时间">
-        <ElDatePicker v-model="query.endTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" placeholder="结束时间" />
+      <ElFormItem label="结束时间(Unix秒)">
+        <ElInputNumber v-model="query.endTime" :min="0" :controls="false" placeholder="结束时间" />
       </ElFormItem>
       <ElFormItem>
         <ElSpace>
@@ -34,14 +31,14 @@
     </ElForm>
 
     <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
-      <ElTableColumn prop="realTimestampUs" label="时间" min-width="120" />
       <ElTableColumn prop="id" label="PointID" width="110" />
+      <ElTableColumn prop="scanId" label="ScanID" width="110" />
       <ElTableColumn prop="frameId" label="FrameID" width="110" />
-      <ElTableColumn prop="distanceMeters" :formatter="formatDecimal" label="距离(m)" width="120" />
+      <ElTableColumn prop="timestamp" label="时间戳" min-width="120" />
+      <ElTableColumn prop="x" :formatter="formatDecimal" label="X" width="120" />
+      <ElTableColumn prop="y" :formatter="formatDecimal" label="Y" width="120" />
+      <ElTableColumn prop="z" :formatter="formatDecimal" label="Z" width="120" />
       <ElTableColumn prop="intensity" label="反射率" width="110" />
-      <ElTableColumn prop="xxMeters" :formatter="formatDecimal" label="X(m)" width="120" />
-      <ElTableColumn prop="yyMeters" :formatter="formatDecimal" label="Y(m)" width="120" />
-      <ElTableColumn prop="zzMeters" :formatter="formatDecimal" label="Z(m)" width="120" />
       <ElTableColumn label="功能菜单" width="120" fixed="right">
         <template #default="scope">
           <ElButton link type="primary" @click="router.push(`/admin/lidar/frames?scanId=${scope.row.scanId}`)">查看帧数据</ElButton>
@@ -82,16 +79,15 @@ const total = ref(0)
 const exportingMode = ref<ExportMode | null>(null)
 
 const LIDAR_POINT_FIELDS: Record<ExportMode, string[]> = {
-  summary: ['id', 'scan_id', 'frame_id', 'real_timestamp_us', 'distance_meters', 'intensity', 'x_meters', 'y_meters', 'z_meters'],
-  detail: ['id', 'scan_id', 'frame_id', 'packet_index', 'block_index', 'channel_index', 'return_index', 'device_timestamp_us', 'channel_firing_offset_us', 'real_timestamp_us', 'raw_distance', 'distance_meters', 'intensity', 'relative_azimuth_deg', 'horizontal_correction_deg', 'corrected_azimuth_deg', 'vertical_angle_deg', 'x_meters', 'y_meters', 'z_meters']
+  summary: ['id', 'scan_id', 'frame_id', 'timestamp', 'x', 'y', 'z', 'intensity'],
+  detail: ['id', 'scan_id', 'frame_id', 'timestamp', 'x', 'y', 'z', 'intensity']
 }
 
 const query = reactive<any>({
   scanId: route.query.scanId ? Number(route.query.scanId) : undefined,
   frameId: undefined,
-  channelIndex: undefined,
-  startTime: '',
-  endTime: '',
+  startTime: undefined as number | undefined,
+  endTime: undefined as number | undefined,
   page: 1,
   pageSize: 20
 })
@@ -121,9 +117,8 @@ const loadData = async () => {
     const data = await api.listLidarPoints({
       scanId: query.scanId ? Number(query.scanId) : undefined,
       frameId: query.frameId ? Number(query.frameId) : undefined,
-      channelIndex: query.channelIndex ?? undefined,
-      startTime: query.startTime || undefined,
-      endTime: query.endTime || undefined,
+      startTime: query.startTime ?? undefined,
+      endTime: query.endTime ?? undefined,
       page: query.page,
       pageSize: query.pageSize
     })
@@ -145,9 +140,8 @@ const onSearch = async () => {
 
 const resetFilters = async () => {
   query.frameId = undefined
-  query.channelIndex = undefined
-  query.startTime = ''
-  query.endTime = ''
+  query.startTime = undefined
+  query.endTime = undefined
   query.page = 1
   await loadData()
 }
@@ -197,14 +191,13 @@ const exportByMode = async (mode: ExportMode) => {
       dataset: 'lidar.point',
       mode,
       fields: LIDAR_POINT_FIELDS[mode],
-      startTime: query.startTime || undefined,
-      endTime: query.endTime || undefined,
+      startTime: query.startTime ?? undefined,
+      endTime: query.endTime ?? undefined,
       filters: {
         scanId: Number(query.scanId),
         frameId: query.frameId ? Number(query.frameId) : undefined,
-        channelIndex: query.channelIndex ?? undefined,
-        startTime: query.startTime || undefined,
-        endTime: query.endTime || undefined,
+        startTime: query.startTime ?? undefined,
+        endTime: query.endTime ?? undefined,
       },
     })
 

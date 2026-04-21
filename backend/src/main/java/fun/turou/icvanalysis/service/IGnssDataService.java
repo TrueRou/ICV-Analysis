@@ -2,6 +2,7 @@ package fun.turou.icvanalysis.service;
 
 import fun.turou.icvanalysis.entity.GnssData;
 import fun.turou.icvanalysis.payload.GnssParseResult;
+import fun.turou.icvanalysis.payload.common.PageResponse;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -47,6 +48,16 @@ public interface IGnssDataService {
      * @return GNSS数据列表
      */
     List<GnssData> listAll();
+
+    /**
+     * 分页查询GNSS数据
+     */
+    PageResponse<GnssData> listPaged(String startTime, String endTime, int page, int size);
+
+    /**
+     * 获取GNSS数据总数
+     */
+    long count();
 
     /**
      * 根据ID查询GNSS数据
