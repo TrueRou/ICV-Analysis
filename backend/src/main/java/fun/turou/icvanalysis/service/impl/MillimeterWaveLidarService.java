@@ -98,8 +98,9 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             frames = switch (extension) {
                 case "bin" -> parseBinFile(file.getInputStream());
                 case "log", "txt" -> parseLogFile(file.getInputStream());
-                default -> throw new ICVAnalysisException(HttpStatus.BAD_REQUEST, "Unsupported file format: " + extension
-                        + ". Supported: .bin, .log, .txt");
+                default ->
+                    throw new ICVAnalysisException(HttpStatus.BAD_REQUEST, "Unsupported file format: " + extension
+                            + ". Supported: .bin, .log, .txt");
             };
         } catch (IOException e) {
             throw new ICVAnalysisException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file: " + e.getMessage());
@@ -165,7 +166,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     .atZone(ZoneId.systemDefault()).toLocalDateTime();
 
             log.debug("Frame: canId=0x{}, baseId=0x{}, dataLen={}",
-                Integer.toHexString(frame.canId), Integer.toHexString(baseId), frame.data.length);
+                    Integer.toHexString(frame.canId), Integer.toHexString(baseId), frame.data.length);
 
             switch (baseId) {
                 case MSG_OBJ_STATUS -> {
@@ -185,14 +186,15 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     log.debug("Status: measCounter={}, nofObjects={}", measCounter[0], nofObjects[0]);
                 }
                 case MSG_OBJ_GENERAL -> {
-                    if (skipMeasCounters.contains(measCounter[0])) continue;
+                    if (skipMeasCounters.contains(measCounter[0]))
+                        continue;
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
 
                     Integer interfaceVersion = hasStatus[0] ? ((frame.data[3] & 0xF0) >> 4) : null;
-                    LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k ->
-                        new LidarObjectBuilder(scanId, timestamp, hasStatus[0] ? measCounter[0] : null,
-                            hasStatus[0] ? nofObjects[0] : null, interfaceVersion, objectId));
+                    LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key,
+                            k -> new LidarObjectBuilder(scanId, timestamp, hasStatus[0] ? measCounter[0] : null,
+                                    hasStatus[0] ? nofObjects[0] : null, interfaceVersion, objectId));
 
                     builder.distLong = extractDistLong(frame.data);
                     builder.distLat = extractDistLat(frame.data);
@@ -203,7 +205,8 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     builder.rcs = extractRcs(frame.data);
                 }
                 case MSG_OBJ_QUALITY -> {
-                    if (skipMeasCounters.contains(measCounter[0])) continue;
+                    if (skipMeasCounters.contains(measCounter[0]))
+                        continue;
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
 
@@ -242,7 +245,8 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     }
                 }
                 case MSG_OBJ_EXTENDED -> {
-                    if (skipMeasCounters.contains(measCounter[0])) continue;
+                    if (skipMeasCounters.contains(measCounter[0]))
+                        continue;
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
 
@@ -258,7 +262,8 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     }
                 }
                 case MSG_OBJ_WARNING -> {
-                    if (skipMeasCounters.contains(measCounter[0])) continue;
+                    if (skipMeasCounters.contains(measCounter[0]))
+                        continue;
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
 
@@ -302,7 +307,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
     // 数据提取辅助方法 - Motorola大端序格式
     // 物理值 = 原始值 * 解析度 + 偏移量
-    
+
     // Object_1_General (0x60B)
     // Object_DistLong: bit 8-15、19-23, 13 bits, res=0.2, offset=-500
     private Double extractDistLong(byte[] data) {
@@ -369,10 +374,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     private int extractUInt8(byte[] data, int offset) {
         return data[offset] & 0xFF;
     }
-    // 提取无符号16位整数
-    private int extractUInt16(byte[] data, int offset) {
-        return ((data[offset] & 0xFF) << 8) | (data[offset + 1] & 0xFF);
-    }
+
     // 解析二进制文件
     private List<CanFrame> parseBinFile(InputStream inputStream) throws IOException {
         List<CanFrame> frames = new ArrayList<>();
@@ -462,25 +464,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         log.info("Parsed {} frames from log file", frames.size());
         return frames;
     }
-    // 解析时间戳
-    private long parseTimestamp(String s) {
-        try {
-            if (s.contains(".")) {
-                return (long) (Double.parseDouble(s) * 1000);
-            }
-            return Long.parseLong(s);
-        } catch (NumberFormatException e) {
-            return System.currentTimeMillis();
-        }
-    }
-    // 解析十六进制或十进制字符串
-    private int parseHexOrDec(String s) {
-        s = s.trim();
-        if (s.startsWith("0x") || s.startsWith("0X")) {
-            return Integer.parseInt(s.substring(2), 16);
-        }
-        return Integer.parseInt(s);
-    }
+
     // 十六进制字符串转字节数组
     private byte[] hexToBytes(String hex) {
         int len = hex.length();
@@ -556,7 +540,8 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     }
 
     // CAN 帧
-    private record CanFrame(int canId, byte[] data, long timestampMs) {}
+    private record CanFrame(int canId, byte[] data, long timestampMs) {
+    }
 
     // LidarObject 构建器
     private static class LidarObjectBuilder {
@@ -566,7 +551,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         final Integer nofObjects;
         final Integer interfaceVersion;
         final Integer objectId;
-        
+
         Double distLong, distLat, vrelLong, vrelLat, rcs;
         Integer dynProp;
         Integer distLongRms, distLatRms, vrelLongRms, vrelLatRms;
@@ -575,7 +560,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         Integer objectClass, collisionWarning;
 
         LidarObjectBuilder(Integer scanId, LocalDateTime timestamp, Integer measCounter,
-                          Integer nofObjects, Integer interfaceVersion, Integer objectId) {
+                Integer nofObjects, Integer interfaceVersion, Integer objectId) {
             this.scanId = scanId;
             this.timestamp = timestamp;
             this.measCounter = measCounter;

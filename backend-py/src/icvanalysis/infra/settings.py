@@ -6,7 +6,7 @@ load_dotenv()
 
 # environment
 app_host = os.environ.get("UVICORN_HOST", "127.0.0.1")
-app_port = int(os.environ.get("UVICORN_PORT", 8200))
+app_port = int(os.environ.get("UVICORN_PORT", 8000))
 app_debug = os.environ.get("ICV_DEBUG", "false").lower() == "true"
 log_level = os.environ.get("ICV_LOG_LEVEL", "INFO")
 storage_path = os.environ.get("ICV_STORAGE_PATH", "./.data")

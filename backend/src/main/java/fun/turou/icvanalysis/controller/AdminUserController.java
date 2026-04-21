@@ -12,7 +12,6 @@ import fun.turou.icvanalysis.payload.common.PageResponse;
 import fun.turou.icvanalysis.payload.common.RoleResponse;
 import fun.turou.icvanalysis.payload.common.UserResponse;
 import fun.turou.icvanalysis.service.AuditService;
-import fun.turou.icvanalysis.service.AuthorizationService;
 import fun.turou.icvanalysis.internal.util.MapStructUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +35,6 @@ import java.util.stream.Collectors;
 public class AdminUserController {
     private final UserMapper userMapper;
     private final JdbcTemplate jdbcTemplate;
-    private final AuthorizationService authorizationService;
     private final AuditService auditService;
 
     /**
