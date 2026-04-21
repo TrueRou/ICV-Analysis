@@ -21,8 +21,6 @@
 | `lidar/output/` | 解析得到的 CSV 输出目录 |
 | `video/` | 视频输入目录 |
 
-说明：仓库当前没有 `visualizer.py` 与 `lidar-parser/extract_head.py`。
-
 ---
 
 ## 2. 依赖安装
@@ -87,6 +85,17 @@ python fusion.py lidar/output/output_2.csv video/162906_正前_001.mp4
 
 ```bash
 python fusion.py lidar/output/output_2.csv video/162906_正前_001.mp4 --min-distance 0.5 --max-distance 120 --point-radius 2 --angle-x 0 --angle-y 0 --angle-z 0
+```
+
+### 3.5 常用命令（开发常用）
+
+说明：第一条命令通常在 `lidar-parser/` 目录内执行，后面三条在项目根目录执行。
+
+```bash
+python parse_c32.py --input lidar.pcap --output output.csv
+python player.py lidar-parser/output.csv intensity 0.1 iso y
+python player.py lidar-parser/output.csv intensity 0.1 top n
+python fusion.py lidar-parser/output.csv video/162906_正前_000.mp4
 ```
 
 ---
