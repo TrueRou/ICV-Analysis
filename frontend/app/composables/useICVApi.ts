@@ -215,22 +215,6 @@ interface MillimeterWaveLidarFrameResponse {
   vrelLat: number
   rcs: number
   dynProp: number
-  distLongRms: number
-  distLatRms: number
-  vrelLongRms: number
-  vrelLatRms: number
-  arelLongRms: number
-  arelLatRms: number
-  orientationRms: number
-  probOfExist: number
-  measState: number
-  arelLong: number
-  arelLat: number
-  orientationAngle: number
-  objectLength: number
-  objectWidth: number
-  objectClass: number
-  collisionWarning: number
   createdAt: string
 }
 

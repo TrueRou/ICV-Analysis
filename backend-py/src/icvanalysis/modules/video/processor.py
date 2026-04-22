@@ -13,9 +13,9 @@ from icvanalysis.infra import settings
 from icvanalysis.modules.laser.coordinate import LaserFusionTransformer
 from icvanalysis.modules.laser.matcher import LaserFrameMatcher
 from icvanalysis.modules.laser.renderer import draw_laser_overlay
-from icvanalysis.modules.mmwave.coordinate import CoordinateTransformer
+from icvanalysis.modules.mmwave.coordinate import MmWaveProjector
 from icvanalysis.modules.mmwave.matcher import TimeMatcher
-from icvanalysis.modules.mmwave.renderer import draw_mmwave_overlay
+from icvanalysis.modules.mmwave.renderer import MmWaveFrameContext, draw_mmwave_overlay
 
 CAMERA_POSITIONS = ["右前", "右后", "左前", "左后", "正前", "正后"]
 
@@ -95,11 +95,13 @@ class VideoFrameProcessor:
         self.file_mtime = file_mtime
         self.variants = variants or DEFAULT_VARIANTS
         self.mmwave_matcher = mmwave_matcher
-        self.mmwave_transformer = CoordinateTransformer() if mmwave_matcher else None
+        self.mmwave_transformer = MmWaveProjector() if mmwave_matcher else None
         self.laser_matcher = laser_matcher
         self.laser_transformer = laser_transformer
         self.video_start_ts = video_start_ts
         self._cancelled = False
+        self._video_end_mtime_str = ""
+        self._total_frames = 0
 
     def cancel(self):
         self._cancelled = True
@@ -141,10 +143,24 @@ class VideoFrameProcessor:
         camera_id: str, frame_number: int, timestamp_ms: int, frame_datetime: datetime,
     ) -> FrameData | None:
         assert self.mmwave_matcher is not None and self.mmwave_transformer is not None
-        objects = self.mmwave_matcher.match(abs_ts_ms)
-        if not objects:
+        result = self.mmwave_matcher.match(abs_ts_ms)
+        if not result:
             return None
-        overlay = draw_mmwave_overlay(frame.copy(), objects, self.mmwave_transformer)
+        objects, matched_ts_ms = result
+
+        def _fmt_ts_ms(ts_ms: int) -> str:
+            return datetime.fromtimestamp(ts_ms / 1000.0).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+
+        ctx = MmWaveFrameContext(
+            frame_number=frame_number,
+            total_frames=self._total_frames,
+            radar_frame_time=_fmt_ts_ms(matched_ts_ms),
+            video_assumed_time=_fmt_ts_ms(abs_ts_ms),
+            dt_ms=(matched_ts_ms - abs_ts_ms),
+            video_end_mtime=self._video_end_mtime_str,
+        )
+
+        overlay = draw_mmwave_overlay(frame.copy(), objects, self.mmwave_transformer, ctx)
         tw, th = 1280, 720
         overlay = cv2.resize(overlay, (tw, th), interpolation=cv2.INTER_AREA)
         success, encoded = cv2.imencode(".jpg", overlay, [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -221,6 +237,13 @@ class VideoFrameProcessor:
 
         logger.info("开始处理视频: {} ({:.2f}MB, {} 帧, {:.1f}fps)", path.name, path.stat().st_size / 1024 / 1024, total_frames, fps)
 
+        if self.file_mtime is not None:
+            _end_ts = self.file_mtime
+        else:
+            _end_ts = path.stat().st_mtime
+        self._video_end_mtime_str = datetime.fromtimestamp(_end_ts).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+        self._total_frames = total_frames
+
         frame_count = 0
         last_log_time = time.time()
 
@@ -245,7 +268,7 @@ class VideoFrameProcessor:
                         frame_count, timestamp_ms, frame_dt,
                     )
                     if self.mmwave_matcher:
-                        abs_ts_ms = int(frame_dt.timestamp() * 1000)
+                        abs_ts_ms = int((frame_dt.timestamp() - 1.5) * 1000)
                         mmwave_fd = self._produce_mmwave_variant(
                             frame, abs_ts_ms, frame_uuid, self.camera_id,
                             frame_count, timestamp_ms, frame_dt,

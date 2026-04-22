@@ -37,8 +37,7 @@
       <ElTableColumn prop="vrelLong" label="纵向速度(m/s)" width="140" />
       <ElTableColumn prop="vrelLat" label="横向速度(m/s)" width="140" />
       <ElTableColumn prop="rcs" label="RCS" width="100" />
-      <ElTableColumn prop="objectClass" label="分类" width="90" />
-      <ElTableColumn prop="collisionWarning" label="预警" width="90" />
+      <ElTableColumn prop="dynProp" label="动态属性" width="100" />
     </ElTable>
 
     <div class="pagination-wrap">
@@ -74,8 +73,8 @@ const total = ref(0)
 const exportingMode = ref<ExportMode | null>(null)
 
 const MMWAVE_OBJECT_FIELDS: Record<ExportMode, string[]> = {
-  summary: ['id', 'scan_id', 'timestamp', 'meas_counter', 'object_id', 'dist_long', 'dist_lat', 'vrel_long', 'vrel_lat', 'rcs', 'object_class', 'collision_warning'],
-  detail: ['id', 'scan_id', 'timestamp', 'nof_objects', 'interface_version', 'meas_counter', 'object_id', 'dist_long', 'dist_lat', 'vrel_long', 'vrel_lat', 'rcs', 'dyn_prop', 'dist_long_rms', 'dist_lat_rms', 'vrel_long_rms', 'vrel_lat_rms', 'arel_long_rms', 'arel_lat_rms', 'orientation_rms', 'prob_of_exist', 'meas_state', 'arel_long', 'arel_lat', 'orientation_angle', 'object_length', 'object_width', 'object_class', 'collision_warning', 'created_at']
+  summary: ['id', 'scan_id', 'timestamp', 'meas_counter', 'object_id', 'dist_long', 'dist_lat', 'vrel_long', 'vrel_lat', 'rcs', 'dyn_prop'],
+  detail: ['id', 'scan_id', 'timestamp', 'nof_objects', 'interface_version', 'meas_counter', 'object_id', 'dist_long', 'dist_lat', 'vrel_long', 'vrel_lat', 'rcs', 'dyn_prop', 'created_at'],
 }
 
 const query = reactive({

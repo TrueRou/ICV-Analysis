@@ -125,22 +125,6 @@ class MmWaveObject(SQLModel, table=True):
     vrel_lat: float | None = Field(default=None, sa_column=Column(Double))
     rcs: float | None = Field(default=None, sa_column=Column(Double))
     dyn_prop: int | None = Field(default=None, sa_column=Column(Integer))
-    dist_long_rms: int | None = Field(default=None, sa_column=Column(Integer))
-    dist_lat_rms: int | None = Field(default=None, sa_column=Column(Integer))
-    vrel_long_rms: int | None = Field(default=None, sa_column=Column(Integer))
-    vrel_lat_rms: int | None = Field(default=None, sa_column=Column(Integer))
-    arel_long_rms: int | None = Field(default=None, sa_column=Column(Integer))
-    arel_lat_rms: int | None = Field(default=None, sa_column=Column(Integer))
-    orientation_rms: int | None = Field(default=None, sa_column=Column(Integer))
-    prob_of_exist: int | None = Field(default=None, sa_column=Column(Integer))
-    meas_state: int | None = Field(default=None, sa_column=Column(Integer))
-    arel_long: float | None = Field(default=None, sa_column=Column(Double))
-    arel_lat: float | None = Field(default=None, sa_column=Column(Double))
-    orientation_angle: float | None = Field(default=None, sa_column=Column(Double))
-    object_length: float | None = Field(default=None, sa_column=Column(Double))
-    object_width: float | None = Field(default=None, sa_column=Column(Double))
-    object_class: int | None = Field(default=None, sa_column=Column(Integer))
-    collision_warning: int | None = Field(default=None, sa_column=Column(Integer))
 
 
 class LaserLidarScan(SQLModel, table=True):
