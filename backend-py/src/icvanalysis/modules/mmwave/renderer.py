@@ -13,7 +13,7 @@ from icvanalysis.modules.mmwave.coordinate import MmWaveProjector
 @dataclass
 class MmWaveFilterConfig:
     min_speed_mps: float = 0.05
-    exclude_dyn_prop: set[int] = field(default_factory=lambda: set())
+    exclude_dyn_prop: set[int] = field(default_factory=lambda: {1, 3, 7})
     min_x_m: float = 1.0
     max_x_m: float = 180.0
 
