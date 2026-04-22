@@ -151,6 +151,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         int[] nofObjects = new int[1];
         int[] interfaceVersion = new int[1];
         boolean[] hasStatus = new boolean[1];
+        LocalDateTime[] lastStatusTimestamp = new LocalDateTime[1];
         int storedCount = 0;
 
         // 测量周期级别采样
@@ -177,6 +178,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     // interfaceVersion: bit 28-31, 4bits → byte 3 高4位
                     interfaceVersion[0] = (frame.data[3] >> 4) & 0x0F;
                     hasStatus[0] = true;
+                    lastStatusTimestamp[0] = timestamp;
 
                     // 采样：判断该测量周期是否保留
                     if (!seenMeasCounters.contains(measCounter[0])) {
@@ -195,10 +197,9 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
 
-                    LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key,
-                            k -> new LidarObjectBuilder(scanId, timestamp, hasStatus[0] ? measCounter[0] : null,
-                                    hasStatus[0] ? nofObjects[0] : null, hasStatus[0] ? interfaceVersion[0] : null,
-                                    objectId));
+                    LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k ->
+                        new LidarObjectBuilder(scanId, lastStatusTimestamp[0], hasStatus[0] ? measCounter[0] : null,
+                            hasStatus[0] ? nofObjects[0] : null, hasStatus[0] ? interfaceVersion[0] : null, objectId));
 
                     builder.distLong = extractDistLong(frame.data);
                     builder.distLat = extractDistLat(frame.data);
