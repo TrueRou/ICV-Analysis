@@ -64,7 +64,11 @@
         </template>
       </ElTableColumn>
       <ElTableColumn v-if="activeTab === 'audit'" prop="ipAddress" label="IP地址" width="150" />
-      <ElTableColumn v-if="activeTab === 'audit'" prop="createdAt" label="时间" width="180" />
+      <ElTableColumn v-if="activeTab === 'audit'" label="时间" width="180">
+        <template #default="scope">
+          {{ formatDateTime(scope.row.createdAt) }}
+        </template>
+      </ElTableColumn>
 
       <ElTableColumn v-if="activeTab === 'login'" prop="id" label="ID" width="80" />
       <ElTableColumn v-if="activeTab === 'login'" prop="username" label="用户名" width="150" />
@@ -81,7 +85,11 @@
         </template>
       </ElTableColumn>
       <ElTableColumn v-if="activeTab === 'login'" prop="ipAddress" label="IP地址" width="150" />
-      <ElTableColumn v-if="activeTab === 'login'" prop="createdAt" label="时间" width="180" />
+      <ElTableColumn v-if="activeTab === 'login'" label="时间" width="180">
+        <template #default="scope">
+          {{ formatDateTime(scope.row.createdAt) }}
+        </template>
+      </ElTableColumn>
     </ElTable>
 
     <div class="pagination-wrap">
@@ -101,6 +109,7 @@
 import { ElMessage } from 'element-plus'
 import { onMounted, ref, reactive } from 'vue'
 import { useICVApi, type AuditLogResponse, type LoginLogResponse } from '~/composables/useICVApi'
+import { formatDateTime } from '~/utils/datetime'
 
 definePageMeta({
   layout: 'admin'

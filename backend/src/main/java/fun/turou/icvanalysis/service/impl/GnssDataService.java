@@ -257,24 +257,29 @@ public class GnssDataService implements IGnssDataService {
             condition = condition == null ? endCond : condition.and(endCond);
         }
 
-        List<GnssData> all = condition == null
-                ? gnssDataMapper.selectAll()
-                : gnssDataMapper.selectListByCondition(condition);
-        all.sort((a, b) -> {
-            if (a.getTimestamp() == null || b.getTimestamp() == null) return 0;
-            return b.getTimestamp().compareTo(a.getTimestamp());
-        });
-
         int safePage = Math.max(page, 1);
         int safeSize = Math.max(size, 1);
-        int fromIndex = Math.min((safePage - 1) * safeSize, all.size());
-        int toIndex = Math.min(fromIndex + safeSize, all.size());
+        int offset = (safePage - 1) * safeSize;
+
+        QueryWrapper query = QueryWrapper.create()
+                .orderBy(GNSS_DATA.TIMESTAMP, false)
+                .limit(offset, safeSize);
+
+        if (condition != null) {
+            query.where(condition);
+        }
+
+        List<GnssData> items = gnssDataMapper.selectListByQuery(query);
+
+        long total = condition == null
+                ? gnssDataMapper.selectCountByCondition(GNSS_DATA.ID.ge(0))
+                : gnssDataMapper.selectCountByCondition(condition);
 
         PageResponse<GnssData> response = new PageResponse<>();
         response.setPage(safePage);
         response.setSize(safeSize);
-        response.setTotal((long) all.size());
-        response.setItems(all.subList(fromIndex, toIndex));
+        response.setTotal(total);
+        response.setItems(items);
         return response;
     }
 

@@ -51,7 +51,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             LocalDateTime endTime, Integer page, Integer size) {
         QueryCondition condition = QueryCondition.createEmpty();
         if (fileName != null && !fileName.isBlank()) {
-            condition = condition.and(MM_WAVE_SCAN.FILE_NAME.like(fileName));
+            condition = condition.and(MM_WAVE_SCAN.FILE_NAME.like("%" + fileName.trim() + "%"));
         }
         if (startTime != null) {
             condition = condition.and(MM_WAVE_SCAN.CREATED_AT.ge(startTime));
@@ -59,11 +59,25 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         if (endTime != null) {
             condition = condition.and(MM_WAVE_SCAN.CREATED_AT.le(endTime));
         }
+
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : size;
+        int offset = (safePage - 1) * safeSize;
+
         List<MillimeterWaveLidarScan> scans = lidarScanMapper.selectListByQuery(
-                QueryWrapper.create().where(condition));
-        scans.sort(Comparator.comparing(MillimeterWaveLidarScan::getCreatedAt,
-                Comparator.nullsLast(Comparator.reverseOrder())));
-        return toPageResponse(scans, page, size, this::toScanResponse);
+                QueryWrapper.create()
+                        .where(condition)
+                        .orderBy(MM_WAVE_SCAN.CREATED_AT.desc())
+                        .limit(offset, safeSize));
+
+        long total = lidarScanMapper.selectCountByCondition(condition);
+
+        PageResponse<MillimeterWaveLidarScanResponse> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal(total);
+        response.setItems(scans.stream().map(this::toScanResponse).toList());
+        return response;
     }
 
     // 分页查询帧（目标对象）数据
@@ -77,9 +91,24 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         if (measCounterEnd != null) {
             condition = condition.and(LIDAR_OBJECT.MEAS_COUNTER.le(measCounterEnd));
         }
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : size;
+        int offset = (safePage - 1) * safeSize;
+
         List<MillimeterWaveLidarObject> objects = lidarObjectMapper.selectListByQuery(
-                QueryWrapper.create().where(condition).orderBy(LIDAR_OBJECT.TIMESTAMP.asc()));
-        return toPageResponse(objects, page, size, this::toFrameResponse);
+            QueryWrapper.create()
+                .where(condition)
+                .orderBy(LIDAR_OBJECT.TIMESTAMP.asc())
+                .limit(offset, safeSize));
+
+        long total = lidarObjectMapper.selectCountByCondition(condition);
+
+        PageResponse<MillimeterWaveLidarFrameResponse> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal(total);
+        response.setItems(objects.stream().map(this::toFrameResponse).toList());
+        return response;
     }
 
     // 导入LIDAR文件，解析数据并保存到数据库
@@ -478,22 +507,6 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     + Character.digit(hex.charAt(i + 1), 16));
         }
         return data;
-    }
-
-    // 分页辅助
-    private <T, R> PageResponse<R> toPageResponse(List<T> source, Integer page, Integer size,
-            java.util.function.Function<T, R> mapper) {
-        int safePage = page == null || page < 1 ? 1 : page;
-        int safeSize = size == null || size < 1 ? 20 : size;
-        int fromIndex = Math.min((safePage - 1) * safeSize, source.size());
-        int toIndex = Math.min(fromIndex + safeSize, source.size());
-        List<R> items = source.subList(fromIndex, toIndex).stream().map(mapper).toList();
-        PageResponse<R> response = new PageResponse<>();
-        response.setPage(safePage);
-        response.setSize(safeSize);
-        response.setTotal((long) source.size());
-        response.setItems(items);
-        return response;
     }
 
     private MillimeterWaveLidarScanResponse toScanResponse(MillimeterWaveLidarScan scan) {

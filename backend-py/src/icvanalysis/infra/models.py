@@ -125,6 +125,7 @@ class MmWaveObject(SQLModel, table=True):
     vrel_lat: float | None = Field(default=None, sa_column=Column(Double))
     rcs: float | None = Field(default=None, sa_column=Column(Double))
     dyn_prop: int | None = Field(default=None, sa_column=Column(Integer))
+    # Object_2_Quality (0x60C)
     dist_long_rms: int | None = Field(default=None, sa_column=Column(Integer))
     dist_lat_rms: int | None = Field(default=None, sa_column=Column(Integer))
     vrel_long_rms: int | None = Field(default=None, sa_column=Column(Integer))
@@ -134,12 +135,14 @@ class MmWaveObject(SQLModel, table=True):
     orientation_rms: int | None = Field(default=None, sa_column=Column(Integer))
     prob_of_exist: int | None = Field(default=None, sa_column=Column(Integer))
     meas_state: int | None = Field(default=None, sa_column=Column(Integer))
+    # Object_3_Extended (0x60D)
     arel_long: float | None = Field(default=None, sa_column=Column(Double))
     arel_lat: float | None = Field(default=None, sa_column=Column(Double))
     orientation_angle: float | None = Field(default=None, sa_column=Column(Double))
     object_length: float | None = Field(default=None, sa_column=Column(Double))
     object_width: float | None = Field(default=None, sa_column=Column(Double))
     object_class: int | None = Field(default=None, sa_column=Column(Integer))
+    # Object_4_Warning (0x60E)
     collision_warning: int | None = Field(default=None, sa_column=Column(Integer))
 
 

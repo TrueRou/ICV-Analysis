@@ -50,17 +50,15 @@
           <template #title>
             <span>视频处理</span>
           </template>
-          <el-menu-item index="/admin/video/import">任务管理</el-menu-item>
+          <el-menu-item index="/admin/video/import">视频上传</el-menu-item>
+          <el-menu-item index="/admin/video/tasks">任务列表</el-menu-item>
         </el-sub-menu>
-
-        <el-menu-item v-if="can('export:create')" index="/admin/export">
-          <span>导出任务</span>
-        </el-menu-item>
-
+        
         <el-sub-menu index="system" v-if="can('role:manage')">
           <template #title>
             <span>系统管理</span>
           </template>
+          <el-menu-item v-if="can('export:create')" index="/admin/export">导出管理</el-menu-item>
           <el-menu-item index="/admin/system/users">用户管理</el-menu-item>
           <el-menu-item index="/admin/system/roles">角色管理</el-menu-item>
           <el-menu-item index="/admin/system/permissions">权限管理</el-menu-item>

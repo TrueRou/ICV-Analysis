@@ -12,9 +12,11 @@
   "dependencies": {
     "@element-plus/nuxt": "1.1.5",
     "@tailwindcss/vite": "^4.1.17",
+    "echarts": "^6.0.0",
     "nuxt": "^4.4.2",
     "tailwindcss": "^4.1.17",
     "vue": "^3.5.32",
+    "vue-echarts": "^8.0.1",
     "vue-router": "^5.0.4"
   },
   "devDependencies": {

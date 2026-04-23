@@ -144,8 +144,15 @@ async def _process_record(record: VideoProcessRecord):
                 video_start = mtime_dt - timedelta(seconds=duration_s)
                 video_end = mtime_dt
                 video_start_ts = video_start.timestamp()
-                async with db_session() as mm_session:
-                    mmwave_matcher = await _build_mmwave_matcher(mm_session, video_start, video_end)
+                if settings.mmwave_json_path:
+                    mmwave_matcher = TimeMatcher.from_json(settings.mmwave_json_path)
+                    if mmwave_matcher and not mmwave_matcher.empty:
+                        logger.info("从外部 JSON 加载毫米波数据: {}", settings.mmwave_json_path)
+                    else:
+                        mmwave_matcher = None
+                else:
+                    async with db_session() as mm_session:
+                        mmwave_matcher = await _build_mmwave_matcher(mm_session, video_start, video_end)
                 if mmwave_matcher and not mmwave_matcher.empty:
                     logger.info("正前摄像头视频，已加载毫米波雷达数据用于叠加")
                 else:

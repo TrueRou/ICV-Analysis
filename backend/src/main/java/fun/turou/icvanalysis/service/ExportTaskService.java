@@ -76,7 +76,7 @@ public class ExportTaskService {
         request.setSourceTable(sourceTable);
         request.setTimeColumn(timeColumn);
 
-        Integer taskId = insertTask(1, request);
+        Integer taskId = insertTask(userId, request);
         exportTaskWorker.processTask(taskId, request);
         return getTask(taskId);
     }

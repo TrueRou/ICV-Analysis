@@ -20,3 +20,6 @@ database_url = os.environ.get("ICV_DATABASE_URL", "mysql+asyncmy://root@localhos
 # video processing defaults
 video_compression_quality = int(os.environ.get("ICV_VIDEO_QUALITY", 70))
 video_frame_interval = int(os.environ.get("ICV_VIDEO_FRAME_INTERVAL", 1))
+
+# debug: load mmwave data from external JSON instead of database
+mmwave_json_path = os.environ.get("ICV_MMWAVE_JSON_PATH", "")

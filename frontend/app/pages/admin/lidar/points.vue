@@ -34,7 +34,11 @@
       <ElTableColumn prop="id" label="PointID" width="110" />
       <ElTableColumn prop="scanId" label="ScanID" width="110" />
       <ElTableColumn prop="frameId" label="FrameID" width="110" />
-      <ElTableColumn prop="timestamp" label="时间戳" min-width="120" />
+      <ElTableColumn label="时间戳" min-width="180">
+        <template #default="{ row }">
+          {{ formatDateTime(row.timestamp) }}
+        </template>
+      </ElTableColumn>
       <ElTableColumn prop="x" :formatter="formatDecimal" label="X" width="120" />
       <ElTableColumn prop="y" :formatter="formatDecimal" label="Y" width="120" />
       <ElTableColumn prop="z" :formatter="formatDecimal" label="Z" width="120" />
@@ -64,6 +68,7 @@ import { ElMessage } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useICVApi, type ExportMode } from '~/composables/useICVApi'
+import { formatDateTime } from '~/utils/datetime'
 
 definePageMeta({
   layout: 'admin'

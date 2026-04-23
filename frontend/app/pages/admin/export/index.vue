@@ -33,8 +33,16 @@
         <ElTableColumn prop="dataset" label="数据集" min-width="140" />
         <ElTableColumn prop="mode" label="模式" width="100" />
         <ElTableColumn prop="status" label="状态" width="120" />
-        <ElTableColumn prop="createdAt" label="创建时间" min-width="180" />
-        <ElTableColumn prop="finishedAt" label="完成时间" min-width="180" />
+        <ElTableColumn label="创建时间" min-width="180">
+          <template #default="{ row }">
+            {{ formatDateTime(row.createdAt) }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="完成时间" min-width="180">
+          <template #default="{ row }">
+            {{ formatDateTime(row.finishedAt) }}
+          </template>
+        </ElTableColumn>
         <ElTableColumn prop="fileName" label="文件名" min-width="220" show-overflow-tooltip />
         <ElTableColumn label="操作" width="150" fixed="right">
           <template #default="scope">
@@ -66,6 +74,7 @@
 import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 import { useICVApi, type ExportTaskResponse } from '~/composables/useICVApi'
+import { formatDateTime } from '~/utils/datetime'
 
 definePageMeta({
   layout: 'admin',

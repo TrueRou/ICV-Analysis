@@ -16,19 +16,7 @@ defineProps<{
 </script>
 
 <template>
-  <aside class="panel stack">
-    <article class="info-card">
-      <div class="section-head">
-        <h2>数据源状态</h2>
-      </div>
-      <div class="source-list">
-        <div v-for="item in sourceSummary" :key="item.label" class="source-item">
-          <span>{{ item.label }}</span>
-          <span>{{ item.value }}</span>
-        </div>
-      </div>
-    </article>
-  </aside>
+
 </template>
 
 <style scoped>
