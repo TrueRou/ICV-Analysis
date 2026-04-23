@@ -1,4 +1,5 @@
 import tailwindcss from '@tailwindcss/vite'
+import cesium from 'vite-plugin-cesium'
 
 export default defineNuxtConfig({
     compatibilityDate: '2025-07-15',
@@ -6,7 +7,7 @@ export default defineNuxtConfig({
     ssr: false,
     css: ['~/assets/css/main.css'],
     vite: {
-        plugins: [tailwindcss()],
+        plugins: [tailwindcss(), cesium()],
         optimizeDeps: {
             include: [
                 'dayjs', // CJS
@@ -30,6 +31,7 @@ export default defineNuxtConfig({
             amapKey: '',
             amapSecurityJsCode: '',
             amapServiceHost: '/api/amap-service',
+            cesiumIonToken: '',
         },
     },
     nitro: {

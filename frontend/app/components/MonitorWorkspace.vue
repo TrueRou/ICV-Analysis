@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const monitor = useMonitorLive('playback')
+const mapEngine = ref<'cesium' | 'amap'>('amap')
 
 const isVideoPlaying = computed(() =>
     monitor.videoPlaybackState.value === 'playing' || monitor.videoPlaybackState.value === 'paused',
@@ -214,15 +215,23 @@ function formatDuration(ms: number) {
                 </div>
 
                 <div class="sidebar-map">
+                    <CesiumMap
+                        v-if="mapEngine === 'cesium'"
+                        :gnss-trail="monitor.videoGnssTrail.value"
+                        :current-point="monitor.currentVideoGnssPoint.value"
+                    />
                     <PlaybackMap
+                        v-else
                         :gnss-trail="monitor.videoGnssTrail.value"
                         :current-point="monitor.currentVideoGnssPoint.value"
                     />
                     <div class="legend-card">
-                        <template v-if="monitor.showVideo.value">
-                            <span><i class="dot dot--video" /> 视频位置</span>
-                        </template>
-                        <span><i class="line" /> 历史轨迹</span>
+                        <button
+                            class="engine-toggle"
+                            @click="mapEngine = mapEngine === 'cesium' ? 'amap' : 'cesium'"
+                        >
+                            {{ mapEngine === 'cesium' ? 'Cesium' : 'AMap' }}
+                        </button>
                     </div>
                 </div>
 
@@ -231,7 +240,9 @@ function formatDuration(ms: number) {
 
             <main class="workspace__right">
                 <header class="right-header">
-                    <h1 class="right-header__title">地图监控与轨迹展示工作台</h1>
+                    <h1 class="right-header__title">
+                        地图监控与轨迹展示工作台
+                    </h1>
                     <section class="right-stats">
                         <article v-for="item in monitor.stats.value" :key="item.label" class="right-stat">
                             <span>{{ item.label }}</span>
@@ -481,6 +492,22 @@ function formatDuration(ms: number) {
 .dot { width: 8px; height: 8px; border-radius: 999px; }
 .dot--video { background: #409eff; }
 .line { width: 14px; height: 2px; border-radius: 999px; background: #93c5fd; }
+
+.engine-toggle {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.engine-toggle:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
 
 .workspace__right {
   display: grid;
