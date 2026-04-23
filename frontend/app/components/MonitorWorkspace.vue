@@ -1,12 +1,6 @@
 <script setup lang="ts">
 const monitor = useMonitorLive('playback')
 
-const currentPointLabel = computed(() =>
-    monitor.currentPoint.value
-        ? monitor.formatClock(monitor.currentPoint.value.timestamp)
-        : '--',
-)
-
 const isVideoPlaying = computed(() =>
     monitor.videoPlaybackState.value === 'playing' || monitor.videoPlaybackState.value === 'paused',
 )
@@ -211,145 +205,139 @@ function formatDuration(ms: number) {
     <div class="workspace">
         <div class="workspace__frame">
             <aside class="workspace__left">
-                <ControlPanel
-                    :frame-buffers="monitor.surroundFrameBuffers"
-                    :main-position="monitor.mainPosition.value"
-                    @switch-camera="monitor.switchCamera"
-                />
+                <div class="sidebar-top">
+                    <ControlPanel
+                        :frame-buffers="monitor.surroundFrameBuffers"
+                        :main-position="monitor.mainPosition.value"
+                        @switch-camera="monitor.switchCamera"
+                    />
+                </div>
 
-                <div class="workspace__left-scroll" />
+                <div class="sidebar-map">
+                    <PlaybackMap
+                        :gnss-trail="monitor.videoGnssTrail.value"
+                        :current-point="monitor.currentVideoGnssPoint.value"
+                    />
+                    <div class="legend-card">
+                        <template v-if="monitor.showVideo.value">
+                            <span><i class="dot dot--video" /> 视频位置</span>
+                        </template>
+                        <span><i class="line" /> 历史轨迹</span>
+                    </div>
+                </div>
+
+                <SidebarUserMenu />
             </aside>
 
             <main class="workspace__right">
-                <header class="map-header">
-                    <div>
-                        <h1>地图监控与轨迹展示工作台</h1>
-                    </div>
-
-                    <div class="map-header__actions">
-                        <span class="map-pill">{{ currentPointLabel }}</span>
-                    </div>
+                <header class="right-header">
+                    <h1 class="right-header__title">地图监控与轨迹展示工作台</h1>
+                    <section class="right-stats">
+                        <article v-for="item in monitor.stats.value" :key="item.label" class="right-stat">
+                            <span>{{ item.label }}</span>
+                            <strong>{{ item.value }}</strong>
+                        </article>
+                    </section>
                 </header>
 
-                <section class="map-stats">
-                    <article v-for="item in monitor.stats.value" :key="item.label" class="map-stat">
-                        <span>{{ item.label }}</span>
-                        <strong>{{ item.value }}</strong>
-                    </article>
-                </section>
-
-                <section class="main-stage" :class="{ 'main-stage--split': monitor.showVideo.value }">
-                    <!-- Video frame area (left when video is on) -->
-                    <div v-if="monitor.showVideo.value" class="video-area">
-                        <div class="video-area__toolbar">
-                            <el-select
-                                v-model="monitor.selectedVideoId.value"
-                                placeholder="选择视频文件"
-                                class="video-area__select"
-                                :loading="monitor.videosLoading.value"
-                                filterable
+                <div v-if="monitor.showVideo.value" class="video-area">
+                    <div class="video-area__toolbar">
+                        <el-select
+                            v-model="monitor.selectedVideoId.value"
+                            placeholder="选择视频文件"
+                            class="video-area__select"
+                            :loading="monitor.videosLoading.value"
+                            filterable
+                        >
+                            <el-option
+                                v-for="v in monitor.frontVideoFiles.value"
+                                :key="v.id"
+                                :label="v.fileName"
+                                :value="v.id"
                             >
-                                <el-option
-                                    v-for="v in monitor.frontVideoFiles.value"
-                                    :key="v.id"
-                                    :label="v.fileName"
-                                    :value="v.id"
-                                >
-                                    <span>{{ v.fileName }}</span>
-                                    <span class="ml-2 text-xs text-gray-400">{{ formatFileSize(v.fileSize) }}</span>
-                                </el-option>
-                            </el-select>
+                                <span>{{ v.fileName }}</span>
+                                <span class="ml-2 text-xs text-gray-400">{{ formatFileSize(v.fileSize) }}</span>
+                            </el-option>
+                        </el-select>
 
-                            <el-button
-                                type="primary"
-                                v-if="!isVideoPlaying"
-                                :disabled="monitor.selectedVideoId.value === null"
-                                @click="onVideoStart"
-                            >
-                                开始回放
-                            </el-button>
+                        <el-button
+                            v-if="!isVideoPlaying"
+                            type="primary"
+                            :disabled="monitor.selectedVideoId.value === null"
+                            @click="onVideoStart"
+                        >
+                            开始回放
+                        </el-button>
 
+                        <button
+                            v-if="isVideoPlaying"
+                            class="video-area__pause-btn"
+                            @click="monitor.toggleVideoPause()"
+                        >
+                            {{ isVideoPaused ? '▶' : '⏸' }}
+                        </button>
+
+                        <div v-if="isVideoPlaying" class="variant-switcher">
                             <button
-                                v-if="isVideoPlaying"
-                                class="video-area__pause-btn"
-                                @click="monitor.toggleVideoPause()"
+                                v-for="opt in VARIANT_OPTIONS"
+                                :key="opt.value"
+                                class="variant-switcher__btn"
+                                :class="{ 'variant-switcher__btn--active': monitor.currentVariant.value === opt.value }"
+                                @click="monitor.switchVariant(opt.value)"
                             >
-                                {{ isVideoPaused ? '▶' : '⏸' }}
+                                {{ opt.label }}
                             </button>
+                        </div>
 
-                            <div v-if="isVideoPlaying" class="variant-switcher">
-                                <button
-                                    v-for="opt in VARIANT_OPTIONS"
-                                    :key="opt.value"
-                                    class="variant-switcher__btn"
-                                    :class="{ 'variant-switcher__btn--active': monitor.currentVariant.value === opt.value }"
-                                    @click="monitor.switchVariant(opt.value)"
+                        <div class="video-area__meta">
+                            <template v-if="monitor.videoPlaybackInfo.value">
+                                <span class="video-area__badge">{{ monitor.videoPlaybackInfo.value.cameraId }}</span>
+                                <span class="video-area__info">
+                                    {{ monitor.videoPlaybackInfo.value.totalFrames }} 帧 · {{ formatDuration(monitor.videoPlaybackInfo.value.durationMs) }}
+                                </span>
+                                <span
+                                    class="video-area__gnss-tag"
+                                    :class="monitor.videoPlaybackInfo.value.hasGnss ? 'video-area__gnss-tag--ok' : 'video-area__gnss-tag--warn'"
                                 >
-                                    {{ opt.label }}
-                                </button>
-                            </div>
-
-                            <div class="video-area__meta">
-                                <template v-if="monitor.videoPlaybackInfo.value">
-                                    <span class="video-area__badge">{{ monitor.videoPlaybackInfo.value.cameraId }}</span>
-                                    <span class="video-area__info">
-                                        {{ monitor.videoPlaybackInfo.value.totalFrames }} 帧 · {{ formatDuration(monitor.videoPlaybackInfo.value.durationMs) }}
-                                    </span>
-                                    <span
-                                        class="video-area__gnss-tag"
-                                        :class="monitor.videoPlaybackInfo.value.hasGnss ? 'video-area__gnss-tag--ok' : 'video-area__gnss-tag--warn'"
-                                    >
-                                        {{ monitor.videoPlaybackInfo.value.hasGnss ? `GNSS (${monitor.videoPlaybackInfo.value.gnssCount})` : '无 GNSS' }}
-                                    </span>
-                                </template>
-                                <span v-if="monitor.wsError.value" class="video-area__error">{{ monitor.wsError.value }}</span>
-                            </div>
-                        </div>
-
-                        <div class="video-area__frame">
-                            <canvas
-                                v-if="hasVideoFrame"
-                                ref="frameCanvasRef"
-                                class="video-area__canvas"
-                            />
-                            <div v-else class="video-area__placeholder">
-                                <p>{{ monitor.videoPlaybackState.value === 'finished' ? '回放已结束' : '选择视频文件后开始回放' }}</p>
-                                <p v-if="monitor.wsError.value" class="video-area__placeholder-error">
-                                    {{ monitor.wsError.value }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div v-if="isVideoPlaying" class="video-area__timeline">
-                            <button class="video-area__pause-btn" @click="monitor.toggleVideoPause()">
-                                {{ isVideoPaused ? '▶' : '⏸' }}
-                            </button>
-                            <el-slider
-                                :model-value="monitor.currentVideoFrame.value?.frameIndex ?? 0"
-                                :max="(monitor.currentVideoFrame.value?.totalFrames ?? 1) - 1"
-                                :show-tooltip="false"
-                                class="video-area__slider"
-                                @input="onVideoSeek"
-                            />
-                            <span class="video-area__progress">{{ monitor.videoFrameProgress.value }}</span>
-                        </div>
-                    </div>
-
-                    <!-- Map area (full width when no video, right side when video is on) -->
-                    <div class="map-area">
-                        <PlaybackMap
-                            :gnss-trail="monitor.videoGnssTrail.value"
-                            :current-point="monitor.currentVideoGnssPoint.value"
-                        />
-
-                        <div class="legend-card">
-                            <template v-if="monitor.showVideo.value">
-                                <span><i class="dot dot--video" /> 视频位置</span>
+                                    {{ monitor.videoPlaybackInfo.value.hasGnss ? `GNSS (${monitor.videoPlaybackInfo.value.gnssCount})` : '无 GNSS' }}
+                                </span>
                             </template>
-                            <span><i class="line" /> 历史轨迹</span>
+                            <span v-if="monitor.wsError.value" class="video-area__error">{{ monitor.wsError.value }}</span>
                         </div>
                     </div>
-                </section>
+
+                    <div class="video-area__frame">
+                        <canvas
+                            v-if="hasVideoFrame"
+                            ref="frameCanvasRef"
+                            class="video-area__canvas"
+                        />
+                        <div v-else class="video-area__placeholder">
+                            <p>{{ monitor.videoPlaybackState.value === 'finished' ? '回放已结束' : '选择视频文件后开始回放' }}</p>
+                            <p v-if="monitor.wsError.value" class="video-area__placeholder-error">
+                                {{ monitor.wsError.value }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div v-if="isVideoPlaying" class="video-area__timeline">
+                        <button class="video-area__pause-btn" @click="monitor.toggleVideoPause()">
+                            {{ isVideoPaused ? '▶' : '⏸' }}
+                        </button>
+                        <el-slider
+                            :model-value="monitor.currentVideoFrame.value?.frameIndex ?? 0"
+                            :max="(monitor.currentVideoFrame.value?.totalFrames ?? 1) - 1"
+                            :show-tooltip="false"
+                            class="video-area__slider"
+                            @input="onVideoSeek"
+                        />
+                        <span class="video-area__progress">{{ monitor.videoFrameProgress.value }}</span>
+                    </div>
+                </div>
+
+                <div v-else class="video-area__placeholder video-area__placeholder--full">
+                    <p>选择视频文件后开始回放</p>
+                </div>
             </main>
         </div>
 
@@ -417,7 +405,7 @@ function formatDuration(ms: number) {
 
 .workspace__frame {
   display: grid;
-  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-columns: 460px minmax(0, 1fr);
   height: calc(100vh - 16px);
   border-radius: 24px;
   overflow: hidden;
@@ -429,101 +417,121 @@ function formatDuration(ms: number) {
 .workspace__left {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
+  gap: 10px;
+  padding: 10px;
   background: linear-gradient(180deg, #fffef8, #fbfaf4);
   border-right: 1px solid #e7e5e4;
   overflow: hidden;
 }
 
-.workspace__left-scroll {
-  min-height: 0;
-  flex: 1;
-  overflow-y: auto;
-  padding-right: 2px;
+.sidebar-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
 }
+
+.sidebar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 4px;
+}
+
+.sidebar-header__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f2937;
+}
+
+/* PLACEHOLDER_SIDEBAR_MAP */
+
+.sidebar-map {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.legend-card {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.68);
+  color: #f8fafc;
+  backdrop-filter: blur(10px);
+  z-index: 2;
+}
+
+.legend-card span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.dot { width: 8px; height: 8px; border-radius: 999px; }
+.dot--video { background: #409eff; }
+.line { width: 14px; height: 2px; border-radius: 999px; background: #93c5fd; }
 
 .workspace__right {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 10px;
-  padding: 14px;
+  padding: 10px;
   background: #0a0a0a;
   min-height: 0;
   overflow: hidden;
 }
 
-.map-header {
+.right-header {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: 16px;
-  align-items: center;
-  color: #fafaf9;
 }
 
-.map-header h1 {
+.right-header__title {
   margin: 0;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
+  color: #fafaf9;
+  white-space: nowrap;
 }
 
-.map-header__actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-end;
-}
-
-.map-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #e7e5e4;
-  font-size: 13px;
-}
-
-.map-stats {
+.right-stats {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
-.map-stat {
+.right-stat {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 16px;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.08);
   color: #fafaf9;
-  min-height: 76px;
 }
 
-.map-stat span { font-size: 12px; color: #cbd5e1; }
-.map-stat strong { font-size: 20px; }
-
-.main-stage {
-  position: relative;
-  min-height: 0;
-  height: 100%;
-  border-radius: 24px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.main-stage--split {
-  display: flex;
-}
+.right-stat span { font-size: 11px; color: #94a3b8; }
+.right-stat strong { font-size: 18px; }
 
 .video-area {
   display: flex;
   flex-direction: column;
-  width: 60%;
-  flex-shrink: 0;
+  flex: 1;
+  min-height: 0;
   background: #000;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .video-area__toolbar {
@@ -533,6 +541,7 @@ function formatDuration(ms: number) {
   padding: 10px 14px;
   background: rgba(255, 255, 255, 0.06);
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .video-area__select {
@@ -644,6 +653,13 @@ function formatDuration(ms: number) {
   font-size: 14px;
 }
 
+.video-area__placeholder--full {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .video-area__placeholder p {
   margin: 0;
 }
@@ -660,6 +676,7 @@ function formatDuration(ms: number) {
   gap: 10px;
   padding: 8px 14px;
   background: rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
 }
 
 .video-area__slider {
@@ -675,43 +692,9 @@ function formatDuration(ms: number) {
   text-align: right;
 }
 
-.map-area {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
-
-.legend-card {
-  position: absolute;
-  top: 18px;
-  left: 18px;
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 12px 14px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.68);
-  color: #f8fafc;
-  backdrop-filter: blur(10px);
-  z-index: 2;
-}
-
-.legend-card span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.dot { width: 10px; height: 10px; border-radius: 999px; }
-.dot--blue { background: #2563eb; }
-.dot--video { background: #409eff; }
-.line { width: 18px; height: 3px; border-radius: 999px; background: #93c5fd; }
-
 @media (max-width: 1400px) {
   .workspace__frame {
-    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-columns: 400px minmax(0, 1fr);
   }
 }
 
@@ -726,13 +709,13 @@ function formatDuration(ms: number) {
     border-bottom: 1px solid #e7e5e4;
   }
 
-  .map-header,
-  .map-header__actions {
-    align-items: flex-start;
+  .sidebar-map {
+    min-height: 200px;
+    max-height: 300px;
   }
 
-  .map-stats {
-    grid-template-columns: 1fr;
+  .right-stats {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .workspace {
@@ -740,15 +723,8 @@ function formatDuration(ms: number) {
     overflow: auto;
   }
 
-  .main-stage--split {
-    flex-direction: column;
-  }
-
   .video-area {
-    width: 100%;
-    height: 300px;
-    border-right: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    min-height: 300px;
   }
 }
 </style>

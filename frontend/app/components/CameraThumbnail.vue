@@ -238,8 +238,8 @@ initDecoderWorker()
 
 <style scoped>
 .cam-thumb {
-  width: 90px;
-  height: 55px;
+  width: 135px;
+  height: 82.5px;
   border-radius: 8px;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.06);

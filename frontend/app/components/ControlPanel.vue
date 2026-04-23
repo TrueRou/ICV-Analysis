@@ -7,30 +7,10 @@ defineProps<{
 defineEmits<{
     switchCamera: [position: string]
 }>()
-
-const router = useRouter()
-
-function openAdmin() {
-    router.push('/admin')
-}
 </script>
 
 <template>
     <div class="control-shell">
-        <div class="control-shell__top">
-            <button
-                class="control-button"
-                @click="openAdmin"
-            >
-                <img
-                    src="../assets/images/setting_transparent.png"
-                    alt="setting"
-                    class="control-button__icon control-button__icon--setting"
-                    draggable="false"
-                >
-            </button>
-        </div>
-
         <div class="surround-grid">
             <div class="surround-grid__cell surround-grid__cell--front" @click="$emit('switchCamera', '正前')">
                 <CameraThumbnail :frame-buffer="frameBuffers['正前'] ?? null" position="正前" :active="mainPosition === '正前'" clickable />
@@ -59,19 +39,13 @@ function openAdmin() {
 
 <style scoped>
 .control-shell {
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  min-height: 300px;
-  padding: 14px 8px;
-  border-radius: 26px;
+  padding: 8px;
+  border-radius: 20px;
   border: 1px solid rgba(148, 163, 184, 0.18);
   background: linear-gradient(180deg, #fdfcf7, #f8f7f0);
-}
-
-.control-shell__top {
-  display: flex;
-  justify-content: center;
 }
 
 .surround-grid {
@@ -104,35 +78,4 @@ function openAdmin() {
   object-fit: contain;
 }
 
-.control-button {
-  display: flex;
-  width: 60px;
-  height: 60px;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border: 0;
-  border-radius: 999px;
-  background: #f9fbf6;
-  cursor: pointer;
-  transition: transform 0.2s ease, background 0.2s ease;
-}
-
-.control-button:hover {
-  transform: scale(1.08);
-  background: #ecebe2;
-}
-
-.control-button:active {
-  transform: scale(0.96);
-}
-
-.control-button__icon {
-  object-fit: contain;
-}
-
-.control-button__icon--setting {
-  width: 70%;
-  height: 70%;
-}
 </style>

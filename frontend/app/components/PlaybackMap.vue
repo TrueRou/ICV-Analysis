@@ -23,6 +23,14 @@ let pendingMarkerPoint: GnssPoint | null = null
 let currentHeading = 0
 
 const hasError = computed(() => Boolean(loadError.value))
+const followVehicle = ref(false)
+
+function toggleFollow() {
+    followVehicle.value = !followVehicle.value
+    if (followVehicle.value && props.currentPoint && map) {
+        map.setCenter(wgs84ToGcj02(props.currentPoint.longitude, props.currentPoint.latitude))
+    }
+}
 
 function resetTrailCache() {
     convertedTrailPath = []
@@ -81,6 +89,10 @@ function flushMarker() {
     currentHeading = Number.isFinite(point.heading) ? point.heading : 0
     marker.setAngle(currentHeading + (map?.getRotation?.() ?? 0))
     marker.show()
+
+    if (followVehicle.value) {
+        map.setCenter(wgs84ToGcj02(point.longitude, point.latitude))
+    }
 }
 
 function scheduleMarkerFlush(point: GnssPoint) {
@@ -222,19 +234,30 @@ defineExpose({ reset })
         </div>
         <div v-else ref="containerRef" class="h-full w-full" />
 
-        <div v-if="!hasError" class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-lg bg-white/90 px-3 py-1.5 shadow-md backdrop-blur-sm">
-            <span class="text-xs font-medium" :class="is3D ? 'text-gray-400' : 'text-blue-600'">2D</span>
+        <div v-if="!hasError" class="absolute right-3 top-3 z-10 flex items-center gap-3">
             <button
-                class="relative h-5 w-9 cursor-pointer rounded-full border-none transition-colors duration-200"
-                :class="is3D ? 'bg-blue-500' : 'bg-gray-300'"
-                @click="toggleViewMode"
+                class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium shadow-md backdrop-blur-sm transition-colors"
+                :class="followVehicle ? 'bg-blue-500 text-white' : 'bg-white/90 text-gray-500 hover:text-gray-700'"
+                @click="toggleFollow"
             >
-                <span
-                    class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200"
-                    :class="is3D ? 'left-0 translate-x-4' : 'left-0.5 translate-x-0'"
-                />
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+                跟随
             </button>
-            <span class="text-xs font-medium" :class="is3D ? 'text-blue-600' : 'text-gray-400'">3D</span>
+
+            <div class="flex items-center gap-2 rounded-lg bg-white/90 px-3 py-1.5 shadow-md backdrop-blur-sm">
+                <span class="text-xs font-medium" :class="is3D ? 'text-gray-400' : 'text-blue-600'">2D</span>
+                <button
+                    class="relative h-5 w-9 cursor-pointer rounded-full border-none transition-colors duration-200"
+                    :class="is3D ? 'bg-blue-500' : 'bg-gray-300'"
+                    @click="toggleViewMode"
+                >
+                    <span
+                        class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200"
+                        :class="is3D ? 'left-0 translate-x-4' : 'left-0.5 translate-x-0'"
+                    />
+                </button>
+                <span class="text-xs font-medium" :class="is3D ? 'text-blue-600' : 'text-gray-400'">3D</span>
+            </div>
         </div>
     </div>
 </template>
