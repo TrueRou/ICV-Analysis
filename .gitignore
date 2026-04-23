@@ -46,3 +46,21 @@ credentials/
 Thumbs.db
 .DS_Store
 icv-data/
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# Data files not to push
+*.pcap
+*.csv
+
+# IDE files
+.idea/
+.vscode/
+
+# Large raw videos (do not push)
+video/
