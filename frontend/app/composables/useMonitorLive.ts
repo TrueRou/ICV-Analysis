@@ -191,17 +191,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
         return displayedTrack.value[Math.min(currentTrackPointIndex.value, displayedTrack.value.length - 1)] ?? null
     })
 
-    const isVideoPlaybackActive = computed(() =>
-        videoPlaybackState.value === 'playing'
-        || videoPlaybackState.value === 'paused'
-        || videoPlaybackState.value === 'finished',
-    )
-
     const stats = computed(() => {
-        const point = isVideoPlaybackActive.value
-            ? (currentVideoTrackPoint.value ?? currentPoint.value)
-            : currentPoint.value
-
         return [
             { label: '车辆速度', value: currentVideoGnssPoint.value ? `${(currentVideoGnssPoint.value.speed * 3.6).toFixed(2)} km/h` : '--' },
             { label: '航向角', value: currentVideoGnssPoint.value ? `${currentVideoGnssPoint.value.heading}` : '--' },

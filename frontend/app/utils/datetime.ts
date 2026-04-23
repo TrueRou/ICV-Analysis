@@ -55,7 +55,7 @@ export function toDate(value: unknown): Date | null {
         return toDate(Number(text))
     }
 
-    const csvPattern = /^\d{4},\d{1,2},\d{1,2},\d{1,2},\d{1,2},\d{1,2}(,\d{1,9})?$/
+    const csvPattern = /^\d{4},\d{1,2},\d{1,2},\d{1,2},\d{1,2},\d{1,2}(?:,\d{1,9})?$/
     if (csvPattern.test(text)) {
         const items = text.split(',').map(item => Number(item))
         return parseFromArray(items)

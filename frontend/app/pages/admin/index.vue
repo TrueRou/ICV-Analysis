@@ -3,11 +3,7 @@ import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { ElMessage } from 'element-plus'
-import { computed, onMounted, reactive, ref } from 'vue'
 import VChart from 'vue-echarts'
-import { useICVApi } from '~/composables/useICVApi'
-import { formatDateTime, toDate } from '~/utils/datetime'
 
 use([CanvasRenderer, LineChart, BarChart, TooltipComponent, LegendComponent, GridComponent])
 

@@ -29,13 +29,6 @@ const VARIANT_OPTIONS = [
     { label: '激光', value: 'laser' },
 ] as const
 
-const videoGnssMatched = computed(() => {
-    const info = monitor.videoPlaybackInfo.value
-    if (!info)
-        return null
-    return info.hasGnss
-})
-
 function onVideoStart() {
     if (isVideoPlaying.value) {
         monitor.stopVideoPlayback()

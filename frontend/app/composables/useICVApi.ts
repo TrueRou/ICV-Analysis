@@ -437,12 +437,12 @@ export function useICVApi() {
         return result.data
     }
 
-    const requestAuthToken = async (params: {
+    async function requestAuthToken(params: {
         grantType: 'password' | 'refresh_token'
         username?: string
         password?: string
         refreshToken?: string
-    }): Promise<UserAuthTokenResponse> => {
+    }): Promise<UserAuthTokenResponse> {
         const body = new URLSearchParams()
         body.append('grant_type', params.grantType)
         if (params.username)

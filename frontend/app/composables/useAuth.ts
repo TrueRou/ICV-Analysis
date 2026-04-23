@@ -1,7 +1,3 @@
-import type { UserAccessResponse, UserResponse } from '~/composables/useICVApi'
-import { computed } from 'vue'
-import { useICVApi } from '~/composables/useICVApi'
-
 interface AuthStorageData {
     accessToken: string
     refreshToken: string

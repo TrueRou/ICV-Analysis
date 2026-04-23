@@ -1,15 +1,9 @@
 <script setup lang="ts">
-import type { RoleResponse, UserResponse } from '~/composables/useICVApi'
-import { ElMessage } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
-import { useICVApi } from '~/composables/useICVApi'
-
 definePageMeta({
     layout: 'admin',
 })
 
 const api = useICVApi()
-const auth = useAuth()
 
 const loading = ref(false)
 const saving = ref(false)

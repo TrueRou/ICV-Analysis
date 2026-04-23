@@ -1,5 +1,3 @@
-import { ref } from 'vue'
-
 type WsStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
 
 interface CommonResponse<T> {

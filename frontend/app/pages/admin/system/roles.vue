@@ -1,9 +1,4 @@
 <script setup lang="ts">
-import type { PermissionResponse, RoleResponse } from '~/composables/useICVApi'
-import { ElMessage } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
-import { useICVApi } from '~/composables/useICVApi'
-
 definePageMeta({
     layout: 'admin',
 })

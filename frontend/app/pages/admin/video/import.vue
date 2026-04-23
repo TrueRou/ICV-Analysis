@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import type { UploadInstance, UploadProps } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
-import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useICVApi } from '~/composables/useICVApi'
 
 definePageMeta({
     layout: 'admin',

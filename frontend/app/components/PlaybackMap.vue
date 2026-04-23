@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import type { GnssPoint } from '~/composables/usePlaybackWs'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { wgs84ToGcj02 } from '~/utils/coordTransform'
-
 const props = defineProps<{
     gnssTrail: GnssPoint[]
     currentPoint: GnssPoint | null

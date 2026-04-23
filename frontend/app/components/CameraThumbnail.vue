@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
-
 const props = defineProps<{
     frameBuffer: ArrayBuffer | null
     position: string

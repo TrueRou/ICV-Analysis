@@ -215,7 +215,7 @@ export function usePlaybackWs() {
         reconnectTimer = setTimeout(() => connect(), delay)
     }
 
-    const connect = () => {
+    function connect() {
         if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
             return
         }

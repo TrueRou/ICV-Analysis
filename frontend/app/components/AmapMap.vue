@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-
 interface AMapInstance {
     destroy?: () => void
     addControl?: (control: unknown) => void

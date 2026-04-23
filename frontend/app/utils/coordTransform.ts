@@ -1,6 +1,6 @@
 const PI = Math.PI
 const A = 6378245.0 // 克拉索夫斯基椭球长半轴
-const EE = 0.00669342162296594323 // 克拉索夫斯基椭球偏心率平方
+const EE = 6.693421622965943e-3 // 克拉索夫斯基椭球偏心率平方
 
 function transformLat(lng: number, lat: number): number {
     let ret = -100.0 + 2.0 * lng + 3.0 * lat + 0.2 * lat * lat

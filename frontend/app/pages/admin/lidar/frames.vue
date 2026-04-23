@@ -1,11 +1,4 @@
 <script setup lang="ts">
-import type { ExportMode } from '~/composables/useICVApi'
-import { ElMessage } from 'element-plus'
-import { reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useICVApi } from '~/composables/useICVApi'
-import { formatUnixSeconds } from '~/utils/datetime'
-
 definePageMeta({
     layout: 'admin',
 })

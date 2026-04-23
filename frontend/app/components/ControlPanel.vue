@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import CameraThumbnail from './CameraThumbnail.vue'
-
 defineProps<{
     frameBuffers: Record<string, ArrayBuffer | null>
     mainPosition?: string

@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import type { UploadInstance, UploadProps } from 'element-plus'
-import type { MillimeterWaveLidarImportResponse } from '~/composables/useICVApi'
 import { UploadFilled } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
-import { computed, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useICVApi } from '~/composables/useICVApi'
 
 definePageMeta({
     layout: 'admin',

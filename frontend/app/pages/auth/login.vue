@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
-import { reactive, ref } from 'vue'
-
 const route = useRoute()
 const auth = useAuth()
 
