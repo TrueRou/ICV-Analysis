@@ -262,10 +262,11 @@ function formatDuration(ms: number) {
 
                             <el-button
                                 type="primary"
+                                v-if="!isVideoPlaying"
                                 :disabled="monitor.selectedVideoId.value === null"
                                 @click="onVideoStart"
                             >
-                                {{ isVideoPlaying ? '停止' : '开始回放' }}
+                                开始回放
                             </el-button>
 
                             <button

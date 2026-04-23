@@ -13,6 +13,8 @@ export default defineNuxtConfig({
                 'dayjs/plugin/*.js',
                 'lodash-unified',
                 '@element-plus/icons-vue',
+                '@vue/devtools-core',
+                '@vue/devtools-kit',
             ],
         },
     },

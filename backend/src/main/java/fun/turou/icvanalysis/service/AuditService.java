@@ -20,6 +20,11 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 审计与登录日志服务。
+ *
+ * <p>负责记录登录行为、业务审计事件，并提供日志分页查询能力。</p>
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -44,6 +49,15 @@ public class AuditService {
     public static final String STATUS_SUCCESS = "SUCCESS";
     public static final String STATUS_FAILED = "FAILED";
 
+    /**
+     * 记录登录日志。
+     *
+     * @param userId 用户 ID
+     * @param username 用户名
+     * @param success 是否登录成功
+     * @param failureReason 失败原因（成功时可为空）
+     * @param request HTTP 请求对象
+     */
     @Transactional
     public void logLogin(Integer userId, String username, boolean success, String failureReason,
                          HttpServletRequest request) {
@@ -58,6 +72,17 @@ public class AuditService {
         loginLogMapper.insert(loginLog);
     }
 
+    /**
+     * 记录审计日志（含请求上下文）。
+     *
+     * @param operatorUserId 操作人用户 ID
+     * @param action 操作类型
+     * @param targetType 目标类型
+     * @param targetId 目标 ID
+     * @param targetDesc 目标描述
+     * @param details 详情对象（会序列化为 JSON）
+     * @param request HTTP 请求对象
+     */
     @Transactional
     public void log(Integer operatorUserId, String action, String targetType, Integer targetId,
                     String targetDesc, Object details, HttpServletRequest request) {
@@ -74,6 +99,16 @@ public class AuditService {
         auditLogMapper.insert(auditLog);
     }
 
+    /**
+     * 记录审计日志（无请求上下文）。
+     *
+     * @param operatorUserId 操作人用户 ID
+     * @param action 操作类型
+     * @param targetType 目标类型
+     * @param targetId 目标 ID
+     * @param targetDesc 目标描述
+     * @param details 详情对象（会序列化为 JSON）
+     */
     @Transactional
     public void logWithoutRequest(Integer operatorUserId, String action, String targetType, Integer targetId,
                                   String targetDesc, Object details) {
@@ -88,6 +123,15 @@ public class AuditService {
         auditLogMapper.insert(auditLog);
     }
 
+    /**
+     * 分页查询审计日志。
+     *
+     * @param page 页码（从 1 开始）
+     * @param pageSize 每页条数
+     * @param action 操作类型筛选（可选）
+     * @param userId 用户 ID 筛选（可选）
+     * @return 审计日志分页结果
+     */
     public PageResponse<AuditLogResponse> listAuditLogs(int page, int pageSize, String action, Integer userId) {
         StringBuilder sql = new StringBuilder(
                 "select al.*, u.username from tbl_audit_log al left join tbl_user u on al.user_id = u.id where 1=1");
@@ -184,6 +228,15 @@ public class AuditService {
         }};
     }
 
+    /**
+     * 分页查询登录日志。
+     *
+     * @param page 页码（从 1 开始）
+     * @param pageSize 每页条数
+     * @param username 用户名筛选（可选）
+     * @param status 登录状态筛选（可选）
+     * @return 登录日志分页结果
+     */
     public PageResponse<LoginLogResponse> listLoginLogs(int page, int pageSize, String username, String status) {
         StringBuilder sql = new StringBuilder(
                 "select ll.*, u.username as user_realname from tbl_login_log ll left join tbl_user u on ll.user_id = u.id where 1=1");
@@ -268,6 +321,12 @@ public class AuditService {
         }};
     }
 
+    /**
+     * 将审计详情对象序列化为 JSON 字符串。
+     *
+     * @param details 详情对象
+     * @return JSON 字符串；序列化失败时返回对象字符串表示
+     */
     private String serializeDetails(Object details) {
         if (details == null) {
             return null;
@@ -280,6 +339,12 @@ public class AuditService {
         }
     }
 
+    /**
+     * 提取客户端 IP 地址。
+     *
+     * @param request HTTP 请求
+     * @return 客户端 IP，无法获取时返回 {@code null}
+     */
     private String getClientIp(HttpServletRequest request) {
         if (request == null) {
             return null;

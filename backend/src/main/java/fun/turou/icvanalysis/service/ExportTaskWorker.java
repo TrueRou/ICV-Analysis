@@ -30,6 +30,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * 导出任务异步执行器。
+ *
+ * <p>负责根据导出请求读取数据、写出 CSV 文件并更新任务状态。</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class ExportTaskWorker {
@@ -38,6 +43,12 @@ public class ExportTaskWorker {
     private final JdbcTemplate jdbcTemplate;
     private final DataSource dataSource;
 
+    /**
+     * 异步执行导出任务。
+     *
+     * @param taskId 导出任务 ID
+     * @param request 导出任务请求
+     */
     @Async
     public void processTask(Integer taskId, ExportTaskCreateRequest request) {
         try {
@@ -62,6 +73,15 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 执行 CSV 导出，按批次分页写入文件。
+     *
+     * @param filePath 导出文件路径
+     * @param request 导出请求
+     * @param context 导出上下文
+     * @throws SQLException 数据库异常
+     * @throws IOException IO 异常
+     */
     private void exportCsv(Path filePath, ExportTaskCreateRequest request, ExportContext context)
             throws SQLException, IOException {
         List<String> fields = request.getFields();
@@ -113,6 +133,15 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 将结果集逐行写入 CSV。
+     *
+     * @param writer 文件写入器
+     * @param resultSet 查询结果集
+     * @return 本批次写入行数
+     * @throws SQLException 数据库异常
+     * @throws IOException IO 异常
+     */
     private int writeRows(BufferedWriter writer, ResultSet resultSet) throws SQLException, IOException {
         ResultSetMetaData metadata = resultSet.getMetaData();
         int rowCount = 0;
@@ -129,6 +158,13 @@ public class ExportTaskWorker {
         return rowCount;
     }
 
+    /**
+     * 读取指定表的可用字段集合。
+     *
+     * @param tableName 表名
+     * @return 可用字段名（小写）集合
+     * @throws SQLException 数据库异常
+     */
     private Set<String> readAvailableColumns(String tableName) throws SQLException {
         try (Connection connection = dataSource.getConnection()) {
             DatabaseMetaData metadata = connection.getMetaData();
@@ -142,6 +178,13 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 校验导出请求参数及字段合法性。
+     *
+     * @param request 导出请求
+     * @param context 导出上下文
+     * @param availableColumns 表中可用字段
+     */
     private void validateRequest(ExportTaskCreateRequest request, ExportContext context, Set<String> availableColumns) {
         if (request.getStartTime() != null && request.getEndTime() != null && request.getEndTime().isBefore(request.getStartTime())) {
             throw ICVAnalysisException.VALIDATION_ERROR.with("结束时间不能早于开始时间");
@@ -171,6 +214,12 @@ public class ExportTaskWorker {
         request.setFields(List.copyOf(requestedFieldSet));
     }
 
+    /**
+     * 解析导出上下文（数据集、模式、数据源配置与筛选白名单）。
+     *
+     * @param request 导出请求
+     * @return 导出上下文
+     */
     private ExportContext resolveContext(ExportTaskCreateRequest request) {
         String dataset = normalizeDataset(request);
         String mode = normalizeMode(request.getMode());
@@ -188,6 +237,14 @@ public class ExportTaskWorker {
         return new ExportContext(dataset, mode, sourceConfig, allowedFilterColumns(dataset));
     }
 
+    /**
+     * 构建 SQL where 条件。
+     *
+     * @param context 导出上下文
+     * @param request 导出请求
+     * @param params 参数列表（输出）
+     * @return where 子句（可能为空字符串）
+     */
     private String buildWhereClause(ExportContext context, ExportTaskCreateRequest request, List<Object> params) {
         List<String> conditions = new ArrayList<>();
         appendTimeRangeCondition(context, request, conditions, params);
@@ -198,6 +255,9 @@ public class ExportTaskWorker {
         return " where " + String.join(" and ", conditions);
     }
 
+    /**
+     * 追加时间范围筛选条件。
+     */
     private void appendTimeRangeCondition(ExportContext context, ExportTaskCreateRequest request, List<String> conditions, List<Object> params) {
         if (request.getStartTime() == null && request.getEndTime() == null) {
             return;
@@ -215,6 +275,9 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 追加业务筛选条件。
+     */
     private void appendFilterConditions(ExportContext context, Map<String, Object> filters, List<String> conditions, List<Object> params) {
         for (Map.Entry<String, Object> entry : filters.entrySet()) {
             String key = entry.getKey();
@@ -250,6 +313,9 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 追加 GNSS 数据筛选条件。
+     */
     private void appendGnssFilter(String key, String value, List<String> conditions, List<Object> params) {
         if ("header".equals(key)) {
             conditions.add("header like ?");
@@ -267,6 +333,9 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 追加激光雷达扫描筛选条件。
+     */
     private void appendLidarScanFilter(String key, String value, List<String> conditions, List<Object> params) {
         if ("capture_file".equals(key)) {
             conditions.add("capture_file like ?");
@@ -274,6 +343,9 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 追加激光雷达帧筛选条件。
+     */
     private void appendLidarFrameFilter(String key, String value, List<String> conditions, List<Object> params) {
         switch (key) {
             case "scan_id", "frame_index", "frame_index_start", "frame_index_end" -> {
@@ -290,6 +362,9 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 追加激光雷达点筛选条件。
+     */
     private void appendLidarPointFilter(String key, String value, List<String> conditions, List<Object> params) {
         switch (key) {
             case "scan_id", "frame_id" -> {
@@ -301,6 +376,9 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 追加毫米波扫描筛选条件。
+     */
     private void appendMmWaveScanFilter(String key, String value, List<String> conditions, List<Object> params) {
         if ("file_name".equals(key)) {
             conditions.add("file_name like ?");
@@ -313,6 +391,9 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 追加毫米波目标筛选条件。
+     */
     private void appendMmWaveObjectFilter(String key, String value, List<String> conditions, List<Object> params) {
         switch (key) {
             case "scan_id", "meas_counter", "meas_counter_start", "meas_counter_end", "object_id" -> {
@@ -329,6 +410,12 @@ public class ExportTaskWorker {
         }
     }
 
+    /**
+     * 归一化数据集名称。
+     *
+     * @param request 导出请求
+     * @return 标准化数据集名称
+     */
     private String normalizeDataset(ExportTaskCreateRequest request) {
         if (request.getDataset() != null && !request.getDataset().isBlank()) {
             return request.getDataset().toLowerCase(Locale.ROOT);
@@ -342,6 +429,12 @@ public class ExportTaskWorker {
         };
     }
 
+    /**
+     * 归一化导出模式。
+     *
+     * @param mode 原始模式
+     * @return 标准化模式（summary/detail）
+     */
     private String normalizeMode(String mode) {
         if (mode == null || mode.isBlank()) {
             return "summary";
@@ -353,6 +446,12 @@ public class ExportTaskWorker {
         return normalized;
     }
 
+    /**
+     * 获取指定数据集允许的筛选字段白名单。
+     *
+     * @param dataset 数据集名称
+     * @return 字段白名单
+     */
     private Set<String> allowedFilterColumns(String dataset) {
         return switch (dataset) {
             case "gnss.data" -> Set.of("header", "status", "nsv1", "nsv2", "gps_week");
@@ -365,6 +464,12 @@ public class ExportTaskWorker {
         };
     }
 
+    /**
+     * 读取并规范化请求筛选条件键名。
+     *
+     * @param request 导出请求
+     * @return 规范化后的筛选条件
+     */
     private Map<String, Object> requestFilters(ExportTaskCreateRequest request) {
         if (request.getFilters() == null) {
             return Map.of();
@@ -379,6 +484,12 @@ public class ExportTaskWorker {
         return normalized;
     }
 
+    /**
+     * 将键名转换为 snake_case。
+     *
+     * @param key 原始键名
+     * @return snake_case 键名
+     */
     private String toSnakeCase(String key) {
         if (key == null || key.isBlank()) {
             return "";
@@ -394,12 +505,24 @@ public class ExportTaskWorker {
         return builder.toString();
     }
 
+    /**
+     * 将任务状态更新为运行中。
+     *
+     * @param taskId 任务 ID
+     */
     private void updateRunning(Integer taskId) {
         jdbcTemplate.update(
                 "update tbl_export_task set status = 'RUNNING', updated_at = now() where id = ?",
                 taskId);
     }
 
+    /**
+     * 将任务状态更新为已完成。
+     *
+     * @param taskId 任务 ID
+     * @param fileName 文件名
+     * @param filePath 文件绝对路径
+     */
     private void updateCompleted(Integer taskId, String fileName, String filePath) {
         jdbcTemplate.update(
                 "update tbl_export_task set status = 'COMPLETED', file_name = ?, file_path = ?, finished_at = now(), updated_at = now() where id = ?",
@@ -408,6 +531,12 @@ public class ExportTaskWorker {
                 taskId);
     }
 
+    /**
+     * 将任务状态更新为失败。
+     *
+     * @param taskId 任务 ID
+     * @param errorMessage 错误信息
+     */
     private void updateFailed(Integer taskId, String errorMessage) {
         jdbcTemplate.update(
                 "update tbl_export_task set status = 'FAILED', error_message = ?, finished_at = now(), updated_at = now() where id = ?",
@@ -415,6 +544,12 @@ public class ExportTaskWorker {
                 taskId);
     }
 
+    /**
+     * 将任意值转换为 CSV 安全值。
+     *
+     * @param value 原始值
+     * @return CSV 字段值
+     */
     private String toCsvValue(Object value) {
         if (value == null) {
             return "";
@@ -427,6 +562,12 @@ public class ExportTaskWorker {
         return text;
     }
 
+    /**
+     * 截断错误信息，避免落库内容过长。
+     *
+     * @param errorMessage 原始错误信息
+     * @return 截断后的错误信息
+     */
     private String abbreviate(String errorMessage) {
         if (errorMessage == null) {
             return "导出失败";
