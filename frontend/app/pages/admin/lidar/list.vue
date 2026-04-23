@@ -27,18 +27,15 @@
         <ElTableColumn prop="importedFrames" label="帧数" width="100" />
         <ElTableColumn prop="importedPoints" label="点数" width="120" />
         <ElTableColumn prop="downsampleRatio" label="降采样率" width="120" />
-        <ElTableColumn prop="createdAt" label="导入时间" min-width="180" />
-        <ElTableColumn label="功能菜单" width="130" fixed="right">
+        <ElTableColumn label="导入时间" min-width="180">
+          <template #default="{ row }">
+            {{ formatDateTime(row.createdAt) }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="功能菜单" width="200" fixed="right">
           <template #default="scope">
-            <ElDropdown @command="(command: string) => handleCommand(command, scope.row.id)">
-              <ElButton link type="primary">操作</ElButton>
-              <template #dropdown>
-                <ElDropdownMenu>
-                  <ElDropdownItem command="detail">查看详情</ElDropdownItem>
-                  <ElDropdownItem command="delete" disabled>删除（待开放）</ElDropdownItem>
-                </ElDropdownMenu>
-              </template>
-            </ElDropdown>
+            <ElButton link type="primary" @click="handleCommand('detail', scope.row.id)">详情</ElButton>
+            <ElButton link type="primary" @click="handleCommand('frames', scope.row.id)">查看帧数据</ElButton>
           </template>
         </ElTableColumn>
       </ElTable>
@@ -61,7 +58,7 @@
         <ElDescriptionsItem label="Imported Frames">{{ detail?.importedFrames || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="Imported Points">{{ detail?.importedPoints || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="Downsample Ratio">{{ detail?.downsampleRatio || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="Created At">{{ detail?.createdAt || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="Created At">{{ formatDateTime(detail?.createdAt) }}</ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
   </ElCard>
@@ -72,6 +69,7 @@ import { ElMessage } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi, type ExportMode } from '~/composables/useICVApi'
+import { formatDateTime } from '~/utils/datetime'
 
 definePageMeta({
   layout: 'admin'
@@ -135,6 +133,11 @@ const detail = ref<any>(null)
 const handleCommand = async (command: string, scanId: number) => {
   if (command === 'detail') {
     await showDetail(scanId)
+    return
+  }
+
+  if (command === 'frames') {
+    router.push(`/admin/lidar/frames?scanId=${scanId}`)
     return
   }
 

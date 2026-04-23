@@ -204,7 +204,7 @@ interface MillimeterWaveLidarScanResponse {
 interface MillimeterWaveLidarFrameResponse {
   id: number
   scanId: number
-  timestamp: string
+  timestamp: string | number[]
   measCounter: number
   nofObjects: number
   interfaceVersion: number
@@ -231,7 +231,7 @@ interface MillimeterWaveLidarFrameResponse {
   objectWidth: number
   objectClass: number
   collisionWarning: number
-  createdAt: string
+  createdAt: string | number[]
 }
 
 type ExportDataset =

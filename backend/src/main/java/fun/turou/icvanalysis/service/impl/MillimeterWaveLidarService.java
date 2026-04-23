@@ -51,7 +51,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             LocalDateTime endTime, Integer page, Integer size) {
         QueryCondition condition = QueryCondition.createEmpty();
         if (fileName != null && !fileName.isBlank()) {
-            condition = condition.and(MM_WAVE_SCAN.FILE_NAME.like(fileName));
+            condition = condition.and(MM_WAVE_SCAN.FILE_NAME.like("%" + fileName.trim() + "%"));
         }
         if (startTime != null) {
             condition = condition.and(MM_WAVE_SCAN.CREATED_AT.ge(startTime));
@@ -59,11 +59,25 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         if (endTime != null) {
             condition = condition.and(MM_WAVE_SCAN.CREATED_AT.le(endTime));
         }
+
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : size;
+        int offset = (safePage - 1) * safeSize;
+
         List<MillimeterWaveLidarScan> scans = lidarScanMapper.selectListByQuery(
-                QueryWrapper.create().where(condition));
-        scans.sort(Comparator.comparing(MillimeterWaveLidarScan::getCreatedAt,
-                Comparator.nullsLast(Comparator.reverseOrder())));
-        return toPageResponse(scans, page, size, this::toScanResponse);
+                QueryWrapper.create()
+                        .where(condition)
+                        .orderBy(MM_WAVE_SCAN.CREATED_AT.desc())
+                        .limit(offset, safeSize));
+
+        long total = lidarScanMapper.selectCountByCondition(condition);
+
+        PageResponse<MillimeterWaveLidarScanResponse> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal(total);
+        response.setItems(scans.stream().map(this::toScanResponse).toList());
+        return response;
     }
 
     // 分页查询帧（目标对象）数据
@@ -77,9 +91,24 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         if (measCounterEnd != null) {
             condition = condition.and(LIDAR_OBJECT.MEAS_COUNTER.le(measCounterEnd));
         }
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : size;
+        int offset = (safePage - 1) * safeSize;
+
         List<MillimeterWaveLidarObject> objects = lidarObjectMapper.selectListByQuery(
-                QueryWrapper.create().where(condition).orderBy(LIDAR_OBJECT.TIMESTAMP.asc()));
-        return toPageResponse(objects, page, size, this::toFrameResponse);
+            QueryWrapper.create()
+                .where(condition)
+                .orderBy(LIDAR_OBJECT.TIMESTAMP.asc())
+                .limit(offset, safeSize));
+
+        long total = lidarObjectMapper.selectCountByCondition(condition);
+
+        PageResponse<MillimeterWaveLidarFrameResponse> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal(total);
+        response.setItems(objects.stream().map(this::toFrameResponse).toList());
+        return response;
     }
 
     // 导入LIDAR文件，解析数据并保存到数据库
@@ -149,7 +178,9 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
         Map<String, LidarObjectBuilder> objectBuilders = new HashMap<>();
         int[] measCounter = new int[1];
         int[] nofObjects = new int[1];
+        int[] interfaceVersion = new int[1];
         boolean[] hasStatus = new boolean[1];
+        LocalDateTime[] lastStatusTimestamp = new LocalDateTime[1];
         int storedCount = 0;
 
         // 测量周期级别采样
@@ -171,8 +202,12 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
             switch (baseId) {
                 case MSG_OBJ_STATUS -> {
                     nofObjects[0] = extractUInt8(frame.data, 0);
-                    measCounter[0] = ((frame.data[2] & 0xFF) << 8) | (frame.data[3] & 0xFF);
+                    // measCounter: bit 8-23, 16bits → byte 1 + byte 2
+                    measCounter[0] = ((frame.data[1] & 0xFF) << 8) | (frame.data[2] & 0xFF);
+                    // interfaceVersion: bit 28-31, 4bits → byte 3 高4位
+                    interfaceVersion[0] = (frame.data[3] >> 4) & 0x0F;
                     hasStatus[0] = true;
+                    lastStatusTimestamp[0] = timestamp;
 
                     // 采样：判断该测量周期是否保留
                     if (!seenMeasCounters.contains(measCounter[0])) {
@@ -191,10 +226,9 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     int objectId = extractUInt8(frame.data, 0);
                     String key = scanId + "_" + measCounter[0] + "_" + objectId;
 
-                    Integer interfaceVersion = hasStatus[0] ? ((frame.data[3] & 0xF0) >> 4) : null;
-                    LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key,
-                            k -> new LidarObjectBuilder(scanId, timestamp, hasStatus[0] ? measCounter[0] : null,
-                                    hasStatus[0] ? nofObjects[0] : null, interfaceVersion, objectId));
+                    LidarObjectBuilder builder = objectBuilders.computeIfAbsent(key, k ->
+                        new LidarObjectBuilder(scanId, lastStatusTimestamp[0], hasStatus[0] ? measCounter[0] : null,
+                            hasStatus[0] ? nofObjects[0] : null, hasStatus[0] ? interfaceVersion[0] : null, objectId));
 
                     builder.distLong = extractDistLong(frame.data);
                     builder.distLat = extractDistLat(frame.data);
@@ -212,15 +246,15 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
 
                     LidarObjectBuilder builder = objectBuilders.get(key);
                     if (builder != null) {
-                        // distLongRms: bit 11-15, 5 bits
-                        builder.distLongRms = extractUInt8(frame.data, 1) & 0x1F;
+                        // distLongRms: bit 11-15, 5 bits → byte 1 高5位
+                        builder.distLongRms = (extractUInt8(frame.data, 1) >> 3) & 0x1F;
 
                         // distLatRms: bit 8-10、22-23, 5 bits
-                        builder.distLatRms = ((extractUInt8(frame.data, 1) >> 5) & 0x07) |
+                        builder.distLatRms = (extractUInt8(frame.data, 1) & 0x07) |
                                 ((extractUInt8(frame.data, 2) >> 6) & 0x03) << 3;
 
                         // vrelLongRms: bit 17-21, 5 bits
-                        builder.vrelLongRms = (extractUInt8(frame.data, 2) >> 1) & 0x1F;
+                        builder.vrelLongRms = (extractUInt8(frame.data, 2) >> 2) & 0x1F;
 
                         // vrelLatRms: bit 16、28-31, 5 bits
                         builder.vrelLatRms = (extractUInt8(frame.data, 2) & 0x01) |
@@ -231,11 +265,10 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                                 ((extractUInt8(frame.data, 4) >> 7) & 0x01) << 4;
 
                         // arelLatRms: bit 34-38, 5 bits
-                        builder.arelLatRms = (extractUInt8(frame.data, 4) >> 2) & 0x1F;
+                        builder.arelLatRms = (extractUInt8(frame.data, 4) >> 1) & 0x1F;
 
-                        // orientationRms: bit 32-33、45-47, 5 bits
-                        builder.orientationRms = (extractUInt8(frame.data, 4) & 0x03) |
-                                ((extractUInt8(frame.data, 5) >> 5) & 0x07) << 2;
+                        // orientationRms: bit 45-47, 3 bits
+                        builder.orientationRms = (extractUInt8(frame.data, 5) >> 5) & 0x07;
 
                         // probOfExist: bit 53-55, 3 bits
                         builder.probOfExist = (extractUInt8(frame.data, 6) >> 5) & 0x07;
@@ -340,7 +373,7 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
     }
 
     // Object_3_Extended (0x60D)
-    // Object_ArelLong: bit 8-15、19-23, 11 bits, res=0.01, offset=-10
+    // Object_ArelLong: bit 8-15、21-23, 11 bits, res=0.01, offset=-10
     private Double extractArelLong(byte[] data) {
         int raw = ((data[1] & 0xFF) << 3) | (((data[2] & 0xFF) >> 5) & 0x07);
         return raw * 0.01 - 10.0;
@@ -474,22 +507,6 @@ public class MillimeterWaveLidarService implements IMillimeterWaveLidarService {
                     + Character.digit(hex.charAt(i + 1), 16));
         }
         return data;
-    }
-
-    // 分页辅助
-    private <T, R> PageResponse<R> toPageResponse(List<T> source, Integer page, Integer size,
-            java.util.function.Function<T, R> mapper) {
-        int safePage = page == null || page < 1 ? 1 : page;
-        int safeSize = size == null || size < 1 ? 20 : size;
-        int fromIndex = Math.min((safePage - 1) * safeSize, source.size());
-        int toIndex = Math.min(fromIndex + safeSize, source.size());
-        List<R> items = source.subList(fromIndex, toIndex).stream().map(mapper).toList();
-        PageResponse<R> response = new PageResponse<>();
-        response.setPage(safePage);
-        response.setSize(safeSize);
-        response.setTotal((long) source.size());
-        response.setItems(items);
-        return response;
     }
 
     private MillimeterWaveLidarScanResponse toScanResponse(MillimeterWaveLidarScan scan) {

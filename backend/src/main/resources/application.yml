@@ -17,11 +17,6 @@ spring:
     multipart:
       max-file-size: ${MULTIPART_MAX_FILE_SIZE:1GB}
       max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:1GB}
-icvanalysis:
-  jwt:
-    secret: ${JWT_SECRET:change_this_secret_key}
-    access-expiration-minutes: ${JWT_ACCESS_EXPIRATION_MINUTES:15}
-    refresh-expiration-days: ${JWT_REFRESH_EXPIRATION_DAYS:7}
 
 # Sa-Token 配置
 sa-token:
