@@ -34,7 +34,11 @@
       <ElTableColumn prop="totalFrames" label="总帧数" width="120" />
       <ElTableColumn prop="objectsStored" label="入库目标数" width="130" />
       <ElTableColumn prop="status" label="状态" width="120" />
-      <ElTableColumn prop="createdAt" label="导入时间" min-width="180" />
+      <ElTableColumn label="导入时间" min-width="180">
+        <template #default="{ row }">
+          {{ formatDateTime(row.createdAt) }}
+        </template>
+      </ElTableColumn>
       <ElTableColumn label="功能菜单" width="120" fixed="right">
         <template #default="scope">
           <ElButton link type="primary" @click="router.push(`/admin/mmwave/frames?scanId=${scope.row.id}`)">查看目标</ElButton>
@@ -60,6 +64,7 @@ import { ElMessage } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi, type ExportMode, type MillimeterWaveLidarScanResponse } from '~/composables/useICVApi'
+import { formatDateTime } from '~/utils/datetime'
 
 definePageMeta({
   layout: 'admin',

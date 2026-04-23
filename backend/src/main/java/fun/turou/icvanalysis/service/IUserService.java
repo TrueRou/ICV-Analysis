@@ -82,22 +82,6 @@ public interface IUserService {
     JWT verifyRefreshToken(String token);
 
     /**
-     * 为用户生成访问令牌
-     *
-     * @param user 用户实体对象
-     * @return 访问令牌字符串
-     */
-    String generateAccessToken(User user);
-
-    /**
-     * 为用户生成刷新令牌
-     *
-     * @param user 用户实体对象
-     * @return 刷新令牌字符串
-     */
-    String generateRefreshToken(User user);
-
-    /**
      * 根据用户ID获取用户信息
      *
      * @param userId 用户ID

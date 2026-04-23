@@ -27,7 +27,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +40,6 @@ import static fun.turou.icvanalysis.entity.table.LaserLidarScanTableDef.LASER_LI
 @RequiredArgsConstructor
 public class LaserLidarService implements ILaserLidarService {
     private static final int PCAP_GLOBAL_HEADER_SIZE = 24;
-    private static final int PCAP_PACKET_HEADER_SIZE = 16;
     private static final int ETHERNET_IP_UDP_HEADER_SIZE = 42;
     private static final int UDP_PAYLOAD_SIZE = 1206;
     private static final int DATA_BLOCK_COUNT = 12;
@@ -225,9 +223,29 @@ public class LaserLidarService implements ILaserLidarService {
             condition = and(condition, LASER_LIDAR_SCAN.CREATED_AT.le(
                     LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond((long) Math.ceil(endTime)), java.time.ZoneOffset.UTC)));
         }
-        List<LaserLidarScan> scans = condition == null ? lidarScanMapper.selectAll() : lidarScanMapper.selectListByCondition(condition);
-        scans.sort(Comparator.comparing(LaserLidarScan::getId).reversed());
-        return toPageResponse(scans, page, size, this::toScanResponse);
+
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : size;
+        int offset = (safePage - 1) * safeSize;
+
+        var scanQuery = com.mybatisflex.core.query.QueryWrapper.create()
+            .orderBy(LASER_LIDAR_SCAN.ID.desc())
+            .limit(offset, safeSize);
+        if (condition != null) {
+            scanQuery.where(condition);
+        }
+
+        List<LaserLidarScan> scans = lidarScanMapper.selectListByQuery(scanQuery);
+        long total = condition == null
+            ? lidarScanMapper.selectCountByCondition(LASER_LIDAR_SCAN.ID.ge(0))
+            : lidarScanMapper.selectCountByCondition(condition);
+
+        PageResponse<LaserLidarScanResponse> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal(total);
+        response.setItems(scans.stream().map(this::toScanResponse).toList());
+        return response;
     }
 
     @Override
@@ -243,9 +261,25 @@ public class LaserLidarService implements ILaserLidarService {
         QueryCondition condition = LASER_LIDAR_FRAME.SCAN_ID.eq(scanId);
         if (frameIndexStart != null) condition = and(condition, LASER_LIDAR_FRAME.FRAME_INDEX.ge(frameIndexStart));
         if (frameIndexEnd != null) condition = and(condition, LASER_LIDAR_FRAME.FRAME_INDEX.le(frameIndexEnd));
-        List<LaserLidarFrame> frames = lidarFrameMapper.selectListByCondition(condition);
-        frames.sort(Comparator.comparing(LaserLidarFrame::getFrameIndex));
-        return toPageResponse(frames, page, size, this::toFrameResponse);
+
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : size;
+        int offset = (safePage - 1) * safeSize;
+
+        List<LaserLidarFrame> frames = lidarFrameMapper.selectListByQuery(
+            com.mybatisflex.core.query.QueryWrapper.create()
+                .where(condition)
+                .orderBy(LASER_LIDAR_FRAME.FRAME_INDEX.asc())
+                .limit(offset, safeSize));
+
+        long total = lidarFrameMapper.selectCountByCondition(condition);
+
+        PageResponse<LaserLidarFrameResponse> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal(total);
+        response.setItems(frames.stream().map(this::toFrameResponse).toList());
+        return response;
     }
 
     @Override
@@ -256,9 +290,29 @@ public class LaserLidarService implements ILaserLidarService {
         if (frameId != null) condition = and(condition, LASER_LIDAR_POINT.FRAME_ID.eq(frameId));
         if (startTime != null) condition = and(condition, LASER_LIDAR_POINT.TIMESTAMP.ge(startTime));
         if (endTime != null) condition = and(condition, LASER_LIDAR_POINT.TIMESTAMP.le(endTime));
-        List<LaserLidarPoint> points = condition == null ? lidarPointMapper.selectAll() : lidarPointMapper.selectListByCondition(condition);
-        points.sort(Comparator.comparing(LaserLidarPoint::getId).reversed());
-        return toPageResponse(points, page, size, this::toPointResponse);
+
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null || size < 1 ? 20 : size;
+        int offset = (safePage - 1) * safeSize;
+
+        var pointQuery = com.mybatisflex.core.query.QueryWrapper.create()
+            .orderBy(LASER_LIDAR_POINT.ID.desc())
+            .limit(offset, safeSize);
+        if (condition != null) {
+            pointQuery.where(condition);
+        }
+
+        List<LaserLidarPoint> points = lidarPointMapper.selectListByQuery(pointQuery);
+        long total = condition == null
+            ? lidarPointMapper.selectCountByCondition(LASER_LIDAR_POINT.ID.ge(0))
+            : lidarPointMapper.selectCountByCondition(condition);
+
+        PageResponse<LaserLidarPointResponse> response = new PageResponse<>();
+        response.setPage(safePage);
+        response.setSize(safeSize);
+        response.setTotal(total);
+        response.setItems(points.stream().map(this::toPointResponse).toList());
+        return response;
     }
 
     private void validateUpload(MultipartFile pcapFile) {
@@ -359,21 +413,6 @@ public class LaserLidarService implements ILaserLidarService {
         r.setZ(p.getZ());
         r.setIntensity(p.getIntensity());
         return r;
-    }
-
-    private <T, R> PageResponse<R> toPageResponse(List<T> source, Integer page, Integer size,
-            java.util.function.Function<T, R> mapper) {
-        int safePage = page == null || page < 1 ? 1 : page;
-        int safeSize = size == null || size < 1 ? 20 : size;
-        int fromIndex = Math.min((safePage - 1) * safeSize, source.size());
-        int toIndex = Math.min(fromIndex + safeSize, source.size());
-        List<R> items = source.subList(fromIndex, toIndex).stream().map(mapper).toList();
-        PageResponse<R> response = new PageResponse<>();
-        response.setPage(safePage);
-        response.setSize(safeSize);
-        response.setTotal((long) source.size());
-        response.setItems(items);
-        return response;
     }
 
     private record RawPoint(double timestamp, double x, double y, double z, int intensity) {}

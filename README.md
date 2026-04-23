@@ -5,12 +5,14 @@
 ICV Analysis 是一个前后端分离项目，当前仓库包含：
 
 - `backend/`：基于 Spring Boot 3 + MyBatis-Flex 的 Java 后端服务
+- `backend-py/`: 基于 FastAPI 的 Python 后端服务，主要负责视频分析相关功能
 - `frontend/`：基于 Nuxt 4 + Vue 3 的前端应用
+- `demos/`：激光雷达组和毫米波雷达组视频融合 demo 代码
 - `documents/`：项目相关文档
 
 ## 技术栈
 
-### 后端
+### Java 后端
 
 - Spring Boot 3.5
 - Java 21
@@ -23,6 +25,13 @@ ICV Analysis 是一个前后端分离项目，当前仓库包含：
 - Argon2
 - spring-dotenv
 
+### Python 后端
+
+- FastAPI
+- SQLAlchemy
+- OpenCV
+- NumPy
+
 ### 前端
 
 - [Nuxt 4](https://nuxt.com.cn/docs/4.x/getting-started/installation)
@@ -33,16 +42,6 @@ ICV Analysis 是一个前后端分离项目，当前仓库包含：
 - DaisyUI
 - pnpm
 
-## 仓库结构
-
-```text
-.
-├── backend/     # Spring Boot 后端
-├── frontend/    # Nuxt 前端
-├── documents/   # 项目文档
-└── README.md
-```
-
 ## 快速开始
 
 ### 1. 克隆仓库
@@ -52,7 +51,7 @@ git clone <your-repo-url>
 cd Group4-ICV-Analysis
 ```
 
-### 2. 准备后端
+### 2. 准备 Java 后端
 
 ```bash
 cd backend
@@ -65,13 +64,42 @@ cp .env.example .env
 PORT=8100
 DATABASE_URL=jdbc:mysql://localhost:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
 DATABASE_USERNAME=root
-DATABASE_PASSWORD=password
-JWT_SECRET=your_jwt_secret_key
-JWT_ACCESS_EXPIRATION_MINUTES=15
-JWT_REFRESH_EXPIRATION_DAYS=30
+DATABASE_PASSWORD=nekomeow
+
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+REDIS_DATABASE=0
 ```
 
-### 3. 准备前端
+### 2. 准备 Python 后端
+
+```bash
+cd backend-py
+cp .env.example .env
+```
+
+请修改 .env 中的关键环境变量，主要是数据库连接相关的：
+
+```env
+# Environment Variables
+UVICORN_HOST=127.0.0.1
+UVICORN_PORT=8000
+ICV_DEBUG=true
+ICV_LOG_LEVEL=INFO
+ICV_STORAGE_PATH=./.data
+
+# Database
+ICV_DATABASE_URL=mysql+asyncmy://root:password@localhost:3306/icvanalysis
+
+# Video Processing Defaults
+ICV_VIDEO_QUALITY=70
+ICV_VIDEO_FRAME_INTERVAL=1
+```
+
+### 4. 准备前端
+
+如果你没有安装 pnpm，可以通过以下命令安装: `npm install -g pnpm`
 
 ```bash
 cd frontend
@@ -87,6 +115,8 @@ pnpm dev
 
 ### 后端开发常用命令
 
+Java 后端使用 Gradle 进行构建和管理，以下是一些常用命令，建议使用 IDEA 进行开发：
+
 ```bash
 cd backend
 ./gradlew build        # 编译 + 测试 + 打包
@@ -95,12 +125,11 @@ cd backend
 ./gradlew bootJar      # 生成可执行 jar
 ```
 
-运行单个测试：
+Python 后端使用 uv 进行开发，以下是一些常用命令，建议使用 VSCode 进行开发：
 
 ```bash
-cd backend
-./gradlew test --tests 'com.example.YourTest'
-./gradlew test --tests 'com.example.YourTest.testMethod'
+cd backend-py
+uv run uvicorn icvanalysis.main:asgi_app
 ```
 
 ### 前端开发常用命令
@@ -110,8 +139,6 @@ cd frontend
 pnpm install   # 安装依赖
 pnpm dev       # 启动开发服务
 pnpm build     # 构建生产版本
-pnpm preview   # 本地预览生产构建
-pnpm generate  # 生成静态资源
 ```
 
 ## 代码架构说明
@@ -128,51 +155,6 @@ pnpm generate  # 生成静态资源
 - `internal/exception/`：统一业务异常与全局异常处理
 - `internal/strategy/`：底层策略扩展，例如 UUID 主键生成、类型转换
 - `internal/util/`：当前放置 MapStruct 映射工具
-
-核心链路通常为：
-
-```text
-HTTP Request
-  -> Controller
-  -> Service
-  -> Mapper
-  -> Database
-  -> DTO / CommonResponse
-```
-
-### 认证与用户模块
-
-当前后端已落地的业务重点是用户认证：
-
-- `POST /auth/register`：注册用户
-- `POST /auth/token`：基于密码或 refresh token 获取令牌
-- `GET /users/me`：获取当前用户信息
-- `PATCH /users/me`：更新当前用户信息
-
-实现特点：
-
-- 密码使用 Argon2 哈希
-- JWT 由 Hutool JWT 生成与校验
-- access token / refresh token 通过 `aud` 字段区分
-- 返回结构多数统一使用 `CommonResponse<T>`
-- 业务异常统一交由 `ICVAnalysisExceptionHandler` 转为 HTTP 响应
-
-### 数据访问约定
-
-当前项目使用 MyBatis-Flex：
-
-- `ICVAnalysisApplication` 中注册了自定义 UUID 主键生成器 `pkUuid`
-- `User` 实体通过 `UuidTypeHandler` 处理 UUID 字段持久化
-- `mapper` 层接口继承 `BaseMapper<T>`
-- 实体继承 `Model<T>`，因此项目同时保留了 MyBatis-Flex Active Record 风格能力
-
-如果扩展新的业务模块，优先沿用现有模式：
-
-1. 新增 `entity`
-2. 新增对应 `mapper`
-3. 在 `service` 中封装业务逻辑
-4. 在 `controller` 中暴露接口
-5. 在 `payload` 中定义请求/响应对象
 
 ## 代码开发规范
 
@@ -234,14 +216,6 @@ HTTP Request
 - 接口请求逻辑集中管理
 - 页面组件只处理展示与交互
 - 类型定义与接口调用逻辑不要散落在多个页面文件中
-
-#### 4. 不基于猜测实现前端基础设施
-
-当前仓库尚未形成 Pinia、请求层、鉴权中间件等完整前端基础设施。新增相关能力时：
-
-- 先确认已有实现是否存在
-- 再决定是否新增目录、插件、状态管理层
-- 避免为了一个页面过早抽象出过多公共工具
 
 ### 三、通用规范
 

@@ -34,12 +34,12 @@
       <ElTableColumn prop="pointCount" label="点数" width="120" />
       <ElTableColumn label="起始时间" min-width="160">
         <template #default="{ row }">
-          {{ row.timestampStart ? new Date(row.timestampStart * 1000).toLocaleString() : '-' }}
+          {{ formatUnixSeconds(row.timestampStart) }}
         </template>
       </ElTableColumn>
       <ElTableColumn label="结束时间" min-width="160">
         <template #default="{ row }">
-          {{ row.timestampEnd ? new Date(row.timestampEnd * 1000).toLocaleString() : '-' }}
+          {{ formatUnixSeconds(row.timestampEnd) }}
         </template>
       </ElTableColumn>
       <ElTableColumn label="功能菜单" width="120" fixed="right">
@@ -67,6 +67,7 @@ import { ElMessage } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useICVApi, type ExportMode } from '~/composables/useICVApi'
+import { formatUnixSeconds } from '~/utils/datetime'
 
 definePageMeta({
   layout: 'admin'

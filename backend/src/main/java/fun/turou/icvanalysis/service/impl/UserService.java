@@ -98,34 +98,6 @@ public class UserService implements IUserService {
     }
 
     @Override
-    public String generateAccessToken(User user) {
-        String jwtSecret = environment.getProperty("icvanalysis.jwt.secret", "jwt-secret");
-        int offsetMinute = Integer.parseInt(environment.getProperty("icvanalysis.jwt.access-expiration-minutes", "60"));
-        return JWT.create()
-                .setKey(jwtSecret.getBytes())
-                .setPayload("sub", user.getId().toString())
-                .setPayload("aud", List.of("accessor"))
-                .setPayload("username", user.getUsername())
-                .setPayload("email", user.getEmail())
-                .setIssuedAt(DateUtil.date())
-                .setExpiresAt(DateUtil.offsetMinute(DateUtil.date(), offsetMinute))
-                .sign();
-    }
-
-    @Override
-    public String generateRefreshToken(User user) {
-        String jwtSecret = environment.getProperty("icvanalysis.jwt.secret", "jwt-secret");
-        int offsetDay = Integer.parseInt(environment.getProperty("icvanalysis.jwt.refresh-expiration-days", "30"));
-        return JWT.create()
-                .setKey(jwtSecret.getBytes())
-                .setPayload("sub", user.getId().toString())
-                .setPayload("aud", List.of("refresher"))
-                .setIssuedAt(DateUtil.date())
-                .setExpiresAt(DateUtil.offsetDay(DateUtil.date(), offsetDay))
-                .sign();
-    }
-
-    @Override
     public User auth(UserAuthRequest req) {
         String username = req.getUsername();
         String password = req.getPassword();

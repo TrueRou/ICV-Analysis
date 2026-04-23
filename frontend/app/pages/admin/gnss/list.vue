@@ -45,7 +45,11 @@
 
     <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
       <ElTableColumn prop="id" label="ID" min-width="100" />
-      <ElTableColumn prop="createdAt" label="时间" min-width="180" />
+      <ElTableColumn label="时间" min-width="180">
+        <template #default="{ row }">
+          {{ formatDateTime(row.createdAt, {withMilliseconds: true}) }}
+        </template>
+      </ElTableColumn>
       <ElTableColumn prop="latitude" label="纬度" min-width="140" />
       <ElTableColumn prop="longitude" label="经度" min-width="140" />
       <ElTableColumn prop="altitude" label="高度" min-width="120" />
@@ -70,8 +74,8 @@
     <ElDialog v-model="detailVisible" title="GNSS 详情" width="760px">
       <ElDescriptions :column="2" border>
         <ElDescriptionsItem label="ID">{{ detail?.id || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="创建时间">{{ detail?.createdAt || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="时间戳">{{ detail?.timestamp || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="创建时间">{{ formatDateTime(detail?.createdAt) }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="时间戳">{{ formatDateTime(detail?.timestamp, {withMilliseconds: true}) }}</ElDescriptionsItem>
         <ElDescriptionsItem label="GPS Week">{{ detail?.gpsWeek ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="GPS Time">{{ detail?.gpsTime ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="纬度">{{ detail?.latitude ?? '-' }}</ElDescriptionsItem>
@@ -98,6 +102,7 @@ import { ElMessage } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useICVApi, type ExportMode, type GnssData } from '~/composables/useICVApi'
+import { formatDateTime } from '~/utils/datetime'
 
 definePageMeta({
   layout: 'admin'

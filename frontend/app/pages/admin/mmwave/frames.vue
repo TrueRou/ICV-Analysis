@@ -28,16 +28,37 @@
     </ElForm>
 
     <ElTable v-loading="loading" :data="records" border stripe style="width: 100%">
-      <ElTableColumn prop="timestamp" label="时间" min-width="180" />
-      <ElTableColumn prop="id" label="ID" width="100" />
-      <ElTableColumn prop="measCounter" label="测量周期" width="110" />
-      <ElTableColumn prop="objectId" label="目标ID" width="100" />
-      <ElTableColumn prop="distLong" label="纵向距离(m)" width="130" />
-      <ElTableColumn prop="distLat" label="横向距离(m)" width="130" />
-      <ElTableColumn prop="vrelLong" label="纵向速度(m/s)" width="140" />
-      <ElTableColumn prop="vrelLat" label="横向速度(m/s)" width="140" />
-      <ElTableColumn prop="rcs" label="RCS" width="100" />
-      <ElTableColumn prop="dynProp" label="动态属性" width="100" />
+      <ElTableColumn prop="scanId" label="ScanID" width="100" />
+      <ElTableColumn prop="objectId" label="目标ID" width="90" />
+      <ElTableColumn prop="id" label="ID" width="90" />
+      <ElTableColumn label="时间" min-width="220">
+        <template #default="{ row }">
+          {{ formatDateTime(row.timestamp, {withMilliseconds: true}) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn prop="distLong" label="纵向距离(m)" width="120">
+        <template #default="{ row }">
+          {{ row.distLong.toFixed(2) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn prop="distLat" label="横向距离(m)" width="120">
+        <template #default="{ row }">
+          {{ row.distLat.toFixed(2) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn prop="vrelLong" label="纵向速度(m/s)" width="130" />
+      <ElTableColumn prop="vrelLat" label="横向速度(m/s)" width="130" />
+      <ElTableColumn prop="rcs" label="RCS" width="90" />
+      <ElTableColumn prop="dynProp" label="动态属性" width="90" />
+      <ElTableColumn prop="distLongRms" label="纵向距离RMS" width="120" />
+      <ElTableColumn prop="distLatRms" label="横向距离RMS" width="120" />
+      <ElTableColumn prop="vrelLongRms" label="纵向速度RMS" width="120" />
+      <ElTableColumn prop="vrelLatRms" label="横向速度RMS" width="120" />
+      <ElTableColumn prop="arelLongRms" label="纵向加速度RMS" width="130" />
+      <ElTableColumn prop="arelLatRms" label="横向加速度RMS" width="130" />
+      <ElTableColumn prop="orientationRms" label="朝向RMS" width="100" />
+      <ElTableColumn prop="probOfExist" label="存在概率" width="100" />
+      <ElTableColumn prop="measState" label="测量状态" width="100" />
     </ElTable>
 
     <div class="pagination-wrap">
@@ -58,6 +79,7 @@ import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useICVApi, type ExportMode, type MillimeterWaveLidarFrameResponse } from '~/composables/useICVApi'
+import { formatDateTime } from '~/utils/datetime'
 
 definePageMeta({
   layout: 'admin',
@@ -74,7 +96,14 @@ const exportingMode = ref<ExportMode | null>(null)
 
 const MMWAVE_OBJECT_FIELDS: Record<ExportMode, string[]> = {
   summary: ['id', 'scan_id', 'timestamp', 'meas_counter', 'object_id', 'dist_long', 'dist_lat', 'vrel_long', 'vrel_lat', 'rcs', 'dyn_prop'],
-  detail: ['id', 'scan_id', 'timestamp', 'nof_objects', 'interface_version', 'meas_counter', 'object_id', 'dist_long', 'dist_lat', 'vrel_long', 'vrel_lat', 'rcs', 'dyn_prop', 'created_at'],
+  detail: [
+    'id', 'scan_id', 'timestamp', 'meas_counter', 'nof_objects', 'interface_version', 'object_id',
+    'dist_long', 'dist_lat', 'vrel_long', 'vrel_lat', 'rcs', 'dyn_prop',
+    'dist_long_rms', 'dist_lat_rms', 'vrel_long_rms', 'vrel_lat_rms',
+    'arel_long_rms', 'arel_lat_rms', 'orientation_rms', 'prob_of_exist', 'meas_state',
+    'arel_long', 'arel_lat', 'orientation_angle', 'object_length', 'object_width',
+    'object_class', 'collision_warning', 'created_at',
+  ],
 }
 
 const query = reactive({
