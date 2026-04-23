@@ -349,8 +349,19 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
         }
     }
 
+    let seekDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
     function seekVideoFrame(index: number) {
-        playbackWs.seek(index)
+        if (seekDebounceTimer === null) {
+            playbackWs.gnssTrail.value = []
+        }
+        if (seekDebounceTimer) {
+            clearTimeout(seekDebounceTimer)
+        }
+        seekDebounceTimer = setTimeout(() => {
+            seekDebounceTimer = null
+            playbackWs.seek(index)
+        }, 80)
     }
 
     function confirmGnssStartTime() {
@@ -511,6 +522,10 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
         if (playbackRangeRefreshTimer) {
             clearTimeout(playbackRangeRefreshTimer)
             playbackRangeRefreshTimer = null
+        }
+        if (seekDebounceTimer) {
+            clearTimeout(seekDebounceTimer)
+            seekDebounceTimer = null
         }
         stopVideoPlayback()
     })

@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 视频文件查询控制器。
+ * 视频文件控制器
  *
  * <p>提供已上传视频文件列表的查询接口。</p>
  */

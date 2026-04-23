@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 机械激光雷达数据控制器。
+ * 激光雷达数据控制器
  *
  * <p>提供导入 PCAP、查询扫描、帧与点数据的 HTTP 接口。</p>
  */
@@ -35,7 +35,7 @@ public class LaserLidarController {
     private final ILaserLidarService lidarService;
 
     /**
-     * 导入激光雷达 PCAP 文件。
+     * 导入激光雷达 PCAP 文件
      *
      * @param pcapFile 上传的 PCAP 文件
      * @param downsampleRatio 下采样比例（>= 1）
@@ -51,7 +51,7 @@ public class LaserLidarController {
     }
 
     /**
-     * 按扫描 ID 查询单条扫描记录。
+     * 按扫描 ID 查询单条扫描记录
      *
      * @param scanId 扫描 ID
      * @return 扫描信息
@@ -63,7 +63,7 @@ public class LaserLidarController {
     }
 
     /**
-     * 分页查询扫描记录。
+     * 分页查询扫描记录
      *
      * @param captureFile 抓包文件名（可选）
      * @param startTime 开始时间（可选）
@@ -83,7 +83,7 @@ public class LaserLidarController {
     }
 
     /**
-     * 分页查询指定扫描下的帧数据。
+     * 分页查询指定扫描下的帧数据
      *
      * @param scanId 扫描 ID
      * @param frameIndexStart 起始帧序号（可选）
@@ -103,7 +103,7 @@ public class LaserLidarController {
     }
 
     /**
-     * 分页查询点云点数据。
+     * 分页查询点云点数据
      *
      * @param scanId 扫描 ID（可选）
      * @param frameId 帧 ID（可选）

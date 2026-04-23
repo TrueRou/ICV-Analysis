@@ -20,6 +20,7 @@ let pathFlushTimer: ReturnType<typeof setTimeout> | null = null
 let lastPathFlushAt = 0
 let markerRafId: number | null = null
 let pendingMarkerPoint: GnssPoint | null = null
+let currentHeading = 0
 
 const hasError = computed(() => Boolean(loadError.value))
 
@@ -77,7 +78,8 @@ function flushMarker() {
     const point = pendingMarkerPoint
     pendingMarkerPoint = null
     marker.setPosition(wgs84ToGcj02(point.longitude, point.latitude))
-    marker.setAngle(Number.isFinite(point.heading) ? point.heading : 0)
+    currentHeading = Number.isFinite(point.heading) ? point.heading : 0
+    marker.setAngle(currentHeading + (map?.getRotation?.() ?? 0))
     marker.show()
 }
 
@@ -127,14 +129,36 @@ onMounted(async () => {
         map.add(polyline)
 
         // init marker
-        const carSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="#409eff" stroke="#fff" stroke-width="1.5"><rect x="8" y="4" width="16" height="24" rx="5" ry="5"/><rect x="10" y="7" width="12" height="6" rx="2" ry="2" fill="#2b7cd8" stroke="none"/><rect x="10" y="21" width="12" height="4" rx="1.5" ry="1.5" fill="#2b7cd8" stroke="none"/></g></svg>`
+        const carSvg = [
+            `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">`,
+            `<defs><linearGradient id="cb" x1="0" y1="0" x2="0" y2="1">`,
+            `<stop offset="0%" stop-color="#5ba3f5"/><stop offset="100%" stop-color="#2563eb"/></linearGradient>`,
+            `<filter id="ds"><feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-opacity=".35"/></filter></defs>`,
+            `<g filter="url(#ds)">`,
+            `<path d="M11 6 C11 3.5 25 3.5 25 6 L26 12 L26 28 C26 31 10 31 10 28 L10 12 Z" fill="url(#cb)" stroke="#1d4ed8" stroke-width=".8"/>`,
+            `<path d="M12.5 8.5 L13.5 13 L22.5 13 L23.5 8.5 C23.5 7 12.5 7 12.5 8.5Z" fill="#bfdbfe" stroke="#93c5fd" stroke-width=".5" opacity=".9"/>`,
+            `<rect x="13" y="24" width="10" height="3.5" rx="1.2" fill="#bfdbfe" opacity=".75"/>`,
+            `<ellipse cx="13" cy="6.5" rx="1.5" ry="1" fill="#fde68a" opacity=".9"/>`,
+            `<ellipse cx="23" cy="6.5" rx="1.5" ry="1" fill="#fde68a" opacity=".9"/>`,
+            `<rect x="11.5" y="28.5" width="3" height="1.2" rx=".6" fill="#f87171"/>`,
+            `<rect x="21.5" y="28.5" width="3" height="1.2" rx=".6" fill="#f87171"/>`,
+            `<ellipse cx="9.5" cy="12" rx="1.5" ry="1" fill="#3b82f6" stroke="#1d4ed8" stroke-width=".4"/>`,
+            `<ellipse cx="26.5" cy="12" rx="1.5" ry="1" fill="#3b82f6" stroke="#1d4ed8" stroke-width=".4"/>`,
+            `<rect x="14" y="14.5" width="8" height="7" rx="1.5" fill="#3b82f6" opacity=".35"/>`,
+            `</g></svg>`,
+        ].join('')
         marker = new AMap.Marker({
-            offset: new AMap.Pixel(-16, -16),
+            offset: new AMap.Pixel(-18, -18),
             content: carSvg,
             angle: 0,
         })
         map.add(marker)
         marker.hide()
+
+        map.on('rotatechange', () => {
+            if (!marker) return
+            marker.setAngle(currentHeading + (map?.getRotation?.() ?? 0))
+        })
 
         if (props.gnssTrail.length) {
             syncConvertedTrail(props.gnssTrail)
@@ -148,6 +172,12 @@ onMounted(async () => {
 
 watch(() => props.gnssTrail.length, () => {
     syncConvertedTrail(props.gnssTrail)
+    if (props.gnssTrail.length === 0) {
+        if (polyline) polyline.setPath([])
+        resetTrailCache()
+        hasAutoFit = false
+        return
+    }
     schedulePathFlush()
 })
 

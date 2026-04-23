@@ -43,7 +43,7 @@ async function handleRegister() {
 
         const redirect = typeof route.query.redirect === 'string' && route.query.redirect
             ? route.query.redirect
-            : '/admin'
+            : '/'
         await navigateTo(redirect)
     }
     catch (error: any) {
@@ -59,10 +59,6 @@ async function goLogin() {
         ? route.query.redirect
         : '/admin'
     await navigateTo(`/auth/login?redirect=${encodeURIComponent(redirect)}`)
-}
-
-async function goHome() {
-    await navigateTo('/')
 }
 </script>
 
@@ -112,9 +108,6 @@ async function goHome() {
                         </ElButton>
                         <ElButton @click="goLogin">
                             返回登录
-                        </ElButton>
-                        <ElButton @click="goHome">
-                            返回首页
                         </ElButton>
                     </ElSpace>
                 </ElFormItem>

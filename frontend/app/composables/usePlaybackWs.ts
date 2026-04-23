@@ -1,4 +1,5 @@
 import { reactive, ref } from 'vue'
+import { GnssKalmanFilter } from '~/utils/gnssKalmanFilter'
 
 type WsStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
 
@@ -80,6 +81,7 @@ export function usePlaybackWs() {
     let latestPendingPacket: ArrayBuffer | null = null
     let isParsingPacket = false
     let lastSurroundFrameAt = 0
+    const kalmanFilter = new GnssKalmanFilter()
 
     const decoder = new TextDecoder('utf-8')
 
@@ -158,7 +160,9 @@ export function usePlaybackWs() {
 
         currentFrame.value = metadata
         if (metadata.gnss) {
-            gnssTrail.value.push(metadata.gnss)
+            const filtered = kalmanFilter.filter(metadata.gnss)
+            metadata.gnss = filtered
+            gnssTrail.value.push(filtered)
         }
 
         const now = Date.now()
@@ -302,6 +306,7 @@ export function usePlaybackWs() {
 
     const startPlayback = (videoId: number, fps = 10, gnssStartTime?: string) => {
         gnssTrail.value = []
+        kalmanFilter.reset()
         currentFrame.value = null
         currentFrameBuffer.value = null
         resetSurroundBuffers()
@@ -313,7 +318,11 @@ export function usePlaybackWs() {
     const pause = () => sendCommand({ action: 'pause' })
     const resume = () => sendCommand({ action: 'resume' })
     const stop = () => sendCommand({ action: 'stop' })
-    const seek = (frameIndex: number) => sendCommand({ action: 'seek', seekFrame: frameIndex })
+    const seek = (frameIndex: number) => {
+        gnssTrail.value = []
+        kalmanFilter.reset()
+        sendCommand({ action: 'seek', seekFrame: frameIndex })
+    }
     const switchCamera = (position: string) => {
         mainPosition.value = position
         sendCommand({ action: 'switchCamera', position })
