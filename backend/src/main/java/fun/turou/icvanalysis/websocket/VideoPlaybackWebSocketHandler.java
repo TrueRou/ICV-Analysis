@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
 @Slf4j
 @Component
 public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
-    @Value("${storage.filesystem.path:./uploads/images}")
+    @Value("${storage.filesystem.path:./uploads}")
     private String filesystemPath;
 
     private static final int PACKET_MAGIC = 0x50424B32; // PBK2
@@ -450,7 +450,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
     private byte[] readImageBytesOrEmpty(String relativeImagePath) {
         try {
-            Path imagePath = Paths.get(filesystemPath, relativeImagePath);
+            Path imagePath = Paths.get(filesystemPath, "images", relativeImagePath);
             if (Files.exists(imagePath)) {
                 return Files.readAllBytes(imagePath);
             }
@@ -463,7 +463,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
     private byte[] readVariantImageBytesOrEmpty(String relativeImagePath, String variant) {
         try {
             String variantPath = relativeImagePath.replaceFirst("/main/", "/" + variant + "/");
-            Path imagePath = Paths.get(filesystemPath, variantPath);
+            Path imagePath = Paths.get(filesystemPath, "images", variantPath);
             if (Files.exists(imagePath)) {
                 return Files.readAllBytes(imagePath);
             }
