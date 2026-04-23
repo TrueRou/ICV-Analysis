@@ -1,13 +1,9 @@
 package fun.turou.icvanalysis.service;
 
-import cn.hutool.jwt.JWT;
 import fun.turou.icvanalysis.payload.UserCreateRequest;
 import fun.turou.icvanalysis.payload.UserAuthRequest;
 import fun.turou.icvanalysis.entity.User;
 import fun.turou.icvanalysis.payload.UserUpdateRequest;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import java.util.List;
 
 /**
@@ -21,16 +17,6 @@ import java.util.List;
  * @since 2025-09-08
  */
 public interface IUserService {
-
-    /**
-     * 根据会话或者 JWT 进行认证登录，返回用户实体
-     *
-     * @param req            HTTP 请求对象
-     * @param resp           HTTP 响应对象，用于刷新或清除 Cookie
-     * @param allowAnonymous 是否允许匿名访问
-     * @return 用户实体对象（可能为空）
-     */
-    User auth(HttpServletRequest req, HttpServletResponse resp, boolean allowAnonymous);
 
     /**
      * 根据认证策略进行认证登录，返回用户实体
@@ -64,22 +50,6 @@ public interface IUserService {
      * @return 更新后的用户实体对象
      */
     User update(User user, UserUpdateRequest req);
-
-    /**
-     * 验证 JWT 访问令牌的有效性
-     *
-     * @param token JWT 令牌字符串
-     * @return JWT 对象
-     */
-    JWT verifyAccessToken(String token);
-
-    /**
-     * 验证 JWT 刷新令牌的有效性
-     *
-     * @param token JWT 令牌字符串
-     * @return JWT 对象
-     */
-    JWT verifyRefreshToken(String token);
 
     /**
      * 根据用户ID获取用户信息

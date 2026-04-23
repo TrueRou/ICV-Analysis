@@ -10,8 +10,9 @@ import fun.turou.icvanalysis.mapper.GnssDataMapper;
 import fun.turou.icvanalysis.mapper.VideoFileRecordMapper;
 import fun.turou.icvanalysis.mapper.VideoFrameRecordMapper;
 import fun.turou.icvanalysis.payload.common.CommonResponse;
-import fun.turou.icvanalysis.service.ImageStorageService;
 import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
@@ -25,6 +26,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -43,6 +45,8 @@ import java.util.regex.Pattern;
 @Slf4j
 @Component
 public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
+    @Value("${storage.filesystem.path:./uploads}")
+    private String filesystemPath;
 
     private static final int PACKET_MAGIC = 0x50424B32; // PBK2
     private static final String[] FIXED_VIEW_POSITIONS = {"正前", "左前", "右前", "左后", "右后", "正后"};
@@ -53,19 +57,16 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
     private final VideoFileRecordMapper videoFileMapper;
     private final VideoFrameRecordMapper videoFrameMapper;
     private final GnssDataMapper gnssDataMapper;
-    private final ImageStorageService imageStorageService;
     private final ConcurrentHashMap<String, PlaybackSession> sessions = new ConcurrentHashMap<>();
 
     public VideoPlaybackWebSocketHandler(ObjectMapper objectMapper,
                                          VideoFileRecordMapper videoFileMapper,
                                          VideoFrameRecordMapper videoFrameMapper,
-                                         GnssDataMapper gnssDataMapper,
-                                         ImageStorageService imageStorageService) {
+                                         GnssDataMapper gnssDataMapper) {
         this.objectMapper = objectMapper;
         this.videoFileMapper = videoFileMapper;
         this.videoFrameMapper = videoFrameMapper;
         this.gnssDataMapper = gnssDataMapper;
-        this.imageStorageService = imageStorageService;
     }
 
     @Override
@@ -449,7 +450,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
     private byte[] readImageBytesOrEmpty(String relativeImagePath) {
         try {
-            Path imagePath = imageStorageService.getImagePath(relativeImagePath);
+            Path imagePath = Paths.get(filesystemPath, "images", relativeImagePath);
             if (Files.exists(imagePath)) {
                 return Files.readAllBytes(imagePath);
             }
@@ -461,7 +462,8 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
 
     private byte[] readVariantImageBytesOrEmpty(String relativeImagePath, String variant) {
         try {
-            Path imagePath = imageStorageService.getVariantImagePath(relativeImagePath, variant);
+            String variantPath = relativeImagePath.replaceFirst("/main/", "/" + variant + "/");
+            Path imagePath = Paths.get(filesystemPath, "images", variantPath);
             if (Files.exists(imagePath)) {
                 return Files.readAllBytes(imagePath);
             }

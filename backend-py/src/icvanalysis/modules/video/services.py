@@ -11,11 +11,22 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from icvanalysis.infra import settings
 from icvanalysis.infra.engine import get_db
-from icvanalysis.infra.models import LaserLidarFrame, LaserLidarFusionConfig, LaserLidarPoint, MmWaveObject, ProcessStatus, VideoFileRecord, VideoFrameRecord, VideoProcessRecord
+from icvanalysis.infra.models import (
+    LaserLidarFrame,
+    LaserLidarFusionConfig,
+    LaserLidarPoint,
+    MmWaveObject,
+    ProcessStatus,
+    VideoFileRecord,
+    VideoFrameRecord,
+    VideoProcessRecord,
+)
 from icvanalysis.modules.laser.coordinate import FusionConfig, LaserFusionTransformer
-from icvanalysis.modules.laser.matcher import FrameData as LaserFrameData, LaserFrameMatcher
+from icvanalysis.modules.laser.matcher import FrameData as LaserFrameData
+from icvanalysis.modules.laser.matcher import LaserFrameMatcher
 from icvanalysis.modules.mmwave.matcher import TimeMatcher
-from icvanalysis.modules.video.processor import FrameData as VideoFrameData, VideoFrameProcessor
+from icvanalysis.modules.video.processor import FrameData as VideoFrameData
+from icvanalysis.modules.video.processor import VideoFrameProcessor
 from icvanalysis.modules.video.storage import image_storage_service
 
 _worker_task: asyncio.Task | None = None

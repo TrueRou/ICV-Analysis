@@ -18,13 +18,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * GNSS文件解析服务实现
- * 负责解析$GPCHC协议格式的GNSS数据文件
- *
- * @author hby
- * @since 2026-04-14
- */
 @Slf4j
 @Service
 public class GnssParserService implements IGnssParserService {

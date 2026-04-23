@@ -12,6 +12,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 视频文件查询控制器。
+ *
+ * <p>提供已上传视频文件列表的查询接口。</p>
+ */
 @Slf4j
 @RestController
 @RequestMapping("/video")
@@ -36,6 +41,12 @@ public class VideoController {
         }
     }
 
+    /**
+     * 将视频文件记录转换为前端使用的键值结构。
+     *
+     * @param record 视频文件记录
+     * @return 映射后的文件信息
+     */
     private Map<String, Object> convertToMap(VideoFileRecord record) {
         Map<String, Object> map = new HashMap<>();
         map.put("id", record.getId());
