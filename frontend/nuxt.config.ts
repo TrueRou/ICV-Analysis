@@ -16,6 +16,7 @@ export default defineNuxtConfig({
                 '@element-plus/icons-vue',
                 '@vue/devtools-core',
                 '@vue/devtools-kit',
+                'cesium',
             ],
         },
     },

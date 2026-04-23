@@ -1,9 +1,9 @@
 import {
-    Ion,
-    Viewer,
-    createWorldTerrainAsync,
     Cartesian3,
     Math as CesiumMath,
+    Ion,
+    IonImageryProvider,
+    Viewer,
 } from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 
@@ -19,10 +19,9 @@ export async function useCesiumViewer(container: HTMLElement): Promise<CesiumVie
         Ion.defaultAccessToken = token
     }
 
-    const terrainProvider = await createWorldTerrainAsync()
+    const imageryProvider = await IonImageryProvider.fromAssetId(3830183)
 
     const viewer = new Viewer(container, {
-        terrainProvider,
         animation: false,
         timeline: false,
         fullscreenButton: false,
@@ -38,7 +37,9 @@ export async function useCesiumViewer(container: HTMLElement): Promise<CesiumVie
         shouldAnimate: false,
     })
 
-    viewer.scene.globe.depthTestAgainstTerrain = true
+    viewer.scene.imageryLayers.removeAll()
+    viewer.scene.imageryLayers.addImageryProvider(imageryProvider)
+    viewer.scene.globe.depthTestAgainstTerrain = false
     viewer.scene.fog.enabled = true
     viewer.scene.globe.enableLighting = true
 
