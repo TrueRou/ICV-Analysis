@@ -1,91 +1,3 @@
-<template>
-  <div class="admin-layout">
-    <aside class="admin-sidebar">
-      <div class="admin-header">
-        <h1 class="admin-title">ICV 管理后台</h1>
-        <div class="header-actions">
-          <div class="header-links">
-            <NuxtLink to="/" class="back-link">← 返回首页</NuxtLink>
-          </div>
-        </div>
-      </div>
-
-      <el-menu
-        :default-active="activeMenu"
-        class="admin-menu"
-        @select="handleMenuSelect"
-      >
-        <el-menu-item index="/admin">
-          <span>仪表盘</span>
-        </el-menu-item>
-
-        <el-sub-menu index="lidar">
-          <template #title>
-            <span>激光雷达</span>
-          </template>
-          <el-menu-item v-if="can('laser:import')" index="/admin/lidar/import">数据导入</el-menu-item>
-          <el-menu-item index="/admin/lidar/list">数据列表</el-menu-item>
-          <el-menu-item index="/admin/lidar/frames">雷达帧分析</el-menu-item>
-          <el-menu-item index="/admin/lidar/points">雷达点分析</el-menu-item>
-        </el-sub-menu>
-
-        <el-sub-menu index="gnss">
-          <template #title>
-            <span>GNSS</span>
-          </template>
-          <el-menu-item v-if="can('gnss:import')" index="/admin/gnss/import">数据导入</el-menu-item>
-          <el-menu-item index="/admin/gnss/list">数据列表</el-menu-item>
-        </el-sub-menu>
-
-        <el-sub-menu index="mmwave">
-          <template #title>
-            <span>毫米波雷达</span>
-          </template>
-          <el-menu-item v-if="can('mmwave:import')" index="/admin/mmwave/import">数据导入</el-menu-item>
-          <el-menu-item index="/admin/mmwave/list">数据列表</el-menu-item>
-          <el-menu-item index="/admin/mmwave/frames">目标对象</el-menu-item>
-        </el-sub-menu>
-
-        <el-sub-menu index="video">
-          <template #title>
-            <span>视频处理</span>
-          </template>
-          <el-menu-item index="/admin/video/import">视频上传</el-menu-item>
-          <el-menu-item index="/admin/video/tasks">任务列表</el-menu-item>
-        </el-sub-menu>
-        
-        <el-sub-menu index="system" v-if="can('role:manage')">
-          <template #title>
-            <span>系统管理</span>
-          </template>
-          <el-menu-item v-if="can('export:create')" index="/admin/export">导出管理</el-menu-item>
-          <el-menu-item index="/admin/system/users">用户管理</el-menu-item>
-          <el-menu-item index="/admin/system/roles">角色管理</el-menu-item>
-          <el-menu-item index="/admin/system/permissions">权限管理</el-menu-item>
-          <el-menu-item index="/admin/system/audit">审计日志</el-menu-item>
-        </el-sub-menu>
-      </el-menu>
-
-      <div class="admin-footer">
-        <div class="user-card" v-if="currentUser">
-          <div class="user-avatar">{{ currentUser.username.slice(0, 1).toUpperCase() }}</div>
-          <div class="user-meta">
-            <div class="user-label">当前用户</div>
-            <div class="user-name">{{ currentUser.username }}</div>
-          </div>
-        </div>
-        <div class="footer-actions">
-          <el-button type="danger" plain @click="handleLogout">退出登录</el-button>
-        </div>
-      </div>
-    </aside>
-
-    <main class="admin-content">
-      <slot />
-    </main>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 
@@ -96,35 +8,167 @@ const auth = useAuth()
 const activeMenu = computed(() => route.path)
 const currentUser = computed(() => auth.user.value)
 
-const can = (permissionCode: string) => {
-  if (!auth.access.value)
-    return true
-  return auth.hasPermission(permissionCode)
+function can(permissionCode: string) {
+    if (!auth.access.value)
+        return true
+    return auth.hasPermission(permissionCode)
 }
 
-const handleLogout = async () => {
-  auth.logout()
-  ElMessage.success('已退出登录')
-  await navigateTo('/auth/login')
+async function handleLogout() {
+    auth.logout()
+    ElMessage.success('已退出登录')
+    await navigateTo('/auth/login')
 }
 
 onMounted(async () => {
-  auth.ensureHydrated()
-  if (!auth.user.value && auth.isAuthenticated.value) {
-    try {
-      await auth.loadProfile()
+    auth.ensureHydrated()
+    if (!auth.user.value && auth.isAuthenticated.value) {
+        try {
+            await auth.loadProfile()
+        }
+        catch {
+            auth.clearAuth()
+            await navigateTo('/auth/login')
+        }
     }
-    catch {
-      auth.clearAuth()
-      await navigateTo('/auth/login')
-    }
-  }
 })
 
-const handleMenuSelect = (index: string) => {
-  router.push(index)
+function handleMenuSelect(index: string) {
+    router.push(index)
 }
 </script>
+
+<template>
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <div class="admin-header">
+                <h1 class="admin-title">
+                    ICV 管理后台
+                </h1>
+                <div class="header-actions">
+                    <div class="header-links">
+                        <NuxtLink to="/" class="back-link">
+                            ← 返回首页
+                        </NuxtLink>
+                    </div>
+                </div>
+            </div>
+
+            <el-menu
+                :default-active="activeMenu"
+                class="admin-menu"
+                @select="handleMenuSelect"
+            >
+                <el-menu-item index="/admin">
+                    <span>仪表盘</span>
+                </el-menu-item>
+
+                <el-sub-menu index="lidar">
+                    <template #title>
+                        <span>激光雷达</span>
+                    </template>
+                    <el-menu-item v-if="can('laser:import')" index="/admin/lidar/import">
+                        数据导入
+                    </el-menu-item>
+                    <el-menu-item index="/admin/lidar/list">
+                        数据列表
+                    </el-menu-item>
+                    <el-menu-item index="/admin/lidar/frames">
+                        雷达帧分析
+                    </el-menu-item>
+                    <el-menu-item index="/admin/lidar/points">
+                        雷达点分析
+                    </el-menu-item>
+                </el-sub-menu>
+
+                <el-sub-menu index="gnss">
+                    <template #title>
+                        <span>GNSS</span>
+                    </template>
+                    <el-menu-item v-if="can('gnss:import')" index="/admin/gnss/import">
+                        数据导入
+                    </el-menu-item>
+                    <el-menu-item index="/admin/gnss/list">
+                        数据列表
+                    </el-menu-item>
+                </el-sub-menu>
+
+                <el-sub-menu index="mmwave">
+                    <template #title>
+                        <span>毫米波雷达</span>
+                    </template>
+                    <el-menu-item v-if="can('mmwave:import')" index="/admin/mmwave/import">
+                        数据导入
+                    </el-menu-item>
+                    <el-menu-item index="/admin/mmwave/list">
+                        数据列表
+                    </el-menu-item>
+                    <el-menu-item index="/admin/mmwave/frames">
+                        目标对象
+                    </el-menu-item>
+                </el-sub-menu>
+
+                <el-sub-menu index="video">
+                    <template #title>
+                        <span>视频处理</span>
+                    </template>
+                    <el-menu-item index="/admin/video/import">
+                        视频上传
+                    </el-menu-item>
+                    <el-menu-item index="/admin/video/tasks">
+                        任务列表
+                    </el-menu-item>
+                </el-sub-menu>
+
+                <el-sub-menu v-if="can('role:manage')" index="system">
+                    <template #title>
+                        <span>系统管理</span>
+                    </template>
+                    <el-menu-item v-if="can('export:create')" index="/admin/export">
+                        导出管理
+                    </el-menu-item>
+                    <el-menu-item index="/admin/system/users">
+                        用户管理
+                    </el-menu-item>
+                    <el-menu-item index="/admin/system/roles">
+                        角色管理
+                    </el-menu-item>
+                    <el-menu-item index="/admin/system/permissions">
+                        权限管理
+                    </el-menu-item>
+                    <el-menu-item index="/admin/system/audit">
+                        审计日志
+                    </el-menu-item>
+                </el-sub-menu>
+            </el-menu>
+
+            <div class="admin-footer">
+                <div v-if="currentUser" class="user-card">
+                    <div class="user-avatar">
+                        {{ currentUser.username.slice(0, 1).toUpperCase() }}
+                    </div>
+                    <div class="user-meta">
+                        <div class="user-label">
+                            当前用户
+                        </div>
+                        <div class="user-name">
+                            {{ currentUser.username }}
+                        </div>
+                    </div>
+                </div>
+                <div class="footer-actions">
+                    <el-button type="danger" plain @click="handleLogout">
+                        退出登录
+                    </el-button>
+                </div>
+            </div>
+        </aside>
+
+        <main class="admin-content">
+            <slot />
+        </main>
+    </div>
+</template>
 
 <style scoped>
 .admin-layout {

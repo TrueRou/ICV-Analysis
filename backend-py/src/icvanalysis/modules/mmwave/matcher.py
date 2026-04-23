@@ -76,6 +76,7 @@ class TimeMatcher:
                     vrel_lat=_parse_float_with_unit(str(obj_data.get("ySpeed", "0"))),
                     rcs=_parse_float_with_unit(str(obj_data.get("rcs", "0"))),
                     dyn_prop=_DYN_PROP_REVERSE.get(str(obj_data.get("dyn_prop", "未知")), 4),
+                    created_at=datetime.now(),
                 ))
 
         if not objects:

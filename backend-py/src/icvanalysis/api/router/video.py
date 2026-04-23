@@ -1,6 +1,6 @@
+import json
 from typing import Annotated
 
-import json
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
 from icvanalysis.api.schema.video import VideoProcessPublic
@@ -33,9 +33,9 @@ async def start_processing(
 
 @router.post("/process/batch", response_model=AppResponse[list[VideoProcessPublic]])
 async def start_batch_processing(
+    vp_srv: Annotated[VideoProcessService, Depends()],
     files: list[UploadFile] = File(description="视频文件列表"),
     file_mtimes: str = Form(description="JSON 数组，每个文件的修改时间（秒时间戳），与 files 一一对应"),
-    srv: Annotated[VideoProcessService, Depends()] = None,
     quality: int = Form(default=70, ge=1, le=100, description="JPEG 压缩质量"),
     frame_interval: int = Form(default=1, ge=1, description="抽帧间隔"),
 ):
@@ -51,7 +51,7 @@ async def start_batch_processing(
     records = []
     for file, mtime in zip(files, mtimes):
         try:
-            record = await srv.upload_and_process(
+            record = await vp_srv.upload_and_process(
                 file=file,
                 file_mtime=int(mtime),
                 quality=quality,
@@ -66,20 +66,20 @@ async def start_batch_processing(
 
 @router.get("/processes", response_model=AppResponse[list[VideoProcessPublic]])
 async def list_processes(
+    vp_srv: Annotated[VideoProcessService, Depends()],
     status: str | None = Query(default=None),
-    srv: Annotated[VideoProcessService, Depends()] = None,
 ):
     """获取处理任务列表"""
-    return ResponseHandler.success(await srv.list_processes(status))
+    return ResponseHandler.success(await vp_srv.list_processes(status))
 
 
 @router.get("/processes/{process_id}", response_model=AppResponse[VideoProcessPublic])
 async def get_process(
+    vp_srv: Annotated[VideoProcessService, Depends()],
     process_id: int,
-    srv: Annotated[VideoProcessService, Depends()] = None,
 ):
     """获取处理任务状态"""
-    record = await srv.get_process(process_id)
+    record = await vp_srv.get_process(process_id)
     if not record:
         raise HTTPException(status_code=404, detail="任务不存在")
     return ResponseHandler.success(record)
@@ -87,11 +87,11 @@ async def get_process(
 
 @router.post("/processes/{process_id}/cancel", response_model=AppResponse[VideoProcessPublic])
 async def cancel_process(
+    vp_srv: Annotated[VideoProcessService, Depends()],
     process_id: int,
-    srv: Annotated[VideoProcessService, Depends()] = None,
 ):
     """取消处理任务"""
-    record = await srv.cancel_processing(process_id)
+    record = await vp_srv.cancel_processing(process_id)
     if not record:
         raise HTTPException(status_code=404, detail="任务不存在")
     return ResponseHandler.success(record)

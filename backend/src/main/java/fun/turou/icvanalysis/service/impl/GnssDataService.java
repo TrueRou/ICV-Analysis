@@ -28,12 +28,6 @@ import java.util.Set;
 
 import static fun.turou.icvanalysis.entity.table.GnssDataTableDef.GNSS_DATA;
 
-/**
- * GNSS数据服务实现
- *
- * @author hby
- * @since 2026-04-14
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor

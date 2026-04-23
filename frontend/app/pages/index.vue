@@ -1,3 +1,3 @@
 <template>
-  <MonitorWorkspace />
+    <MonitorWorkspace />
 </template>
