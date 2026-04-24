@@ -45,10 +45,12 @@ public class LaserLidarService implements ILaserLidarService {
     private static final int DATA_BLOCK_COUNT = 12;
     private static final int BLOCK_SIZE = 100;
     private static final int CHANNEL_COUNT = 32;
+    private static final double BASE_VOXEL = 0.1d;
+    private static final double DISTANCE_SCALE = 0.005d;
     private static final int DEFAULT_BATCH_SIZE = 1024;
     private static final double DISTANCE_RESOLUTION = 0.01d;
     private static final double MIN_DISTANCE = 1.0d;
-    private static final double MAX_DISTANCE = 80.0d;
+    private static final double MAX_DISTANCE = 200.0d;
     private static final int[] VERTICAL_ANGLES = {
             -16, 0, -15, 1, -14, 2, -13, 3,
             -12, 4, -11, 5, -10, 6, -9, 7,
@@ -107,7 +109,6 @@ public class LaserLidarService implements ILaserLidarService {
 
         int frameIndex = 0;
         double lastAzimuth = -1.0;
-        int pointCount = 0;
         int totalImportedPoints = 0;
         Map<Integer, FrameAccumulator> frameAccumulators = new HashMap<>();
 
@@ -143,9 +144,6 @@ public class LaserLidarService implements ILaserLidarService {
                     double sinAz = Math.sin(azRad);
 
                     for (int ch = 0; ch < CHANNEL_COUNT; ch++) {
-                        pointCount++;
-                        if (ratio > 1 && (pointCount % ratio) != 0) continue;
-
                         int cOff = off + 4 + ch * 3;
                         double dist = readUint16LE(payload, cOff) * DISTANCE_RESOLUTION;
                         int intensity = u8(payload[cOff + 2]);
@@ -159,7 +157,6 @@ public class LaserLidarService implements ILaserLidarService {
                         FrameAccumulator acc = frameAccumulators.computeIfAbsent(frameIndex,
                                 k -> new FrameAccumulator(k));
                         acc.addPoint(timestamp, x, y, z, intensity);
-                        totalImportedPoints++;
                     }
                 }
             }
@@ -170,16 +167,20 @@ public class LaserLidarService implements ILaserLidarService {
 
         // Create frame records first, then batch-insert points with correct frame_id
         for (FrameAccumulator acc : frameAccumulators.values()) {
+            List<RawPoint> framePoints = ratio > 1
+                    ? voxelDownsample(acc.points, ratio) : acc.points;
+            totalImportedPoints += framePoints.size();
+
             LaserLidarFrame frame = LaserLidarFrame.create()
                     .setScanId(scan.getId())
                     .setFrameIndex(acc.frameIndex)
-                    .setPointCount(acc.points.size())
+                    .setPointCount(framePoints.size())
                     .setTimestampStart(acc.tsStart)
                     .setTimestampEnd(acc.tsEnd);
             lidarFrameMapper.insertSelective(frame);
 
             List<LaserLidarPoint> batch = new ArrayList<>(DEFAULT_BATCH_SIZE);
-            for (RawPoint rp : acc.points) {
+            for (RawPoint rp : framePoints) {
                 batch.add(LaserLidarPoint.create()
                         .setScanId(scan.getId())
                         .setFrameId(frame.getId())
@@ -206,6 +207,24 @@ public class LaserLidarService implements ILaserLidarService {
     private void flushPoints(List<LaserLidarPoint> batch) {
         lidarPointMapper.insertBatch(batch);
         batch.clear();
+    }
+
+    private static List<RawPoint> voxelDownsample(List<RawPoint> points, int ratio) {
+        double baseVoxel = BASE_VOXEL * Math.sqrt(ratio);
+        var seen = new java.util.HashSet<Long>();
+        var result = new ArrayList<RawPoint>(points.size() / ratio);
+        for (RawPoint p : points) {
+            double dist = Math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+            double voxel = baseVoxel + DISTANCE_SCALE * dist;
+            long kx = Math.round(p.x / voxel);
+            long ky = Math.round(p.y / voxel);
+            long kz = Math.round(p.z / voxel);
+            long key = kx * 73856093L ^ ky * 19349663L ^ kz * 83492791L;
+            if (seen.add(key)) {
+                result.add(p);
+            }
+        }
+        return result;
     }
 
     @Override
