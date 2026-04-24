@@ -12,7 +12,7 @@ from loguru import logger
 from icvanalysis.infra import settings
 from icvanalysis.modules.laser.coordinate import LaserFusionTransformer
 from icvanalysis.modules.laser.matcher import LaserFrameMatcher
-from icvanalysis.modules.laser.renderer import draw_laser_overlay
+from icvanalysis.modules.laser.renderer import draw_laser_overlay, LaserFrameContext
 from icvanalysis.modules.mmwave.coordinate import MmWaveProjector
 from icvanalysis.modules.mmwave.matcher import TimeMatcher
 from icvanalysis.modules.mmwave.renderer import MmWaveFrameContext, draw_mmwave_overlay
@@ -178,12 +178,24 @@ class VideoFrameProcessor:
     def _produce_laser_variant(
         self, frame: np.ndarray, abs_ts_s: float, frame_uuid: str,
         camera_id: str, frame_number: int, timestamp_ms: int, frame_datetime: datetime,
+        fps: float,
     ) -> FrameData | None:
         assert self.laser_matcher is not None and self.laser_transformer is not None
         matched = self.laser_matcher.match(abs_ts_s)
         if not matched:
             return None
-        overlay, _ = draw_laser_overlay(frame.copy(), matched.xyz, matched.intensities, self.laser_transformer, laser_frame_index=matched.frame_index)
+        ctx = LaserFrameContext(
+            frame_index=frame_number,
+            total_frames=self._total_frames,
+            laser_frame_id=matched.frame_index,
+            target_ts=abs_ts_s,
+            fps=fps,
+        )
+        overlay, _ = draw_laser_overlay(
+            frame.copy(), matched.xyz, matched.intensities,
+            self.laser_transformer, laser_frame_index=matched.frame_index,
+            ctx=ctx,
+        )
         tw, th = 1280, 720
         overlay = cv2.resize(overlay, (tw, th), interpolation=cv2.INTER_AREA)
         success, encoded = cv2.imencode(".jpg", overlay, [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -281,6 +293,7 @@ class VideoFrameProcessor:
                         laser_fd = self._produce_laser_variant(
                             frame, abs_ts_s, frame_uuid, self.camera_id,
                             frame_count, timestamp_ms, frame_dt,
+                            fps=fps,
                         )
                         if laser_fd:
                             variants.append(laser_fd)

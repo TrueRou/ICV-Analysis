@@ -11,13 +11,20 @@ from icvanalysis.infra.models import LaserLidarFusionConfig
 
 
 @dataclass
+class ProjectionResult:
+    uv: np.ndarray
+    intensities: np.ndarray
+    distances: np.ndarray
+
+
+@dataclass
 class FusionConfig:
-    yaw_deg: float = -222.0
-    pitch_deg: float = 0.0
-    roll_deg: float = 0.0
-    trans_x: float = -0.03
-    trans_y: float = 0.88
-    trans_z: float = -0.18
+    yaw_deg: float = -217.0
+    pitch_deg: float = -2.1
+    roll_deg: float = -1.1
+    trans_x: float = 0.030
+    trans_y: float = -0.880
+    trans_z: float = 0.620
     camera_fx: float = 2041.23
     camera_fy: float = 2038.77
     camera_cx: float = 997.69
@@ -29,7 +36,7 @@ class FusionConfig:
     dist_k3: float = 0.0
     point_size: int = 2
     min_intensity: int = 10
-    min_distance: float = 0.2
+    min_distance: float = 0.0
     max_distance: float = 500.0
     filter_ground: bool = False
     ground_z_threshold: float = -2.5
@@ -67,12 +74,21 @@ class LaserFusionTransformer:
                             [0, 0, 1]], dtype=np.float32)
         self._dist = np.array([c.dist_k1, c.dist_k2, c.dist_p1, c.dist_p2, c.dist_k3], dtype=np.float32)
 
+    @property
+    def rotation_matrix(self) -> np.ndarray:
+        return self._R
+
     def project_points(
         self,
         xyz: np.ndarray,
         intensities: np.ndarray,
         frame_shape: tuple[int, int] = (720, 1280),
-    ) -> list[tuple[int, int]]:
+    ) -> ProjectionResult:
+        empty = ProjectionResult(
+            uv=np.empty((0, 2), dtype=np.int32),
+            intensities=np.empty(0, dtype=np.float32),
+            distances=np.empty(0, dtype=np.float32),
+        )
         diag = not hasattr(self, '_diag_logged')
         if diag:
             self._diag_logged = True
@@ -80,7 +96,7 @@ class LaserFusionTransformer:
         if len(xyz) == 0:
             if diag:
                 logger.warning("[laser diag] input xyz is empty")
-            return []
+            return empty
 
         c = self.config
         rotated = (self._R @ xyz.T).T.astype(np.float32)
@@ -101,35 +117,44 @@ class LaserFusionTransformer:
             )
 
         xyz_f = rotated[mask]
+        int_f = intensities[mask].astype(np.float32)
+        dist_f = dist[mask]
         if len(xyz_f) == 0:
-            return []
+            return empty
 
         xyz_f[:, 0] -= c.trans_x
         xyz_f[:, 1] -= c.trans_y
         xyz_f[:, 2] -= c.trans_z
 
-        pts_cam = np.zeros_like(xyz_f)
+        pts_cam = np.empty_like(xyz_f)
         pts_cam[:, 0] = xyz_f[:, 0]
         pts_cam[:, 1] = -xyz_f[:, 2]
         pts_cam[:, 2] = xyz_f[:, 1]
 
         front_mask = pts_cam[:, 2] > 1.0
         pts_cam = pts_cam[front_mask]
+        int_f = int_f[front_mask]
+        dist_f = dist_f[front_mask]
         if diag:
             logger.info("[laser diag] after front filter={}", len(pts_cam))
 
         if len(pts_cam) == 0:
-            return []
+            return empty
 
         h, w = frame_shape
-        img_pts, _ = cv2.projectPoints(pts_cam, np.zeros(3), np.zeros(3), self._K, self._dist)
-        result = []
-        for pt in img_pts:
-            u, v = int(pt[0][0]), int(pt[0][1])
-            if 0 <= u < w and 0 <= v < h:
-                result.append((u, v))
+        img_pts, _ = cv2.projectPoints(
+            pts_cam.astype(np.float64), np.zeros(3), np.zeros(3), self._K, self._dist)
+        img_pts = img_pts.reshape(-1, 2)
+
+        us = img_pts[:, 0].astype(np.int32)
+        vs = img_pts[:, 1].astype(np.int32)
+        bounds = (us >= 0) & (us < w) & (vs >= 0) & (vs < h)
 
         if diag:
-            logger.info("[laser diag] after bounds filter={} (image {}x{})", len(result), w, h)
+            logger.info("[laser diag] after bounds filter={} (image {}x{})", int(bounds.sum()), w, h)
 
-        return result
+        return ProjectionResult(
+            uv=np.column_stack([us[bounds], vs[bounds]]),
+            intensities=int_f[bounds],
+            distances=dist_f[bounds],
+        )
