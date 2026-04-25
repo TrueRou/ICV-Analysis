@@ -1,5 +1,6 @@
 services:
-  mysql:
+  mariadb:
+    container_name: icv-mariadb
     image: mariadb:11.4
     restart: unless-stopped
     environment:
@@ -11,13 +12,14 @@ services:
     volumes:
       - ./icv-docker-data/mariadb:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$${MARIADB_ROOT_PASSWORD} --silent"]
+      test: [ "CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$${MARIADB_ROOT_PASSWORD} --silent" ]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 30s
 
   redis:
+    container_name: icv-redis
     image: redis:7-alpine
     restart: unless-stopped
     ports:
@@ -25,24 +27,23 @@ services:
     volumes:
       - ./icv-docker-data/redis:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 10s
       timeout: 5s
       retries: 10
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    container_name: icv-backend
+    image: ${DOCKERHUB_NAMESPACE:-turou}/icv-analysis-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "${BACKEND_PORT:-8100}:8100" # 这里8100要暴露，因为前端 WebSocket 连接需要访问这个端口
     environment:
       PORT: 8100
       SERVER_SERVLET_CONTEXT_PATH: /api
-      DATABASE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-icvanalysis}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
+      DATABASE_URL: jdbc:mysql://mariadb:3306/${MYSQL_DATABASE:-icvanalysis}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
       DATABASE_USERNAME: root
-      DATABASE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
+      DATABASE_PASSWORD: ${MARIADB_ROOT_PASSWORD:-${MYSQL_ROOT_PASSWORD:-password}}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ""
@@ -55,15 +56,14 @@ services:
     volumes:
       - ./icv-docker-data/uploads:/data/uploads
     depends_on:
-      mysql:
+      mariadb:
         condition: service_healthy
       redis:
         condition: service_healthy
 
   backend-py:
-    build:
-      context: ./backend-py
-      dockerfile: Dockerfile
+    container_name: icv-backend-py
+    image: ${DOCKERHUB_NAMESPACE:-turou}/icv-analysis-backend-py:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "${PY_BACKEND_PORT:-18000}:8000"
@@ -73,19 +73,18 @@ services:
       ICV_DEBUG: ${ICV_DEBUG:-false}
       ICV_LOG_LEVEL: ${ICV_LOG_LEVEL:-INFO}
       ICV_STORAGE_PATH: /data/uploads
-      ICV_DATABASE_URL: mysql+aiomysql://root:${MYSQL_ROOT_PASSWORD:-password}@mysql:3306/${MYSQL_DATABASE:-icvanalysis}?charset=utf8mb4
+      ICV_DATABASE_URL: mysql+aiomysql://root:${MYSQL_ROOT_PASSWORD:-password}@mariadb:3306/${MYSQL_DATABASE:-icvanalysis}?charset=utf8mb4
       ICV_VIDEO_QUALITY: ${ICV_VIDEO_QUALITY:-70}
       ICV_VIDEO_FRAME_INTERVAL: ${ICV_VIDEO_FRAME_INTERVAL:-1}
     volumes:
       - ./icv-docker-data/uploads:/data/uploads
     depends_on:
-      mysql:
+      mariadb:
         condition: service_healthy
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
+    container_name: icv-frontend
+    image: ${DOCKERHUB_NAMESPACE:-turou}/icv-analysis-frontend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-3000}:3000"

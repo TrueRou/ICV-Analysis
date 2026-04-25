@@ -18,7 +18,7 @@ ICV Analysis 是一个前后端分离项目，当前仓库包含：
 - Java 21
 - Gradle
 - [MyBatis-Flex](https://mybatis-flex.com/zh/intro/getting-started.html)
-- MySQL
+- MariaDB
 - MapStruct
 - Lombok
 - Hutool JWT
@@ -62,7 +62,7 @@ cp .env.example .env
 
 ```env
 PORT=8100
-DATABASE_URL=jdbc:mysql://localhost:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+DATABASE_URL=jdbc:mariadb://localhost:3306/icvanalysis?useSSL=false&serverTimezone=UTC
 DATABASE_USERNAME=root
 DATABASE_PASSWORD=nekomeow
 
@@ -110,6 +110,28 @@ pnpm dev
 默认前端开发地址：
 
 - `http://localhost:3000`
+
+### Docker 部署
+
+默认的 `docker-compose.yml` 使用 Docker Hub 上已发布的业务镜像，不需要在部署机保留源码构建上下文。
+
+```bash
+cp .env.example .env
+docker compose up -d
+```
+
+发布三张业务镜像到 Docker Hub：
+
+```bash
+docker login
+DOCKERHUB_NAMESPACE=turou IMAGE_TAG=latest ./scripts/docker-publish.sh
+```
+
+如果需要在本机用 Compose 构建镜像：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml build
+```
 
 ## 开发指南
 

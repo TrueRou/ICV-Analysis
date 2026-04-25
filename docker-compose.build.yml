@@ -1,0 +1,18 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_NAMESPACE:-turou}/icv-analysis-backend:${IMAGE_TAG:-latest}
+
+  backend-py:
+    build:
+      context: ./backend-py
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_NAMESPACE:-turou}/icv-analysis-backend-py:${IMAGE_TAG:-latest}
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_NAMESPACE:-turou}/icv-analysis-frontend:${IMAGE_TAG:-latest}

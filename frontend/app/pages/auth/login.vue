@@ -49,6 +49,14 @@ async function goRegister() {
                 </div>
             </template>
 
+            <div style="margin-bottom: 16px; color: #606266;">
+                默认管理账号：<code>admin</code>，密码：<code>admin123456</code>
+            </div>
+
+            <div style="margin-bottom: 16px; color: #606266;">
+                默认学生账号：<code>student</code>，密码：<code>student123456</code>
+            </div>
+
             <ElForm label-position="top" @submit.prevent="handleLogin">
                 <ElFormItem label="用户名">
                     <ElInput v-model="form.username" placeholder="请输入用户名" autocomplete="username" />
