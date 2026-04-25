@@ -1,4 +1,7 @@
 <script setup lang="ts">
+defineProps<{ realtimeActive?: boolean }>()
+const emit = defineEmits<{ 'toggle-realtime': [] }>()
+
 const auth = useAuth()
 const router = useRouter()
 
@@ -35,6 +38,14 @@ onMounted(async () => {
             <span class="user-bar__name">{{ username }}</span>
         </div>
         <div class="user-bar__actions">
+            <button
+                class="user-bar__btn"
+                :class="{ 'user-bar__btn--active': realtimeActive }"
+                title="实时地图"
+                @click="emit('toggle-realtime')"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"/><path d="M6.8 6.8l1.4 1.4"/><path d="M12 2v2"/><path d="M17.2 6.8l-1.4 1.4"/><path d="M22 12h-2"/><path d="M17.2 17.2l-1.4-1.4"/><path d="M12 22v-2"/><path d="M6.8 17.2l1.4-1.4"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></svg>
+            </button>
             <button class="user-bar__btn" title="管理面板" @click="goAdmin">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
@@ -115,5 +126,10 @@ onMounted(async () => {
 .user-bar__btn--danger:hover {
   background: rgba(239, 68, 68, 0.1);
   color: #ef4444;
+}
+
+.user-bar__btn--active {
+  background: rgba(64, 158, 255, 0.15);
+  color: #409eff;
 }
 </style>

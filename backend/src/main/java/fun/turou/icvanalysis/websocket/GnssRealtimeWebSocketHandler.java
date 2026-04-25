@@ -20,6 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class GnssRealtimeWebSocketHandler extends TextWebSocketHandler {
 
+    public record RealtimeGnssMessage(String topic, GnssData data) {}
+
     private final ObjectMapper objectMapper;
     private final Set<WebSocketSession> sessions = ConcurrentHashMap.newKeySet();
 
@@ -50,14 +52,14 @@ public class GnssRealtimeWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    public void broadcast(GnssData data) {
+    public void broadcast(String topic, GnssData data) {
         if (sessions.isEmpty()) {
             return;
         }
 
         String payload;
         try {
-            payload = objectMapper.writeValueAsString(CommonResponse.success(data));
+            payload = objectMapper.writeValueAsString(CommonResponse.success(new RealtimeGnssMessage(topic, data)));
         } catch (JsonProcessingException e) {
             log.error("GNSS 实时数据序列化失败", e);
             return;

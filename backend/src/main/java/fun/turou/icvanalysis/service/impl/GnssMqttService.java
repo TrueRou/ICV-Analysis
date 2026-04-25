@@ -47,7 +47,7 @@ public class GnssMqttService implements MessageHandler {
                 log.warn("GNSS 数据写入 Redis 失败: {}", e.getMessage());
             }
 
-            gnssRealtimeWebSocketHandler.broadcast(data);
+            gnssRealtimeWebSocketHandler.broadcast(topic, data);
         } catch (Exception e) {
             log.error("处理 GNSS MQTT 消息失败 - Topic: {}, Error: {}", topic, e.getMessage(), e);
         }

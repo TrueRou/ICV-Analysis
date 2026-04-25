@@ -1,6 +1,30 @@
 <script setup lang="ts">
 const monitor = useMonitorLive('playback')
 const mapEngine = ref<'cesium' | 'amap'>('amap')
+const panelMode = ref<'playback' | 'realtime'>('playback')
+const realtimeWs = useGnssRealtimeWs()
+const realtimeMapEngine = ref<'cesium' | 'amap'>('amap')
+
+function toggleRealtimeMode() {
+    if (panelMode.value === 'realtime') {
+        panelMode.value = 'playback'
+        realtimeWs.disconnect()
+    }
+    else {
+        panelMode.value = 'realtime'
+        realtimeWs.connect()
+    }
+}
+
+const realtimeStats = computed(() => {
+    const d = realtimeWs.lastGnssData.value
+    return [
+        { label: '速度', value: d ? `${(d.v * 3.6).toFixed(1)} km/h` : '--' },
+        { label: '航向', value: d ? `${d.heading.toFixed(1)}°` : '--' },
+        { label: '卫星', value: d ? `${d.nsv1} / ${d.nsv2}` : '--' },
+        { label: '消息数', value: `${realtimeWs.messageCount.value}` },
+    ]
+})
 
 const isVideoPlaying = computed(() =>
     monitor.videoPlaybackState.value === 'playing' || monitor.videoPlaybackState.value === 'paused',
@@ -184,6 +208,7 @@ onBeforeUnmount(() => {
     clearRenderSchedulers()
     latestFrameBuffer.value = null
     clearCanvas()
+    realtimeWs.disconnect()
 })
 
 function formatFileSize(bytes: number) {
@@ -235,23 +260,28 @@ function formatDuration(ms: number) {
                     </div>
                 </div>
 
-                <SidebarUserMenu />
+                <SidebarUserMenu
+                    :realtime-active="panelMode === 'realtime'"
+                    @toggle-realtime="toggleRealtimeMode"
+                />
             </aside>
 
             <main class="workspace__right">
-                <header class="right-header">
-                    <h1 class="right-header__title">
-                        地图监控与轨迹展示工作台
-                    </h1>
-                    <section class="right-stats">
-                        <article v-for="item in monitor.stats.value" :key="item.label" class="right-stat">
-                            <span>{{ item.label }}</span>
-                            <strong>{{ item.value }}</strong>
-                        </article>
-                    </section>
-                </header>
+                <!-- Playback mode -->
+                <template v-if="panelMode === 'playback'">
+                    <header class="right-header">
+                        <h1 class="right-header__title">
+                            地图监控与轨迹展示工作台
+                        </h1>
+                        <section class="right-stats">
+                            <article v-for="item in monitor.stats.value" :key="item.label" class="right-stat">
+                                <span>{{ item.label }}</span>
+                                <strong>{{ item.value }}</strong>
+                            </article>
+                        </section>
+                    </header>
 
-                <div v-if="monitor.showVideo.value" class="video-area">
+                    <div v-if="monitor.showVideo.value" class="video-area">
                     <div class="video-area__toolbar">
                         <el-select
                             v-model="monitor.selectedVideoId.value"
@@ -349,6 +379,51 @@ function formatDuration(ms: number) {
                 <div v-else class="video-area__placeholder video-area__placeholder--full">
                     <p>选择视频文件后开始回放</p>
                 </div>
+                </template>
+
+                <!-- Realtime mode -->
+                <template v-else>
+                    <header class="right-header">
+                        <h1 class="right-header__title">
+                            实时地图监控
+                        </h1>
+                        <section class="right-stats">
+                            <article v-for="item in realtimeStats" :key="item.label" class="right-stat">
+                                <span>{{ item.label }}</span>
+                                <strong>{{ item.value }}</strong>
+                            </article>
+                        </section>
+                    </header>
+
+                    <div class="realtime-map-area">
+                        <CesiumMap
+                            v-if="realtimeMapEngine === 'cesium'"
+                            :gnss-trail="realtimeWs.gnssTrail.value"
+                            :current-point="realtimeWs.currentPoint.value"
+                        />
+                        <PlaybackMap
+                            v-else
+                            :gnss-trail="realtimeWs.gnssTrail.value"
+                            :current-point="realtimeWs.currentPoint.value"
+                        />
+                        <div class="legend-card realtime-legend">
+                            <button
+                                class="engine-toggle"
+                                @click="realtimeMapEngine = realtimeMapEngine === 'cesium' ? 'amap' : 'cesium'"
+                            >
+                                {{ realtimeMapEngine === 'cesium' ? 'Cesium' : 'AMap' }}
+                            </button>
+                        </div>
+                        <RealtimeStatusPanel
+                            :status="realtimeWs.status.value"
+                            :error-message="realtimeWs.errorMessage.value"
+                            :message-count="realtimeWs.messageCount.value"
+                            :last-received-at="realtimeWs.lastReceivedAt.value"
+                            :last-gnss-data="realtimeWs.lastGnssData.value"
+                            :event-log="realtimeWs.eventLog.value"
+                        />
+                    </div>
+                </template>
             </main>
         </div>
 
@@ -507,6 +582,21 @@ function formatDuration(ms: number) {
 
 .engine-toggle:hover {
   background: rgba(255, 255, 255, 0.25);
+}
+
+.realtime-map-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.realtime-legend {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
 }
 
 .workspace__right {
