@@ -1,105 +1,148 @@
-# Group4 ICV Analysis
+# ICV Analysis — 智能网联汽车多传感器数据分析平台
 
-## 项目简介
+ICV Analysis 是一个面向智能网联汽车 (Intelligent Connected Vehicle) 的多传感器数据分析平台，支持对车载 GNSS 定位、毫米波雷达、激光雷达和多路摄像头数据进行采集、解析、存储、可视化与融合分析。
 
-ICV Analysis 是一个前后端分离项目，当前仓库包含：
+## 功能概览
 
-- `backend/`：基于 Spring Boot 3 + MyBatis-Flex 的 Java 后端服务
-- `backend-py/`: 基于 FastAPI 的 Python 后端服务，主要负责视频分析相关功能
-- `frontend/`：基于 Nuxt 4 + Vue 3 的前端应用
-- `demos/`：激光雷达组和毫米波雷达组视频融合 demo 代码
-- `documents/`：项目相关文档
+- **GNSS 定位数据管理** — $GPCHC 协议解析、文件导入、分页查询、Kalman 滤波轨迹平滑
+- **GNSS 实时推送** — MQTT 订阅 → Redis 缓存 → WebSocket 广播，实时车辆定位追踪
+- **毫米波雷达数据管理** — ARS408 CAN 总线解析（Motorola 大端序位提取）、目标检测数据查询
+- **激光雷达数据管理** — Velodyne VLP-16 PCAP 解析、帧/点云浏览
+- **视频处理** — 6 路摄像头帧提取、多变体生成、PBK2 二进制协议高效传输
+- **传感器融合渲染** — LiDAR 3D 投影 + mmWave 针孔模型投影 + BEV 鸟瞰图叠加
+- **地图可视化** — CesiumJS 3D 地球 + 高德 2D 地图、3D 车辆模型、轨迹回放
+- **权限管理** — RBAC 三级角色体系 (admin/teacher/student)
+- **数据导出** — 异步 CSV 生成、多数据集支持
+- **审计日志** — 操作日志 + 登录日志记录
+- **容器化部署** — Docker Compose 一键编排
 
-## 技术栈
+## 系统架构
 
-### Java 后端
+系统采用前后端分离的 B/S 架构，由三个应用节点组成，共享 MySQL 数据库与 Redis 缓存，通过 MQTT Broker 接入车载实时数据。
 
-- Spring Boot 3.5
-- Java 21
-- Gradle
-- [MyBatis-Flex](https://mybatis-flex.com/zh/intro/getting-started.html)
-- MariaDB
-- MapStruct
-- Lombok
-- Hutool JWT
-- Argon2
-- spring-dotenv
+![系统总体架构](screenshots/diagrams/architecture.png)
 
-### Python 后端
+| 层级 | 技术栈 |
+|------|--------|
+| Java 后端 | Spring Boot 3.5 + MyBatis-Flex + Sa-Token JWT + MySQL 8 + Redis 7 |
+| Python 后端 | FastAPI + OpenCV + NumPy（视频处理与传感器融合渲染） |
+| 前端 | Nuxt 4 + Vue 3 + Element Plus + Tailwind CSS + DaisyUI + ECharts + CesiumJS |
+| 部署 | Docker Compose（MariaDB + Redis + Java Backend + Python Backend + Frontend） |
 
-- FastAPI
-- SQLAlchemy
-- OpenCV
-- NumPy
+### 技术选型
 
-### 前端
+<details>
+<summary>Java 后端</summary>
 
-- [Nuxt 4](https://nuxt.com.cn/docs/4.x/getting-started/installation)
-- Vue 3
-- TypeScript
-- [Element Plus Nuxt](https://element-plus.org/zh-CN/component/overview)
-- Tailwind CSS v4
-- DaisyUI
-- pnpm
+| 技术 | 版本 | 用途 |
+|------|------|------|
+| Java | 21 | 运行时 |
+| Spring Boot | 3.5.5 | 应用框架 |
+| MyBatis-Flex | 1.11.1 | ORM / Active Record 持久层 |
+| Sa-Token | 1.45.0 | 认证鉴权（JWT + Redis） |
+| MapStruct | 1.6.3 | DTO ↔ Entity 映射 |
+| Argon2 | 2.12 | 密码哈希 |
+| Spring Integration MQTT | — | MQTT 消息接入 |
+| Spring WebSocket | — | 实时双向通信 |
+
+</details>
+
+<details>
+<summary>Python 后端</summary>
+
+| 技术 | 版本 | 用途 |
+|------|------|------|
+| Python | ≥ 3.13 | 运行时 |
+| FastAPI | ≥ 0.115 | Web 框架 |
+| SQLModel | ≥ 0.0.27 | ORM（共享 MySQL） |
+| OpenCV | ≥ 4.13 | 图像处理与传感器融合渲染 |
+| NumPy | ≥ 2.4 | 数值计算（坐标变换、矩阵运算） |
+
+</details>
+
+<details>
+<summary>前端</summary>
+
+| 技术 | 版本 | 用途 |
+|------|------|------|
+| Nuxt | 4.4.2 | SPA 框架 |
+| Vue | 3.5 | 响应式 UI |
+| CesiumJS | ≥ 1.140 | 三维地球可视化 |
+| AMap (高德地图) | 2.0 | 二维地图 |
+| ECharts | 6.0 | 数据图表 |
+| Element Plus | — | UI 组件库 |
+| Tailwind CSS | v4.1 | 原子化 CSS |
+| DaisyUI | 5.5 | Tailwind 组件主题 |
+
+</details>
+
+## 系统截图
+
+### 监控工作台
+
+实时车辆定位追踪，支持 CesiumJS 3D 地球与高德 2D 地图双视图。
+
+![监控工作台](screenshots/monitor-workspace.png)
+
+### 视频回放与传感器融合
+
+6 路摄像头同步回放，支持激光雷达和毫米波雷达融合叠加显示。
+
+![视频回放](screenshots/video-playback.png)
+
+![激光雷达融合叠加](screenshots/laser-overlay.png)
+
+![毫米波雷达融合叠加](screenshots/mmwave-overlay.png)
+
+### 数据管理
+
+![GNSS 数据管理](screenshots/gnss-management.png)
+
+![数据导出](screenshots/data-export.png)
+
+### 系统管理
+
+![管理仪表盘](screenshots/admin-dashboard.png)
+
+![系统管理](screenshots/system-management.png)
 
 ## 快速开始
 
-### 1. 克隆仓库
+### 环境要求
+
+- Docker & Docker Compose（推荐方式）
+- 或本地开发：Java 21、Python ≥ 3.13、Node.js ≥ 20、pnpm
+
+### Docker 一键部署
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/TuRou/Group4-ICV-Analysis.git
 cd Group4-ICV-Analysis
+cp .env.example .env    # 按需修改配置
+docker compose up -d
 ```
 
-### 2. 准备 Java 后端
+默认端口：前端 `3000`、Java 后端 `8100`、Python 后端 `8000`
+
+### 本地开发
+
+#### Java 后端
 
 ```bash
 cd backend
-cp .env.example .env
+cp .env.example .env    # 配置数据库连接等
+./gradlew bootRun
 ```
 
-请修改 .env 中的关键环境变量，主要是数据库连接相关的：
-
-```env
-PORT=8100
-DATABASE_URL=jdbc:mariadb://localhost:3306/icvanalysis?useSSL=false&serverTimezone=UTC
-DATABASE_USERNAME=root
-DATABASE_PASSWORD=nekomeow
-
-REDIS_HOST=localhost
-REDIS_PORT=6379
-REDIS_PASSWORD=
-REDIS_DATABASE=0
-```
-
-### 2. 准备 Python 后端
+#### Python 后端
 
 ```bash
 cd backend-py
 cp .env.example .env
+uv run uvicorn icvanalysis.main:asgi_app
 ```
 
-请修改 .env 中的关键环境变量，主要是数据库连接相关的：
-
-```env
-# Environment Variables
-UVICORN_HOST=127.0.0.1
-UVICORN_PORT=8000
-ICV_DEBUG=true
-ICV_LOG_LEVEL=INFO
-ICV_STORAGE_PATH=./.data
-
-# Database
-ICV_DATABASE_URL=mysql+aiomysql://root:password@localhost:3306/icvanalysis
-
-# Video Processing Defaults
-ICV_VIDEO_QUALITY=70
-ICV_VIDEO_FRAME_INTERVAL=1
-```
-
-### 4. 准备前端
-
-如果你没有安装 pnpm，可以通过以下命令安装: `npm install -g pnpm`
+#### 前端
 
 ```bash
 cd frontend
@@ -107,199 +150,52 @@ pnpm install
 pnpm dev
 ```
 
-默认前端开发地址：
+前端通过 Nuxt Nitro 反向代理转发 API 请求：
 
-- `http://localhost:3000`
+| 前端路径 | 代理目标 |
+|----------|----------|
+| `/api/*` | Java 后端 (`localhost:8100`) |
+| `/py-api/*` | Python 后端 (`localhost:8000`) |
 
-### Docker 部署
-
-默认的 `docker-compose.yml` 使用 Docker Hub 上已发布的业务镜像，不需要在部署机保留源码构建上下文。
-
-```bash
-cp .env.example .env
-docker compose up -d
-```
-
-发布三张业务镜像到 Docker Hub：
+### Docker 镜像发布
 
 ```bash
 docker login
 DOCKERHUB_NAMESPACE=turou IMAGE_TAG=latest ./scripts/docker-publish.sh
 ```
 
-如果需要在本机用 Compose 构建镜像：
+本机构建镜像：
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.build.yml build
 ```
 
-## 开发指南
+## 项目结构
 
-### 后端开发常用命令
-
-Java 后端使用 Gradle 进行构建和管理，以下是一些常用命令，建议使用 IDEA 进行开发：
-
-```bash
-cd backend
-./gradlew build        # 编译 + 测试 + 打包
-./gradlew bootRun      # 本地启动服务
-./gradlew test         # 运行全部测试
-./gradlew bootJar      # 生成可执行 jar
+```
+Group4-ICV-Analysis/
+├── backend/          # Java 后端 (Spring Boot + Gradle)
+├── backend-py/       # Python 后端 (FastAPI + uv)
+├── frontend/         # 前端 (Nuxt 4 + Vue 3)
+├── demos/            # 传感器融合 demo 脚本
+├── scripts/          # 部署脚本
+├── docker-compose.yml
+└── docker-compose.build.yml
 ```
 
-Python 后端使用 uv 进行开发，以下是一些常用命令，建议使用 VSCode 进行开发：
+## 技术亮点
 
-```bash
-cd backend-py
-uv run uvicorn icvanalysis.main:asgi_app
-```
+- **PBK2 二进制协议** — 自定义 WebSocket 协议高效传输 6 路摄像头视频帧，替代低效的 JSON 编码
+- **4 状态 Kalman 滤波** — 前端实现经纬度 + 速度状态向量平滑，消除 GNSS 轨迹漂移
+- **Motorola 大端序位提取** — 正确处理 ARS408 CAN 总线跨字节边界的信号值解码
+- **多坐标系投影** — LiDAR ZYX 欧拉角 3D 旋转 + cv2.projectPoints、mmWave 针孔相机模型投影
+- **WGS84 → GCJ02 坐标转换** — 基于 Krasovsky 椭球参数的实时坐标偏移，适配高德地图
+- **MQTT 实时管线** — MQTT → Redis (1s TTL) → WebSocket 广播，低延迟 GNSS 数据推送
 
-### 前端开发常用命令
+## 贡献指南
 
-```bash
-cd frontend
-pnpm install   # 安装依赖
-pnpm dev       # 启动开发服务
-pnpm build     # 构建生产版本
-```
+请参阅 [CONTRIBUTING.md](CONTRIBUTING.md) 了解代码规范、分支策略和提交约定。
 
-## 代码架构说明
+## License
 
-## 后端架构
-
-后端当前采用较清晰的分层结构：
-
-- `controller/`：处理 HTTP 请求与响应
-- `service/`：承载业务逻辑
-- `mapper/`：数据库访问层
-- `entity/`：数据库实体对象
-- `payload/`：请求/响应 DTO
-- `internal/exception/`：统一业务异常与全局异常处理
-- `internal/strategy/`：底层策略扩展，例如 UUID 主键生成、类型转换
-- `internal/util/`：当前放置 MapStruct 映射工具
-
-## 代码开发规范
-
-以下规范基于当前仓库已有实现整理，后续开发请尽量保持一致。
-
-### 一、后端规范
-
-#### 1. 分层职责清晰
-
-- `Controller` 只负责参数接收、调用服务、组织响应，不直接写复杂业务逻辑。
-- `Service` 负责核心业务规则、权限判断、令牌处理、数据更新流程。
-- `Mapper` 只负责数据库访问，不承载业务判断。
-
-#### 2. 请求与响应对象分离
-
-- 请求参数放在 `payload/` 下，例如 `UserCreateRequest`、`UserUpdateRequest`。
-- 返回给前端的对象优先使用独立响应 DTO，不直接暴露数据库实体。
-- 实体到响应对象的转换优先延续当前 MapStruct 方式。
-
-#### 3. 统一响应结构
-
-除确有必要的特殊接口外，接口返回应优先使用 `CommonResponse<T>`，保持：
-
-- `code`
-- `message`
-- `data`
-
-#### 4. 统一异常处理
-
-- 业务异常优先抛出 `ICVAnalysisException`。
-- 不要在每个 Controller 中重复 try/catch 组装错误响应。
-- 公共错误出口统一放在全局异常处理器中维护。
-
-#### 5. 参数校验前置
-
-- DTO 层优先使用 Jakarta Validation 注解进行校验。
-- 常见校验如：`@NotBlank`、`@Email`、`@Pattern`。
-- 能通过声明式校验解决的问题，不要下沉到 Controller 中手写重复判断。
-
-### 二、前端规范
-
-#### 1. 优先沿用 Nuxt 默认能力
-
-- 页面、布局、组件组织优先遵循 Nuxt 约定式结构。
-- 新增模块前，先判断是否真的需要引入新的目录层级或额外抽象。
-
-#### 2. UI 组件风格保持统一
-
-当前已接入 Element Plus、Tailwind CSS、DaisyUI。新增页面或组件时：
-
-- 优先保持一套清晰统一的视觉体系
-- 避免在同一交互区域混用多套冲突的组件风格
-- 样式入口优先收敛在 Nuxt 既有全局样式体系中
-
-#### 3. 接口调用与类型定义分离
-
-当后续开始接入真实 API 时，建议保持：
-
-- 接口请求逻辑集中管理
-- 页面组件只处理展示与交互
-- 类型定义与接口调用逻辑不要散落在多个页面文件中
-
-### 三、通用规范
-
-#### 1. 尽量沿用现有命名方式
-
-- Java 类名使用 PascalCase
-- 方法名、变量名使用 camelCase
-- DTO 命名使用 `XXXRequest` / `XXXResponse`
-- Service 实现类沿用 `impl/` + `XxxService` 风格
-
-## Git 提交与分支规范
-
-### 分支规范
-
-一个功能开一个分支，分支命名建议使用以下格式：
-
-```text
-feature/功能描述
-fix/修复描述
-refactor/重构描述
-docs/文档描述
-```
-
-功能完成后，提交到主分支前请先合并最新的主分支代码，解决可能的冲突，并确保本地构建和测试通过。
-
-### 提交规范
-
-提交信息应简洁明确，能够直接说明本次改动的主要目的，推荐使用以下格式：
-
-```text
-类型: 变更说明
-```
-
-常用类型：
-
-- `feat`：新增功能
-- `fix`：修复问题
-- `refactor`：重构代码
-- `docs`：文档更新
-- `test`：测试相关
-- `chore`：构建、依赖或杂项维护
-
-示例：
-
-```text
-feat: 新增用户注册接口
-fix: 修复刷新令牌校验问题
-docs: 完善开发指南
-refactor: 调整用户服务层结构
-```
-
-### 提交要求
-
-- 一次提交只聚焦一类改动，避免把功能开发、重构、格式化混在同一次提交中。
-- 提交前先确认代码可以正常构建，至少完成与本次改动相关的基本验证。
-- 不要提交无关文件、临时文件、本地环境文件或未清理的调试代码。
-- 如果同时修改前后端，提交说明中应明确影响范围。
-
-### 合并前检查
-
-在发起合并或提交评审前，建议至少确认以下内容：
-
-- 后端改动已完成编译或测试验证。
-- 前端改动已完成构建验证。
-- 配置变更已同步更新示例配置或文档。
+MIT
