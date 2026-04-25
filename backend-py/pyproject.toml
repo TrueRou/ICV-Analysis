@@ -5,7 +5,7 @@ description = "ICV Analysis - Video Processing Backend"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "asyncmy>=0.2.10",
+    "aiomysql>=0.2.0",
     "dotenv>=0.9.9",
     "fastapi>=0.115.0",
     "greenlet>=3.2.4",

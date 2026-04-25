@@ -15,7 +15,7 @@ image_storage_path = Path(storage_path) / "images"
 video_storage_path = Path(storage_path) / "videos"
 
 # database
-database_url = os.environ.get("ICV_DATABASE_URL", "mysql+asyncmy://root@localhost:3306/icvanalysis")
+database_url = os.environ.get("ICV_DATABASE_URL", "mysql+aiomysql://root@localhost:3306/icvanalysis")
 
 # video processing defaults
 video_compression_quality = int(os.environ.get("ICV_VIDEO_QUALITY", 70))

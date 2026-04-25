@@ -1,18 +1,17 @@
 services:
   mysql:
-    image: mysql:8.0
+    image: mariadb:11.4
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-icvanalysis}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-${MYSQL_ROOT_PASSWORD:-password}}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-${MYSQL_DATABASE:-icvanalysis}}
       TZ: Asia/Shanghai
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "${MARIADB_PORT:-${MYSQL_PORT:-13306}}:3306"
     volumes:
-      - ./docker/icv-data/mysql:/var/lib/mysql
-      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+      - ./icv-docker-data/mariadb:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$${MARIADB_ROOT_PASSWORD} --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -22,9 +21,9 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "${REDIS_PORT:-16379}:6379"
     volumes:
-      - ./docker/icv-data/redis:/data
+      - ./icv-docker-data/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -37,7 +36,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "${BACKEND_PORT:-8100}:8100"
+      - "${BACKEND_PORT:-8100}:8100" # 这里8100要暴露，因为前端 WebSocket 连接需要访问这个端口
     environment:
       PORT: 8100
       SERVER_SERVLET_CONTEXT_PATH: /api
@@ -54,7 +53,7 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     volumes:
-      - ./docker/icv-data/uploads:/data/uploads
+      - ./icv-docker-data/uploads:/data/uploads
     depends_on:
       mysql:
         condition: service_healthy
@@ -67,18 +66,18 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "${PY_BACKEND_PORT:-8000}:8000"
+      - "${PY_BACKEND_PORT:-18000}:8000"
     environment:
       UVICORN_HOST: 0.0.0.0
       UVICORN_PORT: 8000
       ICV_DEBUG: ${ICV_DEBUG:-false}
       ICV_LOG_LEVEL: ${ICV_LOG_LEVEL:-INFO}
       ICV_STORAGE_PATH: /data/uploads
-      ICV_DATABASE_URL: mysql+asyncmy://root:${MYSQL_ROOT_PASSWORD:-password}@mysql:3306/${MYSQL_DATABASE:-icvanalysis}?charset=utf8mb4
+      ICV_DATABASE_URL: mysql+aiomysql://root:${MYSQL_ROOT_PASSWORD:-password}@mysql:3306/${MYSQL_DATABASE:-icvanalysis}?charset=utf8mb4
       ICV_VIDEO_QUALITY: ${ICV_VIDEO_QUALITY:-70}
       ICV_VIDEO_FRAME_INTERVAL: ${ICV_VIDEO_FRAME_INTERVAL:-1}
     volumes:
-      - ./docker/icv-data/uploads:/data/uploads
+      - ./icv-docker-data/uploads:/data/uploads
     depends_on:
       mysql:
         condition: service_healthy

@@ -2,7 +2,7 @@ FROM eclipse-temurin:21-jdk-jammy AS build
 WORKDIR /app
 COPY gradle/ gradle/
 COPY gradlew build.gradle settings.gradle ./
-RUN chmod +x gradlew && ./gradlew dependencies --no-daemon || true
+RUN chmod +x gradlew && ./gradlew dependencies --no-daemon
 COPY src/ src/
 COPY .env.example .env
 RUN ./gradlew bootJar --no-daemon -x test

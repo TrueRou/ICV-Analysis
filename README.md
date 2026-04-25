@@ -90,7 +90,7 @@ ICV_LOG_LEVEL=INFO
 ICV_STORAGE_PATH=./.data
 
 # Database
-ICV_DATABASE_URL=mysql+asyncmy://root:password@localhost:3306/icvanalysis
+ICV_DATABASE_URL=mysql+aiomysql://root:password@localhost:3306/icvanalysis
 
 # Video Processing Defaults
 ICV_VIDEO_QUALITY=70
