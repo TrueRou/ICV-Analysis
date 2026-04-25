@@ -32,26 +32,14 @@ export default defineNuxtConfig({
         },
     },
     runtimeConfig: {
+        apiBase: 'http://localhost:8100',
+        pyApiBase: 'http://localhost:8000',
         public: {
             wsBase: 'http://localhost:8100',
             amapKey: '',
             amapSecurityJsCode: '',
             amapServiceHost: '/api/amap-service',
             cesiumIonToken: '',
-        },
-    },
-    nitro: {
-        devProxy: {
-            '/api': {
-                target: 'http://localhost:8100',
-                changeOrigin: true,
-                prependPath: false,
-            },
-            '/py-api': {
-                target: 'http://localhost:8000',
-                changeOrigin: true,
-                prependPath: false,
-            },
         },
     },
     experimental: {

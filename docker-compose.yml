@@ -1,40 +1,47 @@
 services:
   mysql:
     image: mysql:8.0
+    restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
-      MYSQL_DATABASE: icvanalysis
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-icvanalysis}
+      TZ: Asia/Shanghai
     ports:
-      - "3306:3306"
+      - "${MYSQL_PORT:-3306}:3306"
     volumes:
-      - ./icv-data/mysql:/var/lib/mysql
+      - ./docker/icv-data/mysql:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 30s
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
-      - ./icv-data/redis:/data
+      - ./docker/icv-data/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    restart: unless-stopped
     ports:
-      - "8100:8100"
+      - "${BACKEND_PORT:-8100}:8100"
     environment:
       PORT: 8100
-      DATABASE_URL: jdbc:mysql://mysql:3306/icvanalysis?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SERVER_SERVLET_CONTEXT_PATH: /api
+      DATABASE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-icvanalysis}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
       DATABASE_USERNAME: root
       DATABASE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
       REDIS_HOST: redis
@@ -43,26 +50,54 @@ services:
       REDIS_DATABASE: 0
       JWT_SECRET: ${JWT_SECRET:-change_this_secret_key}
       SA_TOKEN_JWT_SECRET: ${SA_TOKEN_JWT_SECRET:-change_this_secret_key}
-      STORAGE_TYPE: filesystem
-      STORAGE_FS_PATH: /data/uploads/images
-      STORAGE_FS_VIDEOS: /data/uploads/videos
-      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
-      WS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      STORAGE_FS_PATH: /data/uploads
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     volumes:
-      - ./icv-data/uploads:/data/uploads
+      - ./docker/icv-data/uploads:/data/uploads
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
 
+  backend-py:
+    build:
+      context: ./backend-py
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${PY_BACKEND_PORT:-8000}:8000"
+    environment:
+      UVICORN_HOST: 0.0.0.0
+      UVICORN_PORT: 8000
+      ICV_DEBUG: ${ICV_DEBUG:-false}
+      ICV_LOG_LEVEL: ${ICV_LOG_LEVEL:-INFO}
+      ICV_STORAGE_PATH: /data/uploads
+      ICV_DATABASE_URL: mysql+asyncmy://root:${MYSQL_ROOT_PASSWORD:-password}@mysql:3306/${MYSQL_DATABASE:-icvanalysis}?charset=utf8mb4
+      ICV_VIDEO_QUALITY: ${ICV_VIDEO_QUALITY:-70}
+      ICV_VIDEO_FRAME_INTERVAL: ${ICV_VIDEO_FRAME_INTERVAL:-1}
+    volumes:
+      - ./docker/icv-data/uploads:/data/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     environment:
-      NUXT_PUBLIC_WS_BASE: http://backend:8100
+      NUXT_PUBLIC_WS_BASE: ${NUXT_PUBLIC_WS_BASE:-http://localhost:8100/api}
+      NUXT_PUBLIC_AMAP_KEY: ${NUXT_PUBLIC_AMAP_KEY:-}
+      NUXT_PUBLIC_AMAP_SECURITY_JS_CODE: ${NUXT_PUBLIC_AMAP_SECURITY_JS_CODE:-}
+      NUXT_PUBLIC_AMAP_SERVICE_HOST: ${NUXT_PUBLIC_AMAP_SERVICE_HOST:-/api/amap-service}
+      NUXT_PUBLIC_CESIUM_ION_TOKEN: ${NUXT_PUBLIC_CESIUM_ION_TOKEN:-}
+      NUXT_API_BASE: http://backend:8100/api
+      NUXT_PY_API_BASE: http://backend-py:8000
     depends_on:
       - backend
+      - backend-py
