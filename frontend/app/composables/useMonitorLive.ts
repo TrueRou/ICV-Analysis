@@ -160,6 +160,8 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
     // Video playback derived state
     const videoPlaybackState = computed((): VideoPlaybackState => {
+        if (playbackWs.status.value === 'disconnected')
+            return 'idle'
         if (playbackWs.status.value === 'connecting')
             return 'connecting'
         if (playbackWs.status.value === 'error')
@@ -545,6 +547,19 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
         await refreshPlaybackRange()
     }, { immediate: true })
+
+    // Switching playback mode or selecting a new video/time-slot should stop current playback
+    watch(playbackMode, () => {
+        stopVideoPlayback()
+    })
+
+    watch(selectedVideoId, () => {
+        stopVideoPlayback()
+    })
+
+    watch(selectedTimeSlot, () => {
+        stopVideoPlayback()
+    })
 
     watch([playbackStart, playbackEnd], async () => {
         if (mode.value === 'playback') {
