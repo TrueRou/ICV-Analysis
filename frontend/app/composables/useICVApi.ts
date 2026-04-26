@@ -306,6 +306,15 @@ interface VideoProcessCreateRequest {
 type VideoProcessResponse = VideoProcessPublic
 type VideoUploadParams = Omit<VideoProcessCreateRequest, 'file' | 'fileMtime'>
 
+/** 时间段回放 — 2分钟切片 */
+interface VideoTimeSlot {
+    startTime: string
+    endTime: string
+    label: string
+    frameCount: number
+    cameraId: string
+}
+
 export function useICVApi() {
     const baseURL = '/api'
     const authStorageKey = 'icv.auth'
@@ -959,6 +968,34 @@ export function useICVApi() {
         return result.data
     }
 
+    // ==================== Video Time Range API (Java backend) ====================
+
+    /**
+     * 获取有帧数据的日期列表（用于时间段回放的日期选择器）
+     */
+    const listVideoDates = async (): Promise<string[]> => {
+        try {
+            const resp = await fetch(`${baseURL}/video/dates`)
+            const json = await resp.json()
+            return json.success ? json.data : []
+        } catch {
+            return []
+        }
+    }
+
+    /**
+     * 获取指定日期的2分钟时间段切片列表
+     */
+    const listVideoTimeSlots = async (date: string): Promise<VideoTimeSlot[]> => {
+        try {
+            const resp = await fetch(`${baseURL}/video/time-slots?date=${encodeURIComponent(date)}`)
+            const json = await resp.json()
+            return json.success ? json.data : []
+        } catch {
+            return []
+        }
+    }
+
     return {
     // Auth
         loginByPassword,
@@ -1004,6 +1041,10 @@ export function useICVApi() {
         listVideoProcesses,
         getVideoProcess,
         cancelVideoProcess,
+
+        // Video Time Range (Java)
+        listVideoDates,
+        listVideoTimeSlots,
         // RBAC - Roles
         listRoles: async () => request<RoleResponse[]>('/admin/roles'),
         getRole: async (id: number) => request<RoleResponse>(`/admin/roles/${id}`),
@@ -1093,5 +1134,6 @@ export type {
     VideoProcessCreateRequest,
     VideoProcessPublic,
     VideoProcessResponse,
+    VideoTimeSlot,
     VideoUploadParams,
 }
