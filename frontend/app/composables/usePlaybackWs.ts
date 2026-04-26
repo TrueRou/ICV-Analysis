@@ -36,13 +36,15 @@ export interface PlaybackReadyInfo {
 }
 
 interface PlaybackCommand {
-    action: 'start' | 'pause' | 'resume' | 'stop' | 'seek' | 'switchCamera' | 'switchVariant'
+    action: 'start' | 'startByTimeRange' | 'pause' | 'resume' | 'stop' | 'seek' | 'switchCamera' | 'switchVariant'
     videoId?: number
     fps?: number
     seekFrame?: number
     gnssStartTime?: string
     position?: string
     variant?: string
+    startTime?: string
+    endTime?: string
 }
 
 const PACKET_MAGIC = 0x50424B32 // PBK2
@@ -315,6 +317,17 @@ export function usePlaybackWs() {
         sendCommand({ action: 'start', videoId, fps, gnssStartTime })
     }
 
+    const startByTimeRange = (startTime: string, endTime: string, fps = 10) => {
+        gnssTrail.value = []
+        kalmanFilter.reset()
+        currentFrame.value = null
+        currentFrameBuffer.value = null
+        resetSurroundBuffers()
+        playbackInfo.value = null
+        currentVariant.value = 'main'
+        sendCommand({ action: 'startByTimeRange', startTime, endTime, fps })
+    }
+
     const pause = () => sendCommand({ action: 'pause' })
     const resume = () => sendCommand({ action: 'resume' })
     const stop = () => sendCommand({ action: 'stop' })
@@ -346,6 +359,7 @@ export function usePlaybackWs() {
         disconnect,
         sendCommand,
         startPlayback,
+        startByTimeRange,
         pause,
         resume,
         stop,
