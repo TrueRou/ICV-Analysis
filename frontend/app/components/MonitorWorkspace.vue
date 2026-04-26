@@ -6,6 +6,10 @@ const isVideoPlaying = computed(() =>
     monitor.videoPlaybackState.value === 'playing' || monitor.videoPlaybackState.value === 'paused',
 )
 
+const isVideoActive = computed(() =>
+    monitor.videoPlaybackState.value !== 'idle' && monitor.videoPlaybackState.value !== 'error',
+)
+
 const isVideoPaused = computed(() => monitor.videoPlaybackState.value === 'paused')
 const hasVideoFrame = computed(() => !!monitor.currentFrameBuffer.value)
 
@@ -32,6 +36,18 @@ function onVideoStart() {
     if (monitor.selectedVideoId.value === null)
         return
     monitor.startVideoPlayback(monitor.selectedVideoId.value)
+}
+
+function onTimeRangeStart() {
+    if (isVideoPlaying.value) {
+        monitor.stopVideoPlayback()
+        return
+    }
+    monitor.startTimeRangePlayback()
+}
+
+function onStopPlayback() {
+    monitor.stopVideoPlayback()
 }
 
 function onVideoSeek(val: number | number[]) {
@@ -322,7 +338,7 @@ function formatDuration(ms: number) {
                         </template>
 
                         <el-button
-                            v-if="!isVideoPlaying && monitor.playbackMode.value === 'byFile'"
+                            v-if="!isVideoActive && monitor.playbackMode.value === 'byFile'"
                             type="primary"
                             :disabled="monitor.selectedVideoId.value === null"
                             @click="onVideoStart"
@@ -330,10 +346,10 @@ function formatDuration(ms: number) {
                             开始回放
                         </el-button>
                         <el-button
-                            v-if="!isVideoPlaying && monitor.playbackMode.value === 'byTimeRange'"
+                            v-if="!isVideoActive && monitor.playbackMode.value === 'byTimeRange'"
                             type="primary"
                             :disabled="!monitor.selectedTimeSlot.value"
-                            @click="monitor.startTimeRangePlayback()"
+                            @click="onTimeRangeStart"
                         >
                             开始回放
                         </el-button>
@@ -344,6 +360,14 @@ function formatDuration(ms: number) {
                             @click="monitor.toggleVideoPause()"
                         >
                             {{ isVideoPaused ? '▶' : '⏸' }}
+                        </button>
+
+                        <button
+                            v-if="isVideoActive"
+                            class="video-area__stop-btn"
+                            @click="onStopPlayback"
+                        >
+                            ⏹ 停止
                         </button>
 
                         <div v-if="isVideoPlaying" class="variant-switcher">
@@ -389,9 +413,12 @@ function formatDuration(ms: number) {
                         </div>
                     </div>
 
-                    <div v-if="isVideoPlaying" class="video-area__timeline">
+                    <div v-if="isVideoActive" class="video-area__timeline">
                         <button class="video-area__pause-btn" @click="monitor.toggleVideoPause()">
                             {{ isVideoPaused ? '▶' : '⏸' }}
+                        </button>
+                        <button class="video-area__stop-btn" @click="onStopPlayback">
+                            ⏹
                         </button>
                         <el-slider
                             :model-value="monitor.currentVideoFrame.value?.frameIndex ?? 0"
@@ -724,6 +751,22 @@ function formatDuration(ms: number) {
   color: #fff;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.video-area__stop-btn {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+
+.video-area__stop-btn:hover {
+  background: rgba(239, 68, 68, 0.35);
 }
 
 .variant-switcher {
