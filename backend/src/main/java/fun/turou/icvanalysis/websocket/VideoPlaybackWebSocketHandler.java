@@ -87,6 +87,7 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
         String sessionId = session.getId();
         switch (cmd.action) {
             case "start" -> handleStart(session, sessionId, cmd);
+            case "startByTimeRange" -> handleStartByTimeRange(session, sessionId, cmd);
             case "pause" -> handlePause(sessionId);
             case "resume" -> handleResume(sessionId);
             case "stop" -> handleStop(sessionId);
@@ -233,6 +234,171 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
     private void handlePause(String sessionId) {
         PlaybackSession ps = sessions.get(sessionId);
         if (ps != null) ps.pause();
+    }
+
+    /**
+     * 按时间段启动回放。
+     * 不依赖视频文件 ID，而是通过 startTime/endTime 从帧记录中查询对应帧。
+     * 前端通过 GET /video/dates 和 GET /video/time-slots 获取可用时间段。
+     */
+    private void handleStartByTimeRange(WebSocketSession rawSession, String sessionId, PlaybackCommand cmd) throws Exception {
+        cleanupSession(sessionId);
+
+        // 参数校验
+        if (cmd.startTime == null || cmd.startTime.isBlank()) {
+            sendError(rawSession, "startByTimeRange 命令需要 startTime");
+            return;
+        }
+        if (cmd.endTime == null || cmd.endTime.isBlank()) {
+            sendError(rawSession, "startByTimeRange 命令需要 endTime");
+            return;
+        }
+
+        LocalDateTime rangeStart;
+        LocalDateTime rangeEnd;
+        try {
+            rangeStart = LocalDateTime.parse(cmd.startTime, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            rangeEnd = LocalDateTime.parse(cmd.endTime, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+        } catch (Exception e) {
+            sendError(rawSession, "时间格式错误，请使用 ISO 8601: " + e.getMessage());
+            return;
+        }
+
+        // 查询正前摄像头在指定时间范围内的帧（优先正前，若无则取任意摄像头）
+        List<VideoFrameRecord> frames = videoFrameMapper.selectListByQuery(
+                QueryWrapper.create()
+                        .like("camera_id", "正前")
+                        .between("datetime", rangeStart, rangeEnd)
+                        .orderBy("datetime", true)
+        );
+
+        // fallback: 如果没有正前帧，取该时间范围内的任意摄像头帧
+        if (frames.isEmpty()) {
+            frames = videoFrameMapper.selectListByQuery(
+                    QueryWrapper.create()
+                            .between("datetime", rangeStart, rangeEnd)
+                            .orderBy("datetime", true)
+                            .limit(5000)
+            );
+        }
+
+        if (frames.isEmpty()) {
+            sendError(rawSession, "该时间段没有帧数据: " + cmd.startTime + " ~ " + cmd.endTime);
+            return;
+        }
+
+        String cameraId = frames.getFirst().getCameraId();
+        String mainPosition = extractPositionFromCameraId(cameraId);
+
+        long firstMs = frames.getFirst().getTimestamp();
+        long lastMs = frames.getLast().getTimestamp();
+        long videoDurationMs = lastMs - firstMs;
+
+        // 自动模式：使用帧 datetime 进行 GNSS 匹配
+        LocalDateTime firstDatetime = frames.getFirst().getDatetime();
+        LocalDateTime lastDatetime = frames.getLast().getDatetime();
+
+        if (firstDatetime == null || lastDatetime == null) {
+            firstDatetime = LocalDateTime.ofInstant(Instant.ofEpochMilli(firstMs), ZoneId.systemDefault());
+            lastDatetime = LocalDateTime.ofInstant(Instant.ofEpochMilli(lastMs), ZoneId.systemDefault());
+        }
+
+        // GNSS 查询（±30s 容差）
+        LocalDateTime gnssQueryStart = firstDatetime.minus(30, ChronoUnit.SECONDS);
+        LocalDateTime gnssQueryEnd = lastDatetime.plus(30, ChronoUnit.SECONDS);
+
+        List<GnssData> gnssList = gnssDataMapper.selectListByQuery(
+                QueryWrapper.create()
+                        .between("timestamp", gnssQueryStart, gnssQueryEnd)
+                        .orderBy("timestamp", true)
+        );
+
+        long gnssStartMs = toEpochMs(firstDatetime);
+        Map<String, List<VideoFrameRecord>> allCameraFrames = findAllCameraFramesByCameraId(cameraId, rangeStart, rangeEnd);
+        List<PlaybackFrame> playbackFrames = buildPlaybackFramesWithOffset(
+                frames, gnssList, gnssStartMs, firstMs, allCameraFrames, mainPosition
+        );
+
+        WebSocketSession decoratedSession = new ConcurrentWebSocketSessionDecorator(rawSession, 10_000, 5 * 1024 * 1024);
+        PlaybackSession ps = new PlaybackSession(decoratedSession, playbackFrames, mainPosition);
+        sessions.put(sessionId, ps);
+
+        // 发送 ready 消息
+        PlaybackReadyMessage readyMsg = new PlaybackReadyMessage(
+                frames.size(), gnssList.size(), !gnssList.isEmpty(), videoDurationMs, cameraId, mainPosition
+        );
+        CommonResponse<PlaybackReadyMessage> readyResp = new CommonResponse<>(200, "ready", readyMsg);
+        try {
+            decoratedSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(readyResp)));
+        } catch (IOException | IllegalStateException e) {
+            log.warn("发送 ready 消息失败，会话已关闭: {}", e.getMessage());
+            cleanupSession(sessionId);
+            return;
+        }
+
+        log.info("按时间段开始回放: session={}, range={} ~ {}, camera={}, frames={}, gnss={}, duration={}ms",
+                sessionId, cmd.startTime, cmd.endTime, cameraId, frames.size(), gnssList.size(), videoDurationMs);
+
+        ps.start();
+    }
+
+    /**
+     * 从 cameraId 中提取摄像头位置。
+     * cameraId 格式如 "xxx_正前_001"，与文件名模式一致。
+     */
+    private String extractPositionFromCameraId(String cameraId) {
+        Matcher matcher = FILENAME_PATTERN.matcher(cameraId + ".mp4");
+        if (matcher.matches()) {
+            return matcher.group(2);
+        }
+        for (String pos : FIXED_VIEW_POSITIONS) {
+            if (cameraId.contains(pos)) {
+                return pos;
+            }
+        }
+        return FIXED_VIEW_POSITIONS[0];
+    }
+
+    /**
+     * 根据 cameraId 前缀查找所有6视角的帧数据（用于时间段回放模式）。
+     * 从主摄像头的 cameraId 中提取前缀和序号，构造其他视角的 cameraId 进行查询。
+     */
+    private Map<String, List<VideoFrameRecord>> findAllCameraFramesByCameraId(
+            String mainCameraId, LocalDateTime rangeStart, LocalDateTime rangeEnd) {
+        Map<String, List<VideoFrameRecord>> cameraFrames = new LinkedHashMap<>();
+        for (String position : FIXED_VIEW_POSITIONS) {
+            cameraFrames.put(position, List.of());
+        }
+
+        // 从 cameraId 提取前缀和序号，格式如 "prefix_正前_001"
+        Matcher matcher = FILENAME_PATTERN.matcher(mainCameraId + ".mp4");
+        if (!matcher.matches()) {
+            // 如果无法解析，仅用主摄像头的帧
+            cameraFrames.put(extractPositionFromCameraId(mainCameraId),
+                    videoFrameMapper.selectListByQuery(
+                            QueryWrapper.create()
+                                    .eq("camera_id", mainCameraId)
+                                    .between("datetime", rangeStart, rangeEnd)
+                                    .orderBy("timestamp", true)
+                    ));
+            return cameraFrames;
+        }
+
+        String prefix = matcher.group(1);
+        String sequence = matcher.group(3);
+
+        for (String position : FIXED_VIEW_POSITIONS) {
+            String targetCameraId = prefix + "_" + position + "_" + sequence;
+            List<VideoFrameRecord> positionFrames = videoFrameMapper.selectListByQuery(
+                    QueryWrapper.create()
+                            .eq("camera_id", targetCameraId)
+                            .between("datetime", rangeStart, rangeEnd)
+                            .orderBy("timestamp", true)
+            );
+            cameraFrames.put(position, positionFrames != null ? positionFrames : List.of());
+        }
+
+        return cameraFrames;
     }
 
     private void handleResume(String sessionId) {
@@ -482,7 +648,9 @@ public class VideoPlaybackWebSocketHandler extends TextWebSocketHandler {
             Integer seekFrame,
             String gnssStartTime,
             String position,
-            String variant
+            String variant,
+            String startTime,
+            String endTime
     ) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

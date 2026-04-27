@@ -30,6 +30,10 @@ const isVideoPlaying = computed(() =>
     monitor.videoPlaybackState.value === 'playing' || monitor.videoPlaybackState.value === 'paused',
 )
 
+const isVideoActive = computed(() =>
+    monitor.videoPlaybackState.value !== 'idle' && monitor.videoPlaybackState.value !== 'error',
+)
+
 const isVideoPaused = computed(() => monitor.videoPlaybackState.value === 'paused')
 const hasVideoFrame = computed(() => !!monitor.currentFrameBuffer.value)
 
@@ -56,6 +60,18 @@ function onVideoStart() {
     if (monitor.selectedVideoId.value === null)
         return
     monitor.startVideoPlayback(monitor.selectedVideoId.value)
+}
+
+function onTimeRangeStart() {
+    if (isVideoPlaying.value) {
+        monitor.stopVideoPlayback()
+        return
+    }
+    monitor.startTimeRangePlayback()
+}
+
+function onStopPlayback() {
+    monitor.stopVideoPlayback()
 }
 
 function onVideoSeek(val: number | number[]) {
@@ -283,29 +299,87 @@ function formatDuration(ms: number) {
 
                     <div v-if="monitor.showVideo.value" class="video-area">
                     <div class="video-area__toolbar">
-                        <el-select
-                            v-model="monitor.selectedVideoId.value"
-                            placeholder="选择视频文件"
-                            class="video-area__select"
-                            :loading="monitor.videosLoading.value"
-                            filterable
-                        >
-                            <el-option
-                                v-for="v in monitor.frontVideoFiles.value"
-                                :key="v.id"
-                                :label="v.fileName"
-                                :value="v.id"
+                        <!-- 模式切换 -->
+                        <div class="playback-mode-switcher">
+                            <button
+                                class="playback-mode-btn"
+                                :class="{ 'playback-mode-btn--active': monitor.playbackMode.value === 'byFile' }"
+                                @click="monitor.playbackMode.value = 'byFile'"
                             >
-                                <span>{{ v.fileName }}</span>
-                                <span class="ml-2 text-xs text-gray-400">{{ formatFileSize(v.fileSize) }}</span>
-                            </el-option>
-                        </el-select>
+                                按文件
+                            </button>
+                            <button
+                                class="playback-mode-btn"
+                                :class="{ 'playback-mode-btn--active': monitor.playbackMode.value === 'byTimeRange' }"
+                                @click="monitor.playbackMode.value = 'byTimeRange'"
+                            >
+                                按时间段
+                            </button>
+                        </div>
+
+                        <!-- 按文件模式 -->
+                        <template v-if="monitor.playbackMode.value === 'byFile'">
+                            <el-select
+                                v-model="monitor.selectedVideoId.value"
+                                placeholder="选择视频文件"
+                                class="video-area__select"
+                                :loading="monitor.videosLoading.value"
+                                filterable
+                            >
+                                <el-option
+                                    v-for="v in monitor.frontVideoFiles.value"
+                                    :key="v.id"
+                                    :label="v.fileName"
+                                    :value="v.id"
+                                >
+                                    <span>{{ v.fileName }}</span>
+                                    <span class="ml-2 text-xs text-gray-400">{{ formatFileSize(v.fileSize) }}</span>
+                                </el-option>
+                            </el-select>
+                        </template>
+
+                        <!-- 按时间段模式 -->
+                        <template v-if="monitor.playbackMode.value === 'byTimeRange'">
+                            <el-date-picker
+                                v-model="monitor.selectedDate.value"
+                                type="date"
+                                placeholder="选择日期"
+                                class="video-area__date-picker"
+                                :disabled-date="(date: Date) => !monitor.isDateAvailable(date)"
+                                value-format="YYYY-MM-DD"
+                                :loading="monitor.datesLoading.value"
+                                @change="(val: string | null) => val && monitor.loadTimeSlots(val)"
+                            />
+                            <el-select
+                                v-model="monitor.selectedTimeSlot.value"
+                                placeholder="选择时间段"
+                                class="video-area__time-slot-select"
+                                :loading="monitor.timeSlotsLoading.value"
+                                :disabled="!monitor.selectedDate.value || monitor.timeSlotsLoading.value"
+                                value-key="startTime"
+                            >
+                                <el-option
+                                    v-for="slot in monitor.timeSlots.value"
+                                    :key="slot.startTime"
+                                    :label="`${slot.label} (${slot.frameCount}帧)`"
+                                    :value="slot"
+                                />
+                            </el-select>
+                        </template>
 
                         <el-button
-                            v-if="!isVideoPlaying"
+                            v-if="!isVideoActive && monitor.playbackMode.value === 'byFile'"
                             type="primary"
                             :disabled="monitor.selectedVideoId.value === null"
                             @click="onVideoStart"
+                        >
+                            开始回放
+                        </el-button>
+                        <el-button
+                            v-if="!isVideoActive && monitor.playbackMode.value === 'byTimeRange'"
+                            type="primary"
+                            :disabled="!monitor.selectedTimeSlot.value"
+                            @click="onTimeRangeStart"
                         >
                             开始回放
                         </el-button>
@@ -316,6 +390,14 @@ function formatDuration(ms: number) {
                             @click="monitor.toggleVideoPause()"
                         >
                             {{ isVideoPaused ? '▶' : '⏸' }}
+                        </button>
+
+                        <button
+                            v-if="isVideoActive"
+                            class="video-area__stop-btn"
+                            @click="onStopPlayback"
+                        >
+                            ⏹ 停止
                         </button>
 
                         <div v-if="isVideoPlaying" class="variant-switcher">
@@ -354,16 +436,19 @@ function formatDuration(ms: number) {
                             class="video-area__canvas"
                         />
                         <div v-else class="video-area__placeholder">
-                            <p>{{ monitor.videoPlaybackState.value === 'finished' ? '回放已结束' : '选择视频文件后开始回放' }}</p>
+                            <p>{{ monitor.videoPlaybackState.value === 'finished' ? '回放已结束' : (monitor.playbackMode.value === 'byTimeRange' ? '选择日期和时间段后开始回放' : '选择视频文件后开始回放') }}</p>
                             <p v-if="monitor.wsError.value" class="video-area__placeholder-error">
                                 {{ monitor.wsError.value }}
                             </p>
                         </div>
                     </div>
 
-                    <div v-if="isVideoPlaying" class="video-area__timeline">
+                    <div v-if="isVideoActive" class="video-area__timeline">
                         <button class="video-area__pause-btn" @click="monitor.toggleVideoPause()">
                             {{ isVideoPaused ? '▶' : '⏸' }}
+                        </button>
+                        <button class="video-area__stop-btn" @click="onStopPlayback">
+                            ⏹
                         </button>
                         <el-slider
                             :model-value="monitor.currentVideoFrame.value?.frameIndex ?? 0"
@@ -377,7 +462,7 @@ function formatDuration(ms: number) {
                 </div>
 
                 <div v-else class="video-area__placeholder video-area__placeholder--full">
-                    <p>选择视频文件后开始回放</p>
+                    <p>选择视频文件或时间段后开始回放</p>
                 </div>
                 </template>
 
@@ -665,6 +750,43 @@ function formatDuration(ms: number) {
   width: 220px;
 }
 
+.playback-mode-switcher {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.playback-mode-btn {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+
+.playback-mode-btn:hover {
+  color: #e2e8f0;
+}
+
+.playback-mode-btn--active {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.video-area__date-picker {
+  width: 150px;
+}
+
+.video-area__time-slot-select {
+  width: 240px;
+}
+
 .video-area__meta {
   display: flex;
   align-items: center;
@@ -719,6 +841,22 @@ function formatDuration(ms: number) {
   color: #fff;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.video-area__stop-btn {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+
+.video-area__stop-btn:hover {
+  background: rgba(239, 68, 68, 0.35);
 }
 
 .variant-switcher {

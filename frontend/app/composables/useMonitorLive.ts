@@ -1,5 +1,5 @@
 import type { MonitorMode, TrackPoint, VideoPlaybackState } from '../types/monitor'
-import type { GnssData } from './useICVApi'
+import type { GnssData, VideoTimeSlot } from './useICVApi'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAuth } from './useAuth'
 import { useICVApi } from './useICVApi'
@@ -123,6 +123,15 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     const gnssTimestampsLoading = ref(false)
     const currentTrackPointIndex = ref(0)
 
+    // Time-range playback state
+    const playbackMode = ref<'byFile' | 'byTimeRange'>('byFile')
+    const availableDates = ref<string[]>([])
+    const selectedDate = ref<string | null>(null)
+    const timeSlots = ref<VideoTimeSlot[]>([])
+    const selectedTimeSlot = ref<VideoTimeSlot | null>(null)
+    const datesLoading = ref(false)
+    const timeSlotsLoading = ref(false)
+
     let playbackTimer: ReturnType<typeof setInterval> | null = null
     let playbackRangeRefreshTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -151,6 +160,8 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
 
     // Video playback derived state
     const videoPlaybackState = computed((): VideoPlaybackState => {
+        if (playbackWs.status.value === 'disconnected')
+            return 'idle'
         if (playbackWs.status.value === 'connecting')
             return 'connecting'
         if (playbackWs.status.value === 'error')
@@ -371,6 +382,60 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
         startVideoPlayback(selectedVideoId.value, selectedGnssStartTime.value)
     }
 
+    // Time-range playback controls
+    async function loadAvailableDates() {
+        datesLoading.value = true
+        try {
+            availableDates.value = await api.listVideoDates()
+        }
+        catch {
+            availableDates.value = []
+        }
+        finally {
+            datesLoading.value = false
+        }
+    }
+
+    async function loadTimeSlots(date: string) {
+        timeSlotsLoading.value = true
+        selectedTimeSlot.value = null
+        try {
+            timeSlots.value = await api.listVideoTimeSlots(date)
+        }
+        catch {
+            timeSlots.value = []
+        }
+        finally {
+            timeSlotsLoading.value = false
+        }
+    }
+
+    function startTimeRangePlayback() {
+        if (!selectedTimeSlot.value) return
+        currentTrackPointIndex.value = 0
+        if (!allPoints.value.length) {
+            loadAllGnssData()
+        }
+        playbackWs.connect()
+        const waitAndStart = setInterval(() => {
+            if (playbackWs.status.value === 'connected') {
+                clearInterval(waitAndStart)
+                playbackWs.startByTimeRange(
+                    selectedTimeSlot.value!.startTime,
+                    selectedTimeSlot.value!.endTime,
+                    10,
+                )
+            }
+        }, 100)
+        setTimeout(() => clearInterval(waitAndStart), 5000)
+    }
+
+    /** 判断日期是否可选（用于日期选择器的 disabled-date） */
+    function isDateAvailable(date: Date): boolean {
+        const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+        return availableDates.value.includes(dateStr)
+    }
+
     // Watch for GNSS mismatch on video playback
     watch(() => playbackWs.playbackInfo.value, async (info) => {
         if (info && !info.hasGnss) {
@@ -483,6 +548,19 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
         await refreshPlaybackRange()
     }, { immediate: true })
 
+    // Switching playback mode or selecting a new video/time-slot should stop current playback
+    watch(playbackMode, () => {
+        stopVideoPlayback()
+    })
+
+    watch(selectedVideoId, () => {
+        stopVideoPlayback()
+    })
+
+    watch(selectedTimeSlot, () => {
+        stopVideoPlayback()
+    })
+
     watch([playbackStart, playbackEnd], async () => {
         if (mode.value === 'playback') {
             scheduleRefreshPlaybackRange()
@@ -514,7 +592,7 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
     )
 
     onMounted(async () => {
-        await loadVideoFiles()
+        await Promise.all([loadVideoFiles(), loadAvailableDates()])
     })
 
     onBeforeUnmount(() => {
@@ -583,6 +661,15 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
         mainPosition: playbackWs.mainPosition,
         currentVariant: playbackWs.currentVariant,
 
+        // Time-range playback
+        playbackMode,
+        availableDates,
+        selectedDate,
+        timeSlots,
+        selectedTimeSlot,
+        datesLoading,
+        timeSlotsLoading,
+
         // Methods
         login,
         logout,
@@ -600,5 +687,9 @@ export function useMonitorLive(_initialMode: MonitorMode = 'playback') {
         switchCamera: playbackWs.switchCamera,
         switchVariant: playbackWs.switchVariant,
         confirmGnssStartTime,
+        loadAvailableDates,
+        loadTimeSlots,
+        startTimeRangePlayback,
+        isDateAvailable,
     }
 }
