@@ -7,7 +7,7 @@ export default defineNuxtConfig({
     ssr: false,
     css: ['~/assets/css/main.css'],
     vite: {
-        plugins: [tailwindcss(), cesium()],
+        plugins: [tailwindcss(), cesium({ rebuildCesium: true })],
         optimizeDeps: {
             include: [
                 'dayjs', // CJS
